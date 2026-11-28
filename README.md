@@ -85,7 +85,7 @@ the page again. The same page also sets:
   (names from Jupiter, even for tokens Jupiter hasn't verified, since you vouch for them).
 - **Account**: show account 1, 2 or 3 of your recovery words. The Signer saves the
   addresses of all three each time you unlock it, so unlock it once after updating.
-- **Your X handle** (optional): adds an X button on Home. It opens a "Follow me on X"
+- **Your X handle** (optional): adds an X button next to the gear on Home. It opens a "Follow me on X"
   page with your @handle and a QR code to your profile, for meeting people at events.
 
 **Your picture on the X page (optional, your own build only).** Without one, the page
@@ -94,7 +94,7 @@ shows your first letter in a circle. To add your profile picture, run
 `src/icons/avatar.c`, which is in `.gitignore`, so your picture never lands in the repo.
 
 **Conference build.** `pio run -e cyd-conference -t upload` is the same firmware with
-Jupiter's logo and "Wallet Companion" in the Dashboard's top-left corner. It is a
+Jupiter's logo and "Companion" in the Dashboard's top-left corner. It is a
 separate build, not the default, because Jupiter's logo is their trademark: it stays
 opt-in until they say it's fine.
 

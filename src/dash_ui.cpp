@@ -79,7 +79,8 @@ void updateClock() {
 }
 
 #ifdef SIGLY_COMPANION_BADGE
-// Conference build only (env:cyd-conference): Jupiter's logo + "Wallet Companion" top left.
+// Conference build only (env:cyd-conference): Jupiter's logo + "Companion" top left (the
+// logo says whose; the short word leaves room for the X button next to the gear).
 // Behind a build switch until Jupiter says yes to their logo on it.
 void companionBadge(lv_obj_t* scr) {
   lv_obj_t* logo = lv_image_create(scr);
@@ -87,7 +88,7 @@ void companionBadge(lv_obj_t* scr) {
   lv_image_set_scale(logo, 256 * 16 / 24);   // 256 = 100% in LVGL
   lv_obj_set_size(logo, 24, 24);
   lv_obj_set_pos(logo, 6, 0);
-  text(scr, "Wallet Companion", &inter_12, kText, 30, 5);
+  text(scr, "Companion", &inter_12, kText, 28, 5);
 }
 #endif
 
@@ -253,14 +254,13 @@ void xLogo(lv_obj_t* parent, lv_color_t colour) {
   }
 }
 
-// The X button: opens your profile page. Only when the setup page has a handle. It sits at
-// the right end of the "Net worth" line, under the gear: the status bar has no room left
-// once the conference badge ("Wallet Companion") is on it.
+// The X button left of the gear: opens your profile page. Only when the setup page has a
+// handle.
 void profileButton(lv_obj_t* scr) {
   if (gSetup.xHandle[0] == '\0') return;
   lv_obj_t* b = lv_button_create(scr);
-  lv_obj_set_size(b, 36, 28);
-  lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -6, 24);
+  lv_obj_set_size(b, 30, 28);
+  lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -102, -2);
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_style_shadow_width(b, 0, 0);
   lv_obj_set_style_pad_all(b, 0, 0);
