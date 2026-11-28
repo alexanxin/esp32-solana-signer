@@ -773,7 +773,7 @@ void sendForm() {
             "<label for=xh>Your X handle <small>(optional)</small></label>"
             "<input id=xh name=xh maxlength=40 placeholder='@yourname' value='");
   page += gSetup.xHandle;  // cleaned when saved: only letters, digits and _
-  page += F("'><small>Adds an X button next to the gear: it shows your handle and a QR code "
+  page += F("'><small>Adds an X button on Home: it shows your handle and a QR code "
             "people can scan to follow you.</small>"
             "<button>Save and restart</button></form>");
   gWeb->send(200, "text/html", page);
