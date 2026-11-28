@@ -95,6 +95,7 @@ struct TokenSendShape {
   bool create = true;         // add CreateIdempotent before the send
   bool createOther = false;   // ...but for a DIFFERENT token account than the send's
   bool hookAccount = false;   // a 5th account on TransferChecked (transfer hook / multisig)
+  bool ownerRepeated = false; // the owner again as a 5th account (Phantom does this)
   bool mintFromTable = false; // mint index points past the keys (address lookup table)
   bool versioned = false;
 };
@@ -123,9 +124,10 @@ static Bytes tokenSend(const TokenSendShape& o) {
     m.push_back(1); m.push_back(1);
   }
   // TransferChecked 12.5 USDC: source, mint, destination, owner
-  m.push_back(6); m.push_back(o.hookAccount ? 5 : 4);
+  m.push_back(6); m.push_back(o.hookAccount || o.ownerRepeated ? 5 : 4);
   m.push_back(1); m.push_back(o.mintFromTable ? 9 : 4); m.push_back(2); m.push_back(0);
   if (o.hookAccount) m.push_back(3);
+  if (o.ownerRepeated) m.push_back(0);
   m.push_back(10); m.push_back(12); addLe(m, 12500000, 8); m.push_back(6);
   if (o.versioned) m.push_back(0);
   return m;
@@ -164,6 +166,20 @@ static void test_token_send_alone_shows_token_account() {
   TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
   TEST_ASSERT_EQUAL(TxSummary::kTokenTransfer, s.kind);
   TEST_ASSERT_EQUAL_HEX8(0x22, s.to[0]);
+  TEST_ASSERT_TRUE(s.toIsTokenAccount);
+}
+
+// Phantom's devnet USDC send (captured 2026-11-28): no account create, and the owner
+// listed twice on TransferChecked.
+static void test_phantom_token_send_with_owner_twice() {
+  TokenSendShape o;
+  o.create = false;
+  o.ownerRepeated = true;
+  Bytes m = tokenSend(o);
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kTokenTransfer, s.kind);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(kPayer, s.from, 32);
   TEST_ASSERT_TRUE(s.toIsTokenAccount);
 }
 
@@ -405,6 +421,7 @@ int main() {
   RUN_TEST(test_only_plain_transfers_skip_blind_signing);
   RUN_TEST(test_token_send_with_create_shows_wallet);
   RUN_TEST(test_token_send_alone_shows_token_account);
+  RUN_TEST(test_phantom_token_send_with_owner_twice);
   RUN_TEST(test_token_send_odd_shapes_stay_unknown);
   RUN_TEST(test_format_units);
   RUN_TEST(test_amount_text_for_unknown_token_shows_mint);

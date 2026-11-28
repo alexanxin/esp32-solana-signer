@@ -163,11 +163,16 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
 
     // Token "TransferChecked": data = [12][amount u64][decimals u8],
     // accounts = [source token account, mint, destination token account, owner].
-    // Exactly 4 accounts: more means a multisig owner or a Token-2022 "transfer hook" (a
-    // program that runs during the send), and we don't claim to read those.
+    // Extra accounts after the owner are a multisig's signers or a Token-2022 "transfer
+    // hook" (a program that runs during the send): we don't claim to read those. The one
+    // exception is the owner repeated, which Phantom adds and which changes nothing.
     if (tokenProgram && dataLen == 10 && data[0] == 12) {
       tokenSends++;
-      if (numAccounts == 4 && accounts[0] < numKeys && accounts[1] < numKeys &&
+      bool onlyOwnerRepeated = numAccounts >= 4;
+      for (uint16_t a = 4; a < numAccounts; a++) {
+        if (accounts[a] != accounts[3]) onlyOwnerRepeated = false;
+      }
+      if (onlyOwnerRepeated && accounts[0] < numKeys && accounts[1] < numKeys &&
           accounts[2] < numKeys && accounts[3] < numKeys) {
         out->tokenAmount = readLe(data + 1, 8);
         out->decimals = data[9];
