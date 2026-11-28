@@ -454,6 +454,90 @@ void showSignScreen(const TxSummary& tx) {
   lv_screen_load(scr);
 }
 
+// ---- Pairing a phone -----------------------------------------------------------------------
+// The first time a phone connects, both screens show the same 6-digit code. If someone
+// else's phone tried, its code would differ (or you didn't start anything): Reject.
+
+void leaveIdle();
+void showIdle(const char* deviceName);
+
+bool gPairOpen = false;
+volatile int gPairTap = 0;  // 1 = Pair, 2 = Reject (set by the buttons, read in uiService)
+void onPairYes(lv_event_t*) { gPairTap = 1; }
+void onPairNo(lv_event_t*) { gPairTap = 2; }
+
+lv_obj_t* pill(lv_obj_t* scr, int x, int w, const char* label, bool filled, lv_event_cb_t cb) {
+  lv_obj_t* b = lv_button_create(scr);
+  lv_obj_set_pos(b, x, 256);
+  lv_obj_set_size(b, w, 52);
+  lv_obj_set_style_pad_all(b, 0, 0);
+  lv_obj_set_style_radius(b, 26, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  if (filled) {
+    lv_obj_set_style_bg_color(b, kLime, 0);
+  } else {
+    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(0x3A4250), 0);
+    lv_obj_set_style_border_width(b, 2, 0);
+  }
+  lv_obj_center(text(b, label, filled ? &inter_16_semibold : &inter_12, filled ? kGround : kText, 0, 0));
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
+  return b;
+}
+
+void showPair(uint32_t code) {
+  leaveIdle();
+  lv_obj_t* old = lv_screen_active();
+  lv_obj_t* scr = newScreen();
+  devnetBadge(scr);
+  lv_obj_t* t = text(scr, "Pair this phone?", &inter_16_semibold, kText, 0, 0);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 40);
+  lv_obj_t* sub = text(scr, "Your phone shows a code too. Pair only if both are the same.",
+                       &inter_12, kMuted, 0, 0, 208);
+  lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, 66);
+
+  char digits[12];
+  snprintf(digits, sizeof digits, "%03u %03u", (unsigned)(code / 1000), (unsigned)(code % 1000));
+  lv_obj_t* card = box(scr, 16, 112, 208, 72, kCard, 8);
+  lv_obj_center(text(card, digits, &inter_28_bold, kLime, 0, 0));
+
+  lv_obj_t* hint = text(scr, "Didn't just connect a phone? Reject.", &inter_12, kMuted, 0, 0, 208);
+  lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 200);
+
+  pill(scr, 12, 104, "Reject", false, onPairNo);
+  pill(scr, 124, 104, "Pair", true, onPairYes);
+  gPairTap = 0;
+  gPairOpen = true;
+  lv_screen_load(scr);
+  if (old != nullptr) lv_obj_delete(old);
+}
+
+// Called every loop: shows the pairing question, passes your answer on, and closes the
+// screen if the phone gives up. Only from the idle screen (unlocked, nothing else going on):
+// anywhere else, e.g. the PIN screen, the pairing is refused and the phone can try again.
+void servicePairing() {
+  uint32_t code = 0;
+  bool pending = blePairingPending(&code);
+  if (pending && !gPairOpen) {
+    if (gIdleOpen) {
+      showPair(code);
+    } else {
+      Serial.println("pairing: refused, Sigly isn't on its idle screen (unlock it first)");
+      blePairingAnswer(false);
+    }
+    return;
+  }
+  if (!gPairOpen) return;
+  if (gPairTap != 0 || !pending) {
+    if (gPairTap != 0) blePairingAnswer(gPairTap == 1);
+    gPairTap = 0;
+    gPairOpen = false;
+    showIdle(gDeviceName);
+  }
+}
+
 void onMyAddress(lv_event_t*) { gNav = kNavReceive; }
 void onSettings(lv_event_t*) { gNav = kNavSettings; }
 void onBack(lv_event_t*) { gNav = kNavIdle; }
@@ -1609,6 +1693,7 @@ void uiService() {
     if (go == kNavSettings) showSettings();
   }
   if (gPinSubmit) handlePinSubmit();
+  servicePairing();
   if (gSetupAction != kActNone) handleSetupAction();
   checkLock();
   updateConnectionPill();

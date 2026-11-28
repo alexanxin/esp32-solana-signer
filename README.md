@@ -129,6 +129,15 @@ The sign screen decodes the transaction on the device, not on the phone:
 </p>
 - **Not a transaction at all?** It tells you to reject it.
 
+### Pairing your phone
+
+The first time a phone connects, Sigly asks "Pair this phone?" and shows a 6-digit
+code. Your phone shows a code too: tap **Pair** only if both are the same. Until then the
+phone can't send Sigly anything, so a stranger's phone nearby gets nowhere. A paired
+phone reconnects without asking again. Unlock Sigly before you connect: pairing is only
+offered on the idle screen. (The C3 has no screen, so it pairs without a code: the link
+is encrypted, but it can't tell your phone from another one.)
+
 ### Press and hold to approve
 
 A tap is not enough: you hold the button and a full-screen ring fills in 1.5 s
@@ -344,7 +353,7 @@ attacker can get the key. A Ledger is built to resist exactly that.
 6. **More decoding:** token sends *(done)*, then common swaps, so fewer transactions
    show up as unknown.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can
-   connect), longer passphrases instead of a PIN, signed releases with checksums,
+   connect) *(done)*, longer passphrases instead of a PIN, signed releases with checksums,
    reproducible builds, then secure boot and flash encryption.
 
 ---
