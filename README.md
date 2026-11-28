@@ -74,6 +74,9 @@ public Solana RPC (or your own RPC, if you add one on that page), and prices fro
 Jupiter's free Price API. No account or key needed. Settings → "Wi-Fi and data" opens
 the page again. The same page also sets:
 
+- **Network**: mainnet (real money) or devnet (test money), with an optional own RPC
+  for each. You can also switch on the device: Settings → Network (it restarts). On
+  devnet the Dashboard shows a "DEVNET" tag top left; on mainnet there is none.
 - **Market coins**: the 6 coins on the Market tab, in the order you choose.
 - **Currency**: USD or EUR (euros use Jupiter's EURC price as the rate).
 - **Hide small balances**: show all, or hide tokens under $1 or $10 (SOL always shows).
@@ -92,7 +95,16 @@ key, instead of a dongle that lives in a drawer.
 **Not safe for real funds yet.** On the CYD the seed is locked with your PIN
 (Argon2id + XChaCha20-Poly1305) and backed up as 24 recovery words, but flash
 encryption is not on yet: someone who takes the board and reads its flash chip could
-try PINs on a computer, where the 3-try limit doesn't apply. Use devnet.
+try PINs on a computer, where the 3-try limit doesn't apply. Use devnet, or on
+mainnet only amounts you could lose.
+
+### Networks
+
+The Signer has no network setting and no "DEVNET" tag. A Solana transaction doesn't say
+which network it is for: it only has a recent blockhash, and Sigly can't look that up
+offline. So Sigly signs what your wallet sends, on whatever network the wallet is on,
+and the screen shows only what it can prove. The network switch is on the Dashboard,
+for the balances it shows.
 
 ---
 

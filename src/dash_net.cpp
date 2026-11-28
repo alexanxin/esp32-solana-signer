@@ -18,10 +18,10 @@
 
 namespace {
 
-// Sigly is devnet-only for now, so balances come from devnet. Prices are always the real
-// (mainnet) ones: devnet SOL is valued at what SOL costs, to show how the screen will look.
-const char* kPublicRpc = "https://api.devnet.solana.com";
-const bool kMainnet = false;
+// Balances come from mainnet or devnet (Settings > Network). Prices are always the real
+// (mainnet) ones: on devnet, SOL is valued at what SOL costs, to show how the screen looks.
+const char* kPublicDevnet = "https://api.devnet.solana.com";
+const char* kPublicMainnet = "https://api.mainnet-beta.solana.com";
 const char* kPrices = "https://lite-api.jup.ag";  // Jupiter Price API, free, no key
 const char* kCharts = "https://api.geckoterminal.com";  // price history, free, no key
 const char* kTokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -319,7 +319,10 @@ bool fetchJson(const char* url, const char* body, JsonDocument& doc, JsonDocumen
   return false;
 }
 
-const char* rpcUrl() { return gSetup.rpcUrl[0] != '\0' ? gSetup.rpcUrl : kPublicRpc; }
+const char* rpcUrl() {
+  if (gSetup.devnet) return gSetup.rpcUrl[0] != '\0' ? gSetup.rpcUrl : kPublicDevnet;
+  return gSetup.rpcMain[0] != '\0' ? gSetup.rpcMain : kPublicMainnet;
+}
 
 bool rpcError(JsonDocument& doc, const char* what) {
   if (doc["error"].isNull()) return false;
@@ -405,7 +408,7 @@ NetState refresh(Portfolio* p, const Portfolio* last, Activity* act, Activity* a
     state = NetState::kPriceError;
     if (last != nullptr) portfolioCarryPrices(*last, p);
   }
-  portfolioFinish(p, kMainnet, gSetup.hideUnder);
+  portfolioFinish(p, !gSetup.devnet, gSetup.hideUnder);
   closeConnection();  // idle until the next refresh: the server would drop it anyway
   return state;
 }
@@ -619,11 +622,24 @@ void sendForm() {
     page += z.label;
     page += "</option>";
   }
-  page += F("</select><label for=rpc>Your own Solana RPC <small>(optional)</small></label>"
+  page += F("</select><label for=net>Network</label><select id=net name=net>"
+            "<option value=0");
+  page += gSetup.devnet ? F(">") : F(" selected>");
+  page += F("Mainnet (real money)</option><option value=1");
+  page += gSetup.devnet ? F(" selected>") : F(">");
+  page += F("Devnet (test money)</option></select>"
+            "<small>Which balances the Dashboard shows. Signing works on both: your wallet "
+            "picks the network.</small>"
+            "<label for=rpcm>Your own mainnet RPC <small>(optional)</small></label>"
+            "<input id=rpcm name=rpcm type=url maxlength=127 "
+            "placeholder='empty = free public RPC' value='");
+  page += html(gSetup.rpcMain);
+  page += F("'><label for=rpc>Your own devnet RPC <small>(optional)</small></label>"
             "<input id=rpc name=rpc type=url maxlength=127 "
             "placeholder='empty = free public RPC' value='");
   page += html(gSetup.rpcUrl);
-  page += F("'><small>For example a Helius or Triton URL, if the public one is slow.</small>"
+  page += F("'><small>For example a Helius or Triton URL, if the public one is slow. "
+            "Helius: the same key works on mainnet.helius-rpc.com and devnet.helius-rpc.com.</small>"
             "<h2>Dashboard</h2>"
             "<label>Market coins <small>(in this order)</small></label>");
   // Six drop-downs, one per place on the Market grid: picking the coin for each place is
@@ -689,12 +705,14 @@ void sendForm() {
 
 void handleSave() {
   String ssid = gWeb->arg("ssid"), pass = gWeb->arg("pass"), tz = gWeb->arg("tz"),
-         rpc = gWeb->arg("rpc");
+         rpc = gWeb->arg("rpc"), rpcm = gWeb->arg("rpcm");
   ssid.trim();
   rpc.trim();
-  bool rpcOk = rpc.length() == 0 || rpc.startsWith("https://");
+  rpcm.trim();
+  bool rpcOk = (rpc.length() == 0 || rpc.startsWith("https://")) &&
+               (rpcm.length() == 0 || rpcm.startsWith("https://"));
   if (ssid.length() == 0 || ssid.length() > 32 || pass.length() > 63 || tz.length() >= 48 ||
-      rpc.length() >= 128 || !rpcOk) {
+      rpc.length() >= 128 || rpcm.length() >= 128 || !rpcOk) {
     gWeb->send(400, "text/plain",
                rpcOk ? "Please check the fields and try again."
                      : "The RPC address must start with https://");
@@ -707,6 +725,10 @@ void handleSave() {
   }
   snprintf(gSetup.tz, sizeof gSetup.tz, "%s", tz.c_str());
   snprintf(gSetup.rpcUrl, sizeof gSetup.rpcUrl, "%s", rpc.c_str());
+  snprintf(gSetup.rpcMain, sizeof gSetup.rpcMain, "%s", rpcm.c_str());
+  bool devnet = gWeb->arg("net") == "1";
+  if (devnet != gSetup.devnet) dashForgetCache();  // those balances were the other network's
+  gSetup.devnet = devnet;
   // The Dashboard settings. Each value is checked: a form can be sent with anything in it.
   String watch;
   for (int slot = 0; slot < kWatchCount; slot++) {

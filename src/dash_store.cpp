@@ -68,7 +68,9 @@ bool dashLoadSetup(DashSetup* out) {
   prefs.getString("ssid", out->ssid, sizeof out->ssid);
   prefs.getString("pass", out->pass, sizeof out->pass);
   prefs.getString("tz", out->tz, sizeof out->tz);
-  prefs.getString("rpc", out->rpcUrl, sizeof out->rpcUrl);
+  prefs.getString("rpc", out->rpcUrl, sizeof out->rpcUrl);  // the key from before mainnet
+  if (prefs.isKey("rpcm")) prefs.getString("rpcm", out->rpcMain, sizeof out->rpcMain);
+  out->devnet = prefs.getBool("devnet", true);  // Sigly was devnet-only before this setting
   if (prefs.isKey("watch")) prefs.getString("watch", out->watch, sizeof out->watch);
   out->euro = prefs.getBool("euro", false);
   out->hideUnder = prefs.getUChar("hide", 0);
@@ -88,6 +90,8 @@ void dashSaveSetup(const DashSetup& s) {
   prefs.putString("pass", s.pass);
   prefs.putString("tz", s.tz);
   prefs.putString("rpc", s.rpcUrl);
+  prefs.putString("rpcm", s.rpcMain);
+  prefs.putBool("devnet", s.devnet);
   prefs.putString("watch", s.watch);
   prefs.putBool("euro", s.euro);
   prefs.putUChar("hide", s.hideUnder);

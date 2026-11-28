@@ -318,7 +318,6 @@ int showSwapBody(lv_obj_t* scr, const TxSummary& tx) {
 
 void showSignScreen(const TxSummary& tx) {
   lv_obj_t* scr = newScreen();
-  devnetBadge(scr);
   gCountdown = text(scr, "0:30", &inter_12, kMuted, 196, 6);
 
   char buf[96];
@@ -578,7 +577,6 @@ void showPair(uint32_t code) {
   leaveIdle();
   lv_obj_t* old = lv_screen_active();
   lv_obj_t* scr = newScreen();
-  devnetBadge(scr);
   lv_obj_t* t = text(scr, "Pair this phone?", &inter_16_semibold, kText, 0, 0);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 40);
   lv_obj_t* sub = text(scr, "Your phone shows a code too. Pair only if both are the same.",
@@ -643,7 +641,6 @@ void showIdle(const char* deviceName) {
   gSigLabel = nullptr;  // that label is about to be deleted with its screen
   gResultOpen = false;
   lv_obj_t* scr = newScreen();
-  devnetBadge(scr);
   lv_obj_t* bt = text(scr, LV_SYMBOL_BLUETOOTH, &inter_12, kMuted, 0, 0);
   lv_obj_align(bt, LV_ALIGN_TOP_RIGHT, -52, 6);
   lv_obj_t* who = text(scr, "Signer", &inter_12, kMuted, 0, 0);
@@ -755,7 +752,7 @@ void showSettings() {
   lv_obj_t* scr = newScreen();
   backHeader(scr, "Settings", onBack);
   settingsRow(scr, 48, "Device name", gDeviceName);
-  settingsRow(scr, 94, "Network", "Devnet");
+  settingsRow(scr, 94, "Network", "Set by your wallet");  // see README "Networks"
   settingsRow(scr, 140, "Backup", hasRecoveryWords() ? "24 words" : "None yet");
   blindSigningRow(scr, 186);
   brightnessRow(scr, 236);
@@ -944,7 +941,6 @@ void showPin(PinMode mode, const char* hint = nullptr, lv_color_t hintColor = kM
   lv_obj_t* scr = newScreen();
   lv_screen_load(scr);
   if (old != nullptr && old != scr) lv_obj_delete(old);
-  devnetBadge(scr);
   const char* title = mode == kPinEnter ? "Enter PIN" : mode == kPinChoose ? "Choose a PIN"
                                                                            : "Repeat PIN";
   lv_obj_t* t = text(scr, title, &inter_16_semibold, kText, 0, 0);
@@ -1175,7 +1171,6 @@ lv_obj_t* setupScreen() {
   lv_obj_t* scr = newScreen();
   lv_screen_load(scr);
   if (old != nullptr && old != scr) lv_obj_delete(old);
-  devnetBadge(scr);
   return scr;
 }
 
