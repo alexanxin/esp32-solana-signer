@@ -498,7 +498,7 @@ void showPair(uint32_t code) {
   lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, 66);
 
   char digits[12];
-  snprintf(digits, sizeof digits, "%03u %03u", (unsigned)(code / 1000), (unsigned)(code % 1000));
+  snprintf(digits, sizeof digits, "%03u-%03u", (unsigned)(code / 1000), (unsigned)(code % 1000));
   lv_obj_t* card = box(scr, 16, 112, 208, 72, kCard, 8);
   lv_obj_center(text(card, digits, &inter_28_bold, kLime, 0, 0));
 
