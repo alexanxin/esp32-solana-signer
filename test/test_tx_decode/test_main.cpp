@@ -219,6 +219,83 @@ static void test_token_send_odd_shapes_stay_unknown() {
   }
 }
 
+// A real swap from Jupiter Wallet on mainnet (28 Nov 2026): 3.41231 JUP for SOL. Jupiter
+// Wallet pays the network fee and takes 0.00148844 SOL back from you for it.
+static const char kJupiterWalletSwap[] =
+    "80020006100a23f2d6e7b5cac4f96b9c19e347ca7026a941f08317a164a1a28a4149decb48df4674dd17fe7827ce6ed1"
+    "e1eb126db25c8ac5e6bb0c1686b085898f7845c8b24e90523fae14d9854e120ae1e965798c21d492ce4fe13052a87e81"
+    "ce0973e3e95b64f3555d22a6a5599c708ca9fc81d2333f8a65fa46f473abf32bce95971c1c753f603f53a2d3dad59054"
+    "f11021b69c163e425c0f22e4d699c3b4b1e196593188e0dff15bf005329490827f63d1227f476aa616611d523d938ffd"
+    "245a4cdf838a76d3ac51c7b2c9a8e6846091622a87f5d2ed7bd0285ff49f0b21dc9aba878c9269021c4dec62c302a0e5"
+    "fb585f5f6a091a339246fbdde4c3adcfc20fcf411db3c97beaebac4f6ff9709ee105a02699d6137891bd9d76c867a271"
+    "5d77a8792cd7e2be7d16ba396a0413735460a8f4d276b14d833c665f78f15a3f5ba9f426070000000000000000000000"
+    "000000000000000000000000000000000000000000359b6388b82451826cbb83bb94217af9658608629f81634f0a2449"
+    "de6b509c768c97258f4e2489f1bb3d1029148e0d830b5a1399daff1084048e7bd8dbe9f8590306466fe5211732ffecad"
+    "ba72c39be7bc8ce5bbc5f7126b2c439b3a400000000479d55bf231c06eee74c56ece681507fdb1b2dea3f48e5102b1cd"
+    "a256bc138f06ddf6e1d765a193d9cbe146ceeb79ac1cb485ed5f5b37913a8cf5857eff00a9c9d83cd3d7f69458ebb68d"
+    "f3a151f3c8ef9cd9d949d305a5bd43a5fde9458ad2060d000502d19904000d000903e62e0000000000000c0600090133"
+    "0a0f01010e4f31010702150936330f0f2f0e05380f0f37312436330227152322252126351d02081f181a17191e1b1c20"
+    "31340f0e0e2e312d1308161214100f061104030e3a2b3b2a2c28291615310f330f30390b3239d19853937cfed8e90856"
+    "11340000000000da76ae00000000002c010e000000040000002f01007a0e000413961800021a10270203c3102703040f"
+    "0309010101090a0201000c0200000038b616000000000005140585d7c195e304c3ce951bdd51c029c2e76648fe128027"
+    "053cb8cee0a9637b05827e815880027d5a29bf95072a4fbf04df717593e738bccc21272815c2471a80d9f9f555b0d484"
+    "250220310500280b0117469ccb0cd1a2ca8e6e607b859280734b468b730a8f1122a98a06930e5d5c29ac0a4c454b4d48"
+    "504643444e024a4f76f0a91046734f7c08146f763b12935ea5d26acc898adab2062ab6b9ab5c1d12073531363d383339"
+    "033a3b37a9b693d4678ff180837b59a2d45ce1c1d370f048d565bcacb7c22f1f3c602d140539413f3740033d3e38";
+
+static Bytes fromHex(const char* h) {
+  Bytes b;
+  for (; h[0] && h[1]; h += 2) {
+    unsigned v;
+    sscanf(h, "%2x", &v);
+    b.push_back((uint8_t)v);
+  }
+  return b;
+}
+
+static void test_jupiter_wallet_swap_is_read() {
+  Bytes m = fromHex(kJupiterWalletSwap);
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kSwap, s.kind);
+  TEST_ASSERT_FALSE(needsBlindSigning(s));
+  TEST_ASSERT_EQUAL_STRING("Jupiter", s.swapEngine);
+  char buf[48];
+  txAmountText(s, buf, sizeof buf);
+  TEST_ASSERT_EQUAL_STRING("3.41231 JUP", buf);
+  TEST_ASSERT_EQUAL_STRING("SOL", s.swapOutSymbol);  // wrapped SOL, closed back into the wallet
+  TEST_ASSERT_EQUAL_UINT64(11433690, s.swapOutQuoted);
+  TEST_ASSERT_EQUAL(300, s.slippageBps);
+  TEST_ASSERT_EQUAL(14, s.platformFeeBps);
+  // 11433690 - 3% = 11090679, then - 0.14% = 11075152
+  TEST_ASSERT_EQUAL_UINT64(11075152, s.swapOutMin);
+  TEST_ASSERT_EQUAL_UINT64(1488440, s.extraLamports);
+  char to[45];
+  base58Encode(s.extraTo, to);
+  TEST_ASSERT_EQUAL_STRING("gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB", to);
+  TEST_ASSERT_TRUE(s.feePaidByOther);
+  base58Encode(s.from, to);
+  TEST_ASSERT_EQUAL_STRING("G2aEGJFQYQUQPMmUT7RAnqFBX3hvHjENQ1GcUQDZ8EPB", to);
+}
+
+static void test_tampered_jupiter_swaps_stay_unknown() {
+  // The destination account is no longer your SOL account: we can't say what you get.
+  Bytes m = fromHex(kJupiterWalletSwap);
+  m[5 + 9 * 32] ^= 1;  // key 9 = your wrapped-SOL account
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kUnknown, s.kind);
+  TEST_ASSERT_EQUAL_STRING("Jupiter", s.swapEngine);
+  TEST_ASSERT_EQUAL_UINT64(0, s.extraLamports);
+
+  // Closing your SOL account into someone else's wallet: unknown.
+  m = fromHex(kJupiterWalletSwap);
+  TEST_ASSERT_EQUAL_HEX8(0x01, m[722]);
+  m[722] = 0;  // the "send what's left to" account -> key 0 (the gas payer)
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kUnknown, s.kind);
+}
+
 static void test_format_units() {
   char out[24];
   formatUnits(12500000, 6, out);
@@ -443,6 +520,8 @@ int main() {
   RUN_TEST(test_phantom_token_send_with_owner_twice);
   RUN_TEST(test_token_send_odd_shapes_stay_unknown);
   RUN_TEST(test_dflow_swap_is_named_but_unknown);
+  RUN_TEST(test_jupiter_wallet_swap_is_read);
+  RUN_TEST(test_tampered_jupiter_swaps_stay_unknown);
   RUN_TEST(test_format_units);
   RUN_TEST(test_amount_text_for_unknown_token_shows_mint);
   return UNITY_END();

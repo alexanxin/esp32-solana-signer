@@ -228,6 +228,11 @@ void valueLine(const TxSummary& tx, char* out, size_t cap) {
     if (tx.kind == TxSummary::kSolTransfer) {
       amount = tx.lamports / 1e9;
       price = portfolioPriceOf(*p, kWrappedSolMint);
+    } else if (tx.kind == TxSummary::kSwap) {
+      double scale = 1;
+      for (int i = 0; i < tx.swapInDecimals; i++) scale *= 10;
+      amount = tx.swapInAmount / scale;
+      price = portfolioPriceOf(*p, tx.swapInMint);
     } else {
       char mint[45];
       base58Encode(tx.mint, mint);
@@ -249,6 +254,68 @@ void valueLine(const TxSummary& tx, char* out, size_t cap) {
   delete p;
 }
 
+// "1.5%" / "3%" / "0.14%" from basis points (100 bps = 1%).
+void bpsText(uint16_t bps, char* out, size_t cap) {
+  if (bps % 100 == 0) snprintf(out, cap, "%u%%", bps / 100);
+  else if (bps % 10 == 0) snprintf(out, cap, "%u.%u%%", bps / 100, (bps % 100) / 10);
+  else snprintf(out, cap, "%u.%02u%%", bps / 100, bps % 100);
+}
+
+// A Jupiter swap Sigly could read (see "Reading a Jupiter swap" in tx_decode.cpp):
+//   Swap via Jupiter
+//   3.41231 JUP                      <- exactly what leaves your wallet
+//   ≈ $1.40 · 28 Nov 22:10
+//   [ You get at least  0.011075 SOL ]  <- the swap fails on-chain if it would be less
+//   [ quoted 0.01143369 · slippage 3% · app fee 0.14% ]
+//   (!) Also pays 0.00148844 SOL to gasT...RpnB   <- amber, only when there is one
+// Returns the y for the fee line.
+int showSwapBody(lv_obj_t* scr, const TxSummary& tx) {
+  char buf[96], amount[24], line[64];
+  snprintf(buf, sizeof buf, "Swap via %s", tx.swapEngine);
+  text(scr, buf, &inter_12, kMuted, 16, 30);
+  txAmountText(tx, buf, sizeof buf);
+  bool longAmount = strlen(buf) > 12;
+  text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
+  int y = 86;
+  valueLine(tx, line, sizeof line);
+  if (line[0] != '\0') {
+    text(scr, line, &inter_12, kMuted, 16, 82);
+    y = 104;
+  }
+
+  lv_obj_t* card = box(scr, 16, y, 208, 74, kCard, 8);
+  text(card, "You get at least", &inter_12, kMuted, 10, 8);
+  formatUnits(tx.swapOutMin, tx.swapOutDecimals, amount);
+  snprintf(buf, sizeof buf, "%s %s", amount, tx.swapOutSymbol);
+  text(card, buf, &inter_16_semibold, kLime, 10, 26);
+  char slip[12], fee[12];
+  formatUnits(tx.swapOutQuoted, tx.swapOutDecimals, amount);
+  bpsText(tx.slippageBps, slip, sizeof slip);
+  if (tx.platformFeeBps > 0) {  // the app's cut, top right of the card
+    bpsText(tx.platformFeeBps, fee, sizeof fee);
+    snprintf(buf, sizeof buf, "app fee %s", fee);
+    lv_obj_t* f = text(card, buf, &inter_12, kMuted, 0, 8);
+    lv_obj_align(f, LV_ALIGN_TOP_RIGHT, -10, 8);
+  }
+  snprintf(buf, sizeof buf, "quoted %s \xC2\xB7 slip %s", amount, slip);
+  text(card, buf, &inter_12, kMuted, 10, 50, 190);
+  y += 74 + 8;
+
+  if (tx.extraLamports > 0) {  // SOL that leaves your wallet besides the swap: say to whom
+    char sol[24], addr[45];
+    formatSol(tx.extraLamports, sol);
+    base58Encode(tx.extraTo, addr);
+    size_t len = strlen(addr);
+    snprintf(buf, sizeof buf, "Also pays %s SOL to %.4s...%s", sol, addr, addr + len - 4);
+    text(scr, LV_SYMBOL_WARNING, &inter_12, kAmber, 16, y + 1);
+    lv_obj_t* l = text(scr, buf, &inter_12, kAmber, 34, y, 190);
+    lv_obj_update_layout(l);
+    int h = lv_obj_get_height(l);
+    y += (h > 0 && h < 60 ? h : 16) + 6;
+  }
+  return y;
+}
+
 void showSignScreen(const TxSummary& tx) {
   lv_obj_t* scr = newScreen();
   devnetBadge(scr);
@@ -260,7 +327,11 @@ void showSignScreen(const TxSummary& tx) {
   bool blocked = !known && !blindSigningAllowed();
 
   int feeY = 214;  // where the fee line goes; a transfer's card is short, so it moves up
-  if (known) {
+  bool swap = tx.kind == TxSummary::kSwap;
+  if (swap) {
+    feeY = showSwapBody(scr, tx);
+    gHoldMs = kHoldKnownMs;
+  } else if (known) {
     char addr[45], grouped[64];
     text(scr, "Send", &inter_12, kMuted, 16, 30);
     // "12.5 USDC". A token we don't know by name: just the amount here, and an amber line
@@ -403,7 +474,9 @@ void showSignScreen(const TxSummary& tx) {
     gHoldMs = kHoldUnknownMs;
   }
 
-  if (known) {
+  if (known && swap && tx.feePaidByOther && !(tx.risks & kRiskHighFee)) {
+    text(scr, "Network fee  paid by the app", &inter_12, kMuted, 16, feeY);
+  } else if (known) {
     char fee[24];
     formatSol(tx.feeLamports, fee);
     if (tx.risks & kRiskHighFee) {
@@ -448,7 +521,11 @@ void showSignScreen(const TxSummary& tx) {
 
   gAccent = known ? kLime : kAmber;
   char summary[64];
-  if (known) {
+  if (swap) {
+    char amount[40];
+    txAmountText(tx, amount, sizeof amount);
+    snprintf(summary, sizeof summary, "Swap %s for %s", amount, tx.swapOutSymbol);
+  } else if (known) {
     char amount[40], addr[45];
     txAmountText(tx, amount, sizeof amount);
     base58Encode(tx.to, addr);
@@ -725,7 +802,14 @@ void showResult(Decision d, bool timedOut) {
   if (ok && gLastTx.valid) {  // the receipt: what you just signed
     char buf[48], val[48], addr[45];
     lv_obj_t* card = box(scr, 16, 150, 208, 100, kCard, 8);
-    if (gLastTx.kind != TxSummary::kUnknown) {
+    if (gLastTx.kind == TxSummary::kSwap) {
+      txAmountText(gLastTx, val, sizeof val);
+      receiptRow(card, 8, "Swapped", val, kText);
+      char amount[24];
+      formatUnits(gLastTx.swapOutMin, gLastTx.swapOutDecimals, amount);
+      snprintf(val, sizeof val, "min %s %s", amount, gLastTx.swapOutSymbol);
+      receiptRow(card, 30, "For", val, kLime);
+    } else if (gLastTx.kind != TxSummary::kUnknown) {
       txAmountText(gLastTx, val, sizeof val);
       receiptRow(card, 8, "Sent", val, kText);
       base58Encode(gLastTx.to, addr);
@@ -743,6 +827,7 @@ void showResult(Decision d, bool timedOut) {
     }
     formatSol(gLastTx.feeLamports, buf);
     snprintf(val, sizeof val, "%s SOL", buf);
+    if (gLastTx.kind == TxSummary::kSwap && gLastTx.feePaidByOther) snprintf(val, sizeof val, "paid by the app");
     receiptRow(card, 52, "Fee", val, kText);
     gSigLabel = receiptRow(card, 74, "Signature", "...", kText);  // filled in by uiShowSignature
   }

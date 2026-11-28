@@ -114,15 +114,24 @@ The sign screen decodes the transaction on the device, not on the phone:
   Signer has no internet, so it uses the prices the Dashboard saved last, and the time
   says how old they are. It's only there to catch a wrong zero; Sigly never decides
   anything from a price.
+- **Jupiter swaps** between well-known tokens (Jupiter Wallet, jup.ag): "Swap via
+  Jupiter · 3.41231 JUP · you get at least 0.011075 SOL", with the quoted amount,
+  slippage and the app's fee. Jupiter hides the token names in lookup tables, so Sigly
+  proves them another way: your token account's address is a hash of your wallet and
+  the token, so Sigly re-does that hash for each token it knows and checks it matches.
+  The "at least" amount is enforced by Jupiter on-chain: the swap fails rather than
+  give you less. SOL that also leaves your wallet (Jupiter Wallet pays the network fee
+  for you and takes it back) gets its own amber line with the address.
 - **Network fee**, worked out from the compute budget instructions.
 - **Unknown transactions** (swaps, NFTs, anything it can't read yet) are **blocked by
   default**: you see them and can only reject. Turn on *Unknown transactions* in
   Settings when you need a swap (and off again after). Then they get an amber warning,
   a list of the programs involved (Jupiter, DFlow, Token, Token-2022, Memo and others
-  are named) and a longer 3 second hold. A swap through Jupiter or DFlow (Phantom's swap
-  engine) says so: "Swap via DFlow. Sigly can't read the tokens or amounts". Those swaps
-  keep their tokens in lookup tables and their amounts in a layout that isn't published,
-  so Sigly names the engine and invents no numbers.
+  are named) and a longer 3 second hold. A swap Sigly can't read says which engine runs
+  it: "Swap via DFlow. Sigly can't read the tokens or amounts". DFlow (Phantom's swap
+  engine) keeps its tokens in lookup tables and its amounts in a layout that isn't
+  published, so Sigly names the engine and invents no numbers. The same goes for a
+  Jupiter swap with a token Sigly doesn't know.
 - **Red flags** in red, on top: a token *Approve* (someone else may spend your tokens
   later), *SetAuthority* or *Assign* (hands over an account), a *durable nonce* (the
   signature never expires) and a network fee above 0.01 SOL.
@@ -386,8 +395,9 @@ attacker can get the key. A Ledger is built to resist exactly that.
 5. **Dashboard mode:** portfolio and prices over Wi-Fi, setup from your phone
    *(done: activity, market, heatmap, token charts, status light, setup options)*.
    The "≈ $" value on the sign screen *(done)*.
-6. **More decoding:** token sends *(done)*; swaps are named by engine (Jupiter, DFlow)
-   *(done)*, but their amounts can't be read offline.
+6. **More decoding:** token sends *(done)*; Jupiter swaps between well-known tokens
+   *(done)*; other swaps are named by engine (DFlow) *(done)*, but their amounts can't
+   be read offline.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can
    connect) *(done)*, longer passphrases instead of a PIN, releases with checksums and GitHub build
    proofs *(done)*,
