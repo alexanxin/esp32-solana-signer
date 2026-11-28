@@ -118,8 +118,11 @@ The sign screen decodes the transaction on the device, not on the phone:
 - **Unknown transactions** (swaps, NFTs, anything it can't read yet) are **blocked by
   default**: you see them and can only reject. Turn on *Unknown transactions* in
   Settings when you need a swap (and off again after). Then they get an amber warning,
-  a list of the programs involved (Jupiter, Token, Token-2022, Memo and others are
-  named) and a longer 3 second hold.
+  a list of the programs involved (Jupiter, DFlow, Token, Token-2022, Memo and others
+  are named) and a longer 3 second hold. A swap through Jupiter or DFlow (Phantom's swap
+  engine) says so: "Swap via DFlow. Sigly can't read the tokens or amounts". Those swaps
+  keep their tokens in lookup tables and their amounts in a layout that isn't published,
+  so Sigly names the engine and invents no numbers.
 - **Red flags** in red, on top: a token *Approve* (someone else may spend your tokens
   later), *SetAuthority* or *Assign* (hands over an account), a *durable nonce* (the
   signature never expires) and a network fee above 0.01 SOL.
@@ -383,8 +386,8 @@ attacker can get the key. A Ledger is built to resist exactly that.
 5. **Dashboard mode:** portfolio and prices over Wi-Fi, setup from your phone
    *(done: activity, market, heatmap, token charts, status light, setup options)*.
    The "≈ $" value on the sign screen *(done)*.
-6. **More decoding:** token sends *(done)*, then common swaps, so fewer transactions
-   show up as unknown.
+6. **More decoding:** token sends *(done)*; swaps are named by engine (Jupiter, DFlow)
+   *(done)*, but their amounts can't be read offline.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can
    connect) *(done)*, longer passphrases instead of a PIN, releases with checksums and GitHub build
    proofs *(done)*,

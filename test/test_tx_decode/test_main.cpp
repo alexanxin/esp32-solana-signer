@@ -183,6 +183,25 @@ static void test_phantom_token_send_with_owner_twice() {
   TEST_ASSERT_TRUE(s.toIsTokenAccount);
 }
 
+// A swap through DFlow (Phantom's swap engine): named, but still unknown and blind.
+static void test_dflow_swap_is_named_but_unknown() {
+  static const uint8_t kDFlowId[32] = {
+      0xb5, 0xe3, 0x4a, 0x14, 0xe2, 0xbc, 0x73, 0x48, 0x69, 0x0e, 0xe1, 0xf5, 0xaf, 0x5d, 0xee, 0xd6,
+      0x55, 0x38, 0x40, 0xa3, 0x6d, 0xaa, 0xb8, 0x60, 0xb0, 0x50, 0x60, 0x73, 0xbd, 0xc0, 0x3c, 0x10};
+  Bytes data = {0x41, 0x4b, 0x3f, 0x4c, 0xeb, 0x5b, 0x5b, 0x88};  // Anchor "swap2"
+  Bytes m = singleInstruction(kDFlowId, data);
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kUnknown, s.kind);
+  TEST_ASSERT_TRUE(needsBlindSigning(s));
+  TEST_ASSERT_EQUAL_STRING("DFlow", s.swapEngine);
+  TEST_ASSERT_EQUAL_STRING("DFlow", knownProgramName(kDFlowId));
+  // A plain send has no swap engine.
+  Bytes plain = phantomTransfer(false, false);
+  TEST_ASSERT_TRUE(decodeTransaction(plain.data(), plain.size(), &s));
+  TEST_ASSERT_NULL(s.swapEngine);
+}
+
 static void test_token_send_odd_shapes_stay_unknown() {
   TokenSendShape other;
   other.createOther = true;  // creates one account, sends to another: don't guess
@@ -423,6 +442,7 @@ int main() {
   RUN_TEST(test_token_send_alone_shows_token_account);
   RUN_TEST(test_phantom_token_send_with_owner_twice);
   RUN_TEST(test_token_send_odd_shapes_stay_unknown);
+  RUN_TEST(test_dflow_swap_is_named_but_unknown);
   RUN_TEST(test_format_units);
   RUN_TEST(test_amount_text_for_unknown_token_shows_mint);
   return UNITY_END();

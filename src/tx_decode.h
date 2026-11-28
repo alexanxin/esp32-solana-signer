@@ -55,6 +55,11 @@ struct TxSummary {
   uint64_t feeLamports;  // base fee (5000 per signature) + priority fee
   uint8_t risks;         // TxRisk bits, 0 = none spotted
 
+  // A swap through a well-known swap engine ("Jupiter", "DFlow"), or nullptr. Still an
+  // unknown transaction: the tokens sit behind lookup tables and the amounts are in a
+  // layout these engines don't publish, so Sigly names the engine and nothing more.
+  const char* swapEngine;
+
   // Programs the transaction talks to (Compute Budget left out), for the "unknown" screen.
   size_t programCount;   // how many distinct programs in total
   uint8_t programs[kMaxListedPrograms][32];

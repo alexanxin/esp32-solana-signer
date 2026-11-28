@@ -340,11 +340,22 @@ void showSignScreen(const TxSummary& tx) {
       addSpan(msg, "Not a Solana transaction. ", &inter_12_bold, tone);
       addSpan(msg, "Reject it.", &inter_12, kText);
     } else if (blocked) {
-      addSpan(msg, "Blocked: can't read this. ", &inter_12_bold, tone);
+      if (tx.swapEngine != nullptr) {
+        snprintf(buf, sizeof buf, "Blocked: a swap via %s. ", tx.swapEngine);
+        addSpan(msg, buf, &inter_12_bold, tone);
+      } else {
+        addSpan(msg, "Blocked: can't read this. ", &inter_12_bold, tone);
+      }
       addSpan(msg, "Allow Unknown transactions in Settings to sign.", &inter_12, kText);
     } else if (tx.risks) {
       addSpan(msg, "Red flags. ", &inter_12_bold, tone);
       addSpan(msg, "Reject unless you know exactly why.", &inter_12, kText);
+    } else if (tx.swapEngine != nullptr) {
+      // We know WHO does the swap, not WHAT it swaps: say exactly that, invent no numbers.
+      snprintf(buf, sizeof buf, "Swap via %s. ", tx.swapEngine);
+      addSpan(msg, buf, &inter_12_bold, tone);
+      addSpan(msg, "Sigly can't read the tokens or amounts: check them in your wallet first.",
+              &inter_12, kText);
     } else {
       addSpan(msg, "Can't read this one. ", &inter_12_bold, tone);
       addSpan(msg, "Only sign if you just started it in your wallet.", &inter_12, kText);
@@ -444,7 +455,8 @@ void showSignScreen(const TxSummary& tx) {
     size_t len = strlen(addr);
     snprintf(summary, sizeof summary, "%s to %.4s...%s", amount, addr, addr + len - 4);
   } else {
-    snprintf(summary, sizeof summary, "Transaction Sigly can't read");
+    if (tx.swapEngine != nullptr) snprintf(summary, sizeof summary, "Swap via %s", tx.swapEngine);
+    else snprintf(summary, sizeof summary, "Transaction Sigly can't read");
   }
   buildOverlay(scr, summary);
 
@@ -720,7 +732,12 @@ void showResult(Decision d, bool timedOut) {
       shortB58(addr, val, sizeof val);
       receiptRow(card, 30, "To", val, kLime);
     } else {
-      receiptRow(card, 8, "Signed", "unreadable transaction", kAmber);
+      if (gLastTx.swapEngine != nullptr) {
+        snprintf(val, sizeof val, "swap via %s", gLastTx.swapEngine);
+        receiptRow(card, 8, "Signed", val, kAmber);
+      } else {
+        receiptRow(card, 8, "Signed", "unreadable transaction", kAmber);
+      }
       snprintf(val, sizeof val, "%u", (unsigned)gLastTx.programCount);
       receiptRow(card, 30, "Programs", val, kText);
     }
