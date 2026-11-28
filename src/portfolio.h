@@ -101,7 +101,13 @@ void portfolioFinish(Portfolio* p, bool hideUnpriced, double hideUnderUsd = 0);
 // Which parts of a Jupiter Tokens API answer to keep (each token comes with ~2 KB of stats).
 void jupiterTokensFilter(JsonDocument& filter);
 // Adds the verified tokens of one answer (a JSON array) to `list`. Returns the new count.
-int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap);
+// `yours` ("mint1,mint2", or nullptr): tokens you added yourself on the setup page, taken
+// even when Jupiter hasn't verified them (you vouch for them). The name rules still apply.
+int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap,
+                     const char* yours = nullptr);
+// Cleans what was typed on the setup page into "mint1,mint2" (up to 8 addresses; spaces,
+// new lines or commas between them; anything that isn't an address is dropped).
+void cleanMintList(const char* typed, char* out, size_t cap);
 // The mints of the tokens you hold that Sigly has no name for, "mint1,mint2,...".
 void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap);
 

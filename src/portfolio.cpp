@@ -398,9 +398,23 @@ void jupiterTokensFilter(JsonDocument& filter) {
   one["isVerified"] = true;
 }
 
-int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap) {
+// Is `mint` one of the comma-separated `csv`?
+static bool inList(const char* csv, const char* mint) {
+  size_t n = strlen(mint);
+  if (csv == nullptr || n == 0) return false;
+  for (const char* p = strstr(csv, mint); p != nullptr; p = strstr(p + 1, mint)) {
+    bool startOk = p == csv || p[-1] == ',';
+    bool endOk = p[n] == '\0' || p[n] == ',';
+    if (startOk && endOk) return true;
+  }
+  return false;
+}
+
+int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap,
+                     const char* yours) {
   for (JsonVariantConst t : answer.as<JsonArrayConst>()) {
-    if (!(t["isVerified"] | false)) continue;  // only what Jupiter checked
+    bool mine = inList(yours, t["id"] | "");
+    if (!mine && !(t["isVerified"] | false)) continue;  // only what Jupiter checked
     count = listedTokenAdd(list, count, cap, t["id"] | "", t["symbol"] | "", t["decimals"] | -1);
   }
   return count;
@@ -417,4 +431,25 @@ void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap) {
     n += w;
   }
   out[n] = '\0';
+}
+
+void cleanMintList(const char* typed, char* out, size_t cap) {
+  static const char kB58[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  size_t n = 0;
+  int count = 0;
+  out[0] = '\0';
+  const char* p = typed;
+  while (*p != '\0' && count < 8) {
+    while (*p != '\0' && strchr(kB58, *p) == nullptr) p++;  // skip separators
+    const char* start = p;
+    while (*p != '\0' && strchr(kB58, *p) != nullptr) p++;
+    size_t len = (size_t)(p - start);
+    if (len < 32 || len > 44) continue;  // not an address
+    if (n + len + 2 > cap) break;
+    if (n > 0) out[n++] = ',';
+    memcpy(out + n, start, len);
+    n += len;
+    out[n] = '\0';
+    count++;
+  }
 }

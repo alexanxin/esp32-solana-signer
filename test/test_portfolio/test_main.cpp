@@ -346,6 +346,24 @@ static void test_unnamed_mints_for_the_search() {
   TEST_ASSERT_EQUAL_STRING("WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk", out);
 }
 
+static void test_your_own_tokens() {
+  char out[8 * 45];
+  cleanMintList(" WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk\r\nshort, "
+                "ScamScamScamScamScamScamScamScamScamScamScam ", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING(
+      "WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk,ScamScamScamScamScamScamScamScamScamScamScam", out);
+  // A token you added is taken even when Jupiter hasn't verified it.
+  const char* answer = R"([{"id":"ScamScamScamScamScamScamScamScamScamScamScam","symbol":"MINE","decimals":6,"isVerified":false},
+                           {"id":"OtherOtherOtherOtherOtherOtherOtherOtherOthe","symbol":"NOPE","decimals":6,"isVerified":false}])";
+  JsonDocument filter, doc;
+  jupiterTokensFilter(filter);
+  TEST_ASSERT_FALSE(deserializeJson(doc, answer, DeserializationOption::Filter(filter)));
+  ListedToken list[kMaxListed];
+  int n = jupiterTokensAdd(doc.as<JsonVariantConst>(), list, 0, kMaxListed, out);
+  TEST_ASSERT_EQUAL(1, n);
+  TEST_ASSERT_EQUAL_STRING("MINE", list[0].symbol);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_mainnet_hides_unpriced_and_sorts_by_value);
@@ -367,5 +385,6 @@ int main() {
   RUN_TEST(test_format_percent);
   RUN_TEST(test_jupiter_token_names);
   RUN_TEST(test_unnamed_mints_for_the_search);
+  RUN_TEST(test_your_own_tokens);
   return UNITY_END();
 }

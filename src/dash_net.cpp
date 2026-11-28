@@ -434,17 +434,20 @@ NetState refresh(Portfolio* p, const Portfolio* last, Activity* act, Activity* a
 // Jupiter's verified names for the tokens you hold and the most traded ones, saved for the
 // Signer (which is offline). Asked once an hour: names don't change often. `held` is room
 // for the held mints (kHeldSize), `list` for the new list, `saved` the one in flash.
-constexpr size_t kHeldSize = kMaxHoldings * 45 + 64;
+constexpr size_t kHeldSize = (kMaxHoldings + 8) * 45 + 64;
 constexpr uint32_t kTokenListEveryMs = 60 * 60 * 1000;
 void refreshTokenList(const Portfolio& p, char* held, ListedToken* list, ListedToken* saved,
                       int* savedCount) {
   JsonDocument filter, doc;
   jupiterTokensFilter(filter);
   int n = 0;
-  int at = snprintf(held, kHeldSize, "%s/tokens/v2/search?query=", kPrices);
+  // Your own tokens (setup page) first, then the ones you hold that Sigly can't name.
+  int at = snprintf(held, kHeldSize, "%s/tokens/v2/search?query=%s", kPrices, gSetup.myMints);
+  if (gSetup.myMints[0] != '\0') held[at++] = ',';
   portfolioUnnamedMints(p, held + at, kHeldSize - at);
-  if (held[at] != '\0' && fetchJson(held, nullptr, doc, &filter)) {
-    n = jupiterTokensAdd(doc.as<JsonVariantConst>(), list, n, kMaxListed);
+  if (held[at - 1] == ',' && held[at] == '\0') held[--at] = '\0';  // nothing held to add
+  if (held[at - 1] != '=' && fetchJson(held, nullptr, doc, &filter)) {
+    n = jupiterTokensAdd(doc.as<JsonVariantConst>(), list, n, kMaxListed, gSetup.myMints);
   }
   // The most traded tokens with real users (SOL and USDC included, but those are ours
   // already), so a token you are about to buy has a name too.
@@ -760,6 +763,13 @@ void sendForm() {
   choice("acct", "Show account", gSetup.account, kAcct, kAcctL, 3);
   page += F("<small>The same accounts Phantom and Jupiter show. Unlock the Signer once after "
             "updating, so Sigly knows the addresses of accounts 2 and 3.</small>"
+            "<label for=mym>Your own tokens <small>(optional, up to 8)</small></label>"
+            "<textarea id=mym name=mym rows=3 style='width:100%;box-sizing:border-box;"
+            "padding:12px;border-radius:10px;border:0;background:#181D25;color:#EEF1F5;"
+            "font-size:14px' placeholder='Mint addresses, one per line'>");
+  for (const char* c = gSetup.myMints; *c; c++) page += *c == ',' ? '\n' : *c;
+  page += F("</textarea><small>Sigly's Signer can then name these tokens on the sign screen "
+            "(the name comes from Jupiter, even for tokens Jupiter hasn't verified).</small>"
             "<button>Save and restart</button></form>");
   gWeb->send(200, "text/html", page);
 }
@@ -807,6 +817,7 @@ void handleSave() {
   if (acct < 1 || acct > kDashAccounts) acct = 1;
   if (acct != gSetup.account) dashForgetCache();  // those numbers were another account's
   gSetup.account = acct;
+  cleanMintList(gWeb->arg("mym").c_str(), gSetup.myMints, sizeof gSetup.myMints);
   dashSaveSetup(gSetup);
   gWeb->send(200, "text/html",
              "<!doctype html><meta name=viewport content='width=device-width'>"

@@ -81,6 +81,8 @@ the page again. The same page also sets:
 - **Currency**: USD or EUR (euros use Jupiter's EURC price as the rate).
 - **Hide small balances**: show all, or hide tokens under $1 or $10 (SOL always shows).
 - **Refresh**: every 1, 2 or 5 minutes.
+- **Your own tokens**: up to 8 mint addresses the Signer should name on the sign screen
+  (names from Jupiter, even for tokens Jupiter hasn't verified, since you vouch for them).
 - **Account**: show account 1, 2 or 3 of your recovery words. The Signer saves the
   addresses of all three each time you unlock it, so unlock it once after updating.
 
