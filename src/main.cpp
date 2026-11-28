@@ -70,6 +70,21 @@ void setup() {
 #endif
 }
 
+// Every 15 s in the Signer: how much memory is left. This settles whether a post-quantum
+// signer (Falcon-512, needs ~40 KB in one piece plus its key) can fit on the CYD.
+//   free     = all unused memory right now
+//   biggest  = the largest single piece (a big buffer needs one piece, not many small ones)
+//   lowest   = the least "free" has ever been since start (the worst moment so far)
+//   stack    = how close the main loop came to its 8 KB stack limit (bytes never used)
+void memoryReport() {
+  static uint32_t last = 0;
+  if (millis() - last < 15000) return;
+  last = millis();
+  Serial.printf("mem: free %u, biggest %u, lowest %u, loop stack unused %u\n",
+                (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
+                (unsigned)ESP.getMinFreeHeap(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+}
+
 void loop() {
 #ifdef BLEND_CYD
   if (gDashboard) {
@@ -82,6 +97,7 @@ void loop() {
 #ifdef BLEND_CYD
   uiService();
 #endif
+  memoryReport();
 
   const uint8_t* apdu;
   size_t len;
