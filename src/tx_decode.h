@@ -10,7 +10,9 @@
 // priority fees:
 //  - a plain SOL transfer (System Program "Transfer"),
 //  - a token send (Token Program "TransferChecked"), optionally after creating the
-//    recipient's token account.
+//    recipient's token account,
+//  - a Jupiter swap between two well-known tokens (see "Reading a Jupiter swap" in
+//    tx_decode.cpp for how we prove which tokens).
 // Everything else is "unknown": we still list which programs it talks to, and the screen
 // warns the human.
 
@@ -32,7 +34,7 @@ enum TxRisk : uint8_t {
 };
 
 struct TxSummary {
-  enum Kind { kUnknown, kSolTransfer, kTokenTransfer };
+  enum Kind { kUnknown, kSolTransfer, kTokenTransfer, kSwap };
 
   bool valid;            // false = the bytes don't look like a Solana message at all
   Kind kind;
@@ -55,6 +57,32 @@ struct TxSummary {
   uint64_t feeLamports;  // base fee (5000 per signature) + priority fee
   uint8_t risks;         // TxRisk bits, 0 = none spotted
 
+  // A swap through a well-known swap engine ("Jupiter", "DFlow"), or nullptr. Set for every
+  // swap we spot, also the ones we can't read (then kind stays kUnknown: DFlow publishes no
+  // layout, and a Jupiter swap with a token we don't know is unknown too).
+  const char* swapEngine;
+
+  // kSwap only. `from` is your wallet (the one whose tokens are swapped).
+  uint64_t swapInAmount;       // you give exactly this (smallest units)
+  uint8_t swapInDecimals;
+  const char* swapInSymbol;    // "JUP": from our known-token list, never from the transaction
+  const char* swapInMint;      // its mint address (text), for the "≈ $" line
+  uint64_t swapOutQuoted;      // what the route expects to give you
+  uint64_t swapOutMin;         // the least you can get, else the swap fails on-chain
+  uint8_t swapOutDecimals;
+  const char* swapOutSymbol;   // "SOL" when the wrapped SOL comes back to your wallet as SOL
+  const char* swapOutMint;
+  uint16_t slippageBps;        // 100 bps = 1%
+  uint16_t platformFeeBps;     // the app's cut of what you receive
+
+  // kSwap only: SOL your wallet also sends to someone else in the same transaction (Jupiter
+  // Wallet pays the network fee for you and takes it back like this), 0 = none.
+  uint64_t extraLamports;
+  uint8_t extraTo[32];
+
+  // Someone else pays the network fee (the first signer isn't `from`). kSwap only.
+  bool feePaidByOther;
+
   // Programs the transaction talks to (Compute Budget left out), for the "unknown" screen.
   size_t programCount;   // how many distinct programs in total
   uint8_t programs[kMaxListedPrograms][32];
@@ -70,6 +98,7 @@ inline bool needsBlindSigning(const TxSummary& tx) {
 }
 
 // "0.01 SOL", "12.5 USDC", or "3 EPjF...Dt1v" for a token we don't know by name.
+// A swap: "3.41231 JUP".
 void txAmountText(const TxSummary& tx, char* out, size_t outSize);
 
 // The token's name ("USDC") and true, or its short mint ("EPjF...Dt1v") and false when we

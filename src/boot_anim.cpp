@@ -16,7 +16,6 @@
 //   name                                 [=rise=]
 //   "Solana signer"                            [=fade=]
 //   bar                                         [=======fill=======]
-//   DEVNET badge                                       [fade]
 //   hold                                                          [........]
 
 #ifdef BLEND_CYD
@@ -283,19 +282,6 @@ void bootAnimationPlay(const char* deviceName) {
   lv_obj_set_style_bg_color(fill, kLime, 0);
   lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
 
-  // DEVNET badge, bottom centre like the design.
-  lv_obj_t* badge = lv_label_create(scr);
-  lv_label_set_text(badge, "DEVNET");
-  lv_obj_set_style_text_font(badge, &inter_12_bold, 0);
-  lv_obj_set_style_text_color(badge, kGround, 0);
-  lv_obj_set_style_bg_color(badge, kLime, 0);
-  lv_obj_set_style_radius(badge, 4, 0);
-  lv_obj_set_style_pad_hor(badge, 6, 0);
-  lv_obj_set_style_pad_ver(badge, 1, 0);
-  lv_obj_set_style_bg_opa(badge, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_text_opa(badge, LV_OPA_TRANSP, 0);
-  lv_obj_align(badge, LV_ALIGN_BOTTOM_MID, 0, -14);
-
   lv_screen_load(scr);
 
   uint32_t start = millis();
@@ -310,10 +296,6 @@ void bootAnimationPlay(const char* deviceName) {
 
     lv_obj_set_style_bg_opa(track, (lv_opa_t)(255 * phase(gT, 1900, 200)), 0);
     lv_obj_set_width(fill, (int32_t)lroundf(kBarW * easeInOut(phase(gT, 2000, 1000))));
-
-    lv_opa_t b = (lv_opa_t)(255 * phase(gT, 2400, 300));
-    lv_obj_set_style_bg_opa(badge, b, 0);
-    lv_obj_set_style_text_opa(badge, b, 0);
 
     lv_obj_invalidate(logo);  // "repaint me": LVGL calls drawLogo on the next refresh
     lv_timer_handler();       // LVGL redraws what changed and pushes it to the screen

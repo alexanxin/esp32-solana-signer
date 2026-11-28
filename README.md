@@ -74,6 +74,9 @@ public Solana RPC (or your own RPC, if you add one on that page), and prices fro
 Jupiter's free Price API. No account or key needed. Settings → "Wi-Fi and data" opens
 the page again. The same page also sets:
 
+- **Network**: mainnet (real money) or devnet (test money), with an optional own RPC
+  for each. You can also switch on the device: Settings → Network (it restarts). On
+  devnet the Dashboard shows a "DEVNET" tag top left; on mainnet there is none.
 - **Market coins**: the 6 coins on the Market tab, in the order you choose.
 - **Currency**: USD or EUR (euros use Jupiter's EURC price as the rate).
 - **Hide small balances**: show all, or hide tokens under $1 or $10 (SOL always shows).
@@ -92,7 +95,16 @@ key, instead of a dongle that lives in a drawer.
 **Not safe for real funds yet.** On the CYD the seed is locked with your PIN
 (Argon2id + XChaCha20-Poly1305) and backed up as 24 recovery words, but flash
 encryption is not on yet: someone who takes the board and reads its flash chip could
-try PINs on a computer, where the 3-try limit doesn't apply. Use devnet.
+try PINs on a computer, where the 3-try limit doesn't apply. Use devnet, or on
+mainnet only amounts you could lose.
+
+### Networks
+
+The Signer has no network setting and no "DEVNET" tag. A Solana transaction doesn't say
+which network it is for: it only has a recent blockhash, and Sigly can't look that up
+offline. So Sigly signs what your wallet sends, on whatever network the wallet is on,
+and the screen shows only what it can prove. The network switch is on the Dashboard,
+for the balances it shows.
 
 ---
 
@@ -114,12 +126,24 @@ The sign screen decodes the transaction on the device, not on the phone:
   Signer has no internet, so it uses the prices the Dashboard saved last, and the time
   says how old they are. It's only there to catch a wrong zero; Sigly never decides
   anything from a price.
+- **Jupiter swaps** between well-known tokens (Jupiter Wallet, jup.ag): "Swap via
+  Jupiter · 3.41231 JUP · you get at least 0.011075 SOL", with the quoted amount,
+  slippage and the app's fee. Jupiter hides the token names in lookup tables, so Sigly
+  proves them another way: your token account's address is a hash of your wallet and
+  the token, so Sigly re-does that hash for each token it knows and checks it matches.
+  The "at least" amount is enforced by Jupiter on-chain: the swap fails rather than
+  give you less. SOL that also leaves your wallet (Jupiter Wallet pays the network fee
+  for you and takes it back) gets its own amber line with the address.
 - **Network fee**, worked out from the compute budget instructions.
 - **Unknown transactions** (swaps, NFTs, anything it can't read yet) are **blocked by
   default**: you see them and can only reject. Turn on *Unknown transactions* in
   Settings when you need a swap (and off again after). Then they get an amber warning,
-  a list of the programs involved (Jupiter, Token, Token-2022, Memo and others are
-  named) and a longer 3 second hold.
+  a list of the programs involved (Jupiter, DFlow, Token, Token-2022, Memo and others
+  are named) and a longer 3 second hold. A swap Sigly can't read says which engine runs
+  it: "Swap via DFlow. Sigly can't read the tokens or amounts". DFlow (Phantom's swap
+  engine) keeps its tokens in lookup tables and its amounts in a layout that isn't
+  published, so Sigly names the engine and invents no numbers. The same goes for a
+  Jupiter swap with a token Sigly doesn't know.
 - **Red flags** in red, on top: a token *Approve* (someone else may spend your tokens
   later), *SetAuthority* or *Assign* (hands over an account), a *durable nonce* (the
   signature never expires) and a network fee above 0.01 SOL.
@@ -226,6 +250,39 @@ pio test -e native                                 # unit tests, no board needed
 Then in a mobile wallet: **Add hardware wallet → Ledger → Bluetooth**. Switch the
 wallet to devnet, send a small amount, and approve it on the screen.
 
+### Flash a release instead (no PlatformIO)
+
+Each release on the Releases page has the firmware as separate files plus `SHA256SUMS`.
+You need [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`).
+
+**1. Check the download first.** In the folder with the files:
+
+```bash
+shasum -a 256 -c SHA256SUMS --ignore-missing      # every line must say OK
+gh attestation verify sigly-v0.3.0-cyd-firmware.bin --repo alexanxin/esp32-solana-signer
+```
+
+The first line proves the files weren't changed after GitHub listed them. The second
+(needs the [GitHub CLI](https://cli.github.com/)) proves GitHub itself built that file
+from this repository's code, with this repository's build workflow, not on someone's
+laptop. Neither proves the code is free of bugs: for that, read it, or build it yourself.
+
+**2. Flash.** Replace `v0.3.0` with the release's version.
+
+```bash
+# CYD, first time (bootloader, partition table, boot selector, app):
+esptool.py --chip esp32 write_flash 0x1000 sigly-v0.3.0-cyd-bootloader.bin \
+  0x8000 sigly-v0.3.0-cyd-partitions.bin 0xe000 sigly-v0.3.0-boot_app0.bin \
+  0x10000 sigly-v0.3.0-cyd-firmware.bin
+# CYD, update (only the app; your PIN vault and settings stay):
+esptool.py --chip esp32 write_flash 0x10000 sigly-v0.3.0-cyd-firmware.bin
+# C3: the same, with --chip esp32c3, the c3 files, and the bootloader at 0x0.
+```
+
+**Never run `esptool.py erase_flash`, and never flash a single merged image at 0x0.**
+Both wipe the area at 0x9000 where your encrypted seed lives. Your 24 words bring the
+wallet back, but only if you have them.
+
 ---
 
 ## How it's built
@@ -298,8 +355,8 @@ firmware only turns it on in Dashboard mode, where the seed stays locked and the
 is never asked for). So:
 
 - Build it yourself from this repository, or download it only from this repository's
-  Releases page (once there are releases) and check its SHA-256 checksum against the
-  one published there.
+  Releases page and check it as shown in [Flash a release](#flash-a-release-instead-no-platformio):
+  the SHA-256 fingerprints and GitHub's build proof.
 - Never install a Sigly firmware someone sends you, and don't buy a board that comes
   "with Sigly already on it" from a stranger: flash your own. The one exception is a
   board ordered from this repository's author by email (see the top of
@@ -350,10 +407,12 @@ attacker can get the key. A Ledger is built to resist exactly that.
 5. **Dashboard mode:** portfolio and prices over Wi-Fi, setup from your phone
    *(done: activity, market, heatmap, token charts, status light, setup options)*.
    The "≈ $" value on the sign screen *(done)*.
-6. **More decoding:** token sends *(done)*, then common swaps, so fewer transactions
-   show up as unknown.
+6. **More decoding:** token sends *(done)*; Jupiter swaps between well-known tokens
+   *(done)*; other swaps are named by engine (DFlow) *(done)*, but their amounts can't
+   be read offline.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can
-   connect) *(done)*, longer passphrases instead of a PIN, signed releases with checksums,
+   connect) *(done)*, longer passphrases instead of a PIN, releases with checksums and GitHub build
+   proofs *(done)*,
    reproducible builds, then secure boot and flash encryption.
 
 ---

@@ -28,6 +28,7 @@ Screen gShown = kScrNone;
 Screen gNav = kScrNone;  // set by buttons, acted on in dashUiService (never delete inside an event)
 bool gSendTapped = false;
 bool gSetupTapped = false;
+bool gNetworkTapped = false;
 bool gRetryTapped = false;
 
 char gAddress[45] = "";
@@ -76,7 +77,7 @@ void updateClock() {
 }
 
 void statusBar(lv_obj_t* scr) {
-  devnetBadge(scr);
+  if (gSetup.devnet) devnetBadge(scr);  // mainnet is the normal case: no tag
   gClock = text(scr, "", &inter_12, kMuted, 0, 0);
   lv_obj_align(gClock, LV_ALIGN_TOP_RIGHT, -10, 5);
   gWifi = text(scr, LV_SYMBOL_WIFI, &inter_12, kMuted, 0, 0);
@@ -879,25 +880,33 @@ void showReceive() {
 }
 
 void onSetupAgain(lv_event_t*) { gSetupTapped = true; }
+void onNetwork(lv_event_t*) { gNetworkTapped = true; }
+
+// A Settings row that is a button: label on the left, value + arrow on the right.
+void tapRow(lv_obj_t* scr, int y, const char* label, const char* value, lv_event_cb_t cb) {
+  lv_obj_t* row = lv_button_create(scr);
+  lv_obj_set_pos(row, 8, y);
+  lv_obj_set_size(row, 224, 44);
+  lv_obj_set_style_bg_color(row, kCard, 0);
+  lv_obj_set_style_radius(row, 8, 0);
+  lv_obj_set_style_shadow_width(row, 0, 0);
+  lv_obj_set_style_pad_all(row, 0, 0);
+  lv_obj_add_event_cb(row, cb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* l = text(row, label, &inter_12_bold, kText, 0, 0);
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
+  lv_obj_t* v = text(row, value, &inter_12, kMuted, 0, 0);
+  lv_obj_align(v, LV_ALIGN_RIGHT_MID, -10, 0);
+}
 
 void showSettings() {
   lv_obj_t* scr = newDashScreen(kScrSettings);
   backHeader(scr, "Settings", onBackHome);
-  settingsRow(scr, 48, "Network", "Devnet");
-  // The Wi-Fi row is a button: it opens the setup network again.
-  lv_obj_t* wifi = lv_button_create(scr);
-  lv_obj_set_pos(wifi, 8, 94);
-  lv_obj_set_size(wifi, 224, 44);
-  lv_obj_set_style_bg_color(wifi, kCard, 0);
-  lv_obj_set_style_radius(wifi, 8, 0);
-  lv_obj_set_style_shadow_width(wifi, 0, 0);
-  lv_obj_set_style_pad_all(wifi, 0, 0);
-  lv_obj_add_event_cb(wifi, onSetupAgain, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* l = text(wifi, "Wi-Fi and data", &inter_12_bold, kText, 0, 0);
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
-  lv_obj_t* v = text(wifi, "Set up again " LV_SYMBOL_RIGHT, &inter_12, kMuted, 0, 0);
-  lv_obj_align(v, LV_ALIGN_RIGHT_MID, -10, 0);
-  settingsRow(scr, 140, "Balances from", gSetup.rpcUrl[0] ? "Your RPC" : "Public Solana RPC");
+  // Tapping Network switches mainnet <-> devnet (and restarts, like the other big changes).
+  tapRow(scr, 48, "Network", gSetup.devnet ? "Devnet " LV_SYMBOL_RIGHT : "Mainnet " LV_SYMBOL_RIGHT, onNetwork);
+  // The Wi-Fi row opens the setup network again.
+  tapRow(scr, 94, "Wi-Fi and data", "Set up again " LV_SYMBOL_RIGHT, onSetupAgain);
+  bool ownRpc = (gSetup.devnet ? gSetup.rpcUrl : gSetup.rpcMain)[0] != '\0';
+  settingsRow(scr, 140, "Balances from", ownRpc ? "Your RPC" : "Public Solana RPC");
   brightnessRow(scr, 186);
   ledRow(scr, 264);  // (the "Prices: ..." note moved to each token's detail screen)
   loadAndDropOld(scr);
@@ -1064,6 +1073,15 @@ void dashUiService() {
     // screen. The old settings stay until the form is saved, so a restart without saving
     // brings the Dashboard back as it was.
     dashRequestSetup();
+    restartInto(SiglyMode::kDashboard);
+  }
+  if (gNetworkTapped) {
+    gNetworkTapped = false;
+    // The cached balances and Activity belong to the old network: forget them, then
+    // restart so the refresh task starts clean on the new one.
+    gSetup.devnet = !gSetup.devnet;
+    dashSaveSetup(gSetup);
+    dashForgetCache();
     restartInto(SiglyMode::kDashboard);
   }
   if (gRetryTapped) {

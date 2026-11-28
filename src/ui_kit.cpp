@@ -156,6 +156,8 @@ void backHeader(lv_obj_t* scr, const char* title, lv_event_cb_t onBack) {
   lv_obj_align(t, LV_ALIGN_TOP_LEFT, 52, 12);
 }
 
+// The Dashboard's top-left "DEVNET" tag, shown while it reads devnet balances. The Signer
+// has none: a transaction doesn't say which network it is for (see README "Networks").
 void devnetBadge(lv_obj_t* scr) {
   lv_obj_t* badge = box(scr, 10, 4, 58, 16, kLime, 4);
   lv_obj_t* label = text(badge, "DEVNET", &inter_12_bold, kGround, 0, 0);

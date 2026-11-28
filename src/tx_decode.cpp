@@ -1,6 +1,7 @@
 #include "tx_decode.h"
 
 #include "known_tokens.h"
+#include "sha256.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -58,12 +59,101 @@ uint64_t readLe(const uint8_t* p, int n) {  // little-endian: lowest byte first
   return v;
 }
 
+// ---- Reading a Jupiter swap ----
+//
+// Jupiter hides the two token names (the "mints") in lookup tables, which we can't open
+// without the internet. But your two token accounts are in plain view, and a normal token
+// account's address is not picked by anyone: it is worked out from a recipe,
+//   sha256(your wallet + token program + mint + bump + ATA program + "ProgramDerivedAddress")
+// (bump = the first number from 255 down that gives an address with no private key).
+// So we try the recipe with each token we know. If it gives exactly your account's address,
+// that account holds that token. A scammer can't fake this without breaking SHA-256.
+
+// Anchor (the framework Jupiter is written in) starts every instruction with 8 bytes:
+// the first 8 bytes of sha256("global:<instruction name>").
+const uint8_t kSharedAccountsRouteV2[8] = {0xd1, 0x98, 0x53, 0x93, 0x7c, 0xfe, 0xd8, 0xe9};
+const uint8_t kRouteV2[8] = {0xbb, 0x64, 0xfa, 0xcc, 0x31, 0xc4, 0xaf, 0x14};
+
+const uint8_t kAtaProgram[32] = {
+    0x8c, 0x97, 0x25, 0x8f, 0x4e, 0x24, 0x89, 0xf1, 0xbb, 0x3d, 0x10, 0x29, 0x14, 0x8e, 0x0d, 0x83,
+    0x0b, 0x5a, 0x13, 0x99, 0xda, 0xff, 0x10, 0x84, 0x04, 0x8e, 0x7b, 0xd8, 0xdb, 0xe9, 0xf8, 0x59};
+
+// Base58 text -> 32 bytes. False if it isn't a 32-byte address.
+bool base58Decode32(const char* text, uint8_t out[32]) {
+  static const char kAlphabet[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  uint8_t num[32] = {0};  // big-endian number, built up digit by digit ("x58 + digit")
+  size_t leadingOnes = 0;
+  bool leading = true;
+  for (const char* c = text; *c; c++) {
+    const char* hit = strchr(kAlphabet, *c);
+    if (hit == nullptr) return false;
+    uint32_t carry = (uint32_t)(hit - kAlphabet);
+    if (leading && carry == 0) { leadingOnes++; continue; }
+    leading = false;
+    for (int i = 31; i >= 0; i--) {
+      carry += (uint32_t)num[i] * 58;
+      num[i] = carry & 0xff;
+      carry >>= 8;
+    }
+    if (carry) return false;  // too big for 32 bytes
+  }
+  size_t firstNonZero = 0;
+  while (firstNonZero < 32 && num[firstNonZero] == 0) firstNonZero++;
+  if (firstNonZero != leadingOnes) return false;  // each leading '1' must be a zero byte
+  memcpy(out, num, 32);
+  return true;
+}
+
+// Is `account` the token account the recipe gives for (owner, mint)?
+bool isTokenAccountOf(const uint8_t account[32], const uint8_t owner[32], const uint8_t mint[32]) {
+  static const char kMarker[] = "ProgramDerivedAddress";
+  for (int bump = 255; bump >= 0; bump--) {
+    uint8_t b = (uint8_t)bump, hash[32];
+    Sha256 s;
+    sha256Init(&s);
+    sha256Update(&s, owner, 32);
+    sha256Update(&s, kTokenProgram, 32);
+    sha256Update(&s, mint, 32);
+    sha256Update(&s, &b, 1);
+    sha256Update(&s, kAtaProgram, 32);
+    sha256Update(&s, kMarker, sizeof kMarker - 1);
+    sha256Final(&s, hash);
+    if (memcmp(hash, account, 32) == 0) return true;
+  }
+  return false;
+}
+
+// Which well-known token does `owner`'s `account` hold? nullptr = none we know.
+const char* tokenOfAccount(const uint8_t account[32], const uint8_t owner[32], uint8_t* decimals,
+                           bool* wrappedSol, const char** mintOut) {
+  const char *mintText, *symbol;
+  uint8_t dec, mint[32];
+  for (size_t i = 0; knownTokenAt(i, &mintText, &symbol, &dec); i++) {
+    if (!base58Decode32(mintText, mint)) continue;
+    if (isTokenAccountOf(account, owner, mint)) {
+      *decimals = dec;
+      *mintOut = mintText;
+      *wrappedSol = strcmp(symbol, "wSOL") == 0;
+      return symbol;
+    }
+  }
+  return nullptr;
+}
+
+// amount x (10000 - bps) / 10000, rounded down, without overflowing 64 bits.
+uint64_t minusBps(uint64_t amount, uint16_t bps) {
+  if (bps > 10000) return 0;
+  uint64_t keep = 10000 - bps;
+  return (amount / 10000) * keep + (amount % 10000) * keep / 10000;
+}
+
 }  // namespace
 
 // More programs we can name (still "can't read" the transaction, but the user sees who it talks to).
 const uint8_t kJupiterV6[32] = {0x04, 0x79, 0xd5, 0x5b, 0xf2, 0x31, 0xc0, 0x6e, 0xee, 0x74, 0xc5, 0x6e, 0xce, 0x68, 0x15, 0x07, 0xfd, 0xb1, 0xb2, 0xde, 0xa3, 0xf4, 0x8e, 0x51, 0x02, 0xb1, 0xcd, 0xa2, 0x56, 0xbc, 0x13, 0x8f};  // JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4
 const uint8_t kToken2022[32] = {0x06, 0xdd, 0xf6, 0xe1, 0xee, 0x75, 0x8f, 0xde, 0x18, 0x42, 0x5d, 0xbc, 0xe4, 0x6c, 0xcd, 0xda, 0xb6, 0x1a, 0xfc, 0x4d, 0x83, 0xb9, 0x0d, 0x27, 0xfe, 0xbd, 0xf9, 0x28, 0xd8, 0xa1, 0x8b, 0xfc};  // TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb
 const uint8_t kAssociatedToken[32] = {0x8c, 0x97, 0x25, 0x8f, 0x4e, 0x24, 0x89, 0xf1, 0xbb, 0x3d, 0x10, 0x29, 0x14, 0x8e, 0x0d, 0x83, 0x0b, 0x5a, 0x13, 0x99, 0xda, 0xff, 0x10, 0x84, 0x04, 0x8e, 0x7b, 0xd8, 0xdb, 0xe9, 0xf8, 0x59};  // ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL
+const uint8_t kDFlow[32] = {0xb5, 0xe3, 0x4a, 0x14, 0xe2, 0xbc, 0x73, 0x48, 0x69, 0x0e, 0xe1, 0xf5, 0xaf, 0x5d, 0xee, 0xd6, 0x55, 0x38, 0x40, 0xa3, 0x6d, 0xaa, 0xb8, 0x60, 0xb0, 0x50, 0x60, 0x73, 0xbd, 0xc0, 0x3c, 0x10};  // DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH (Phantom's swaps)
 const uint8_t kMemo[32] = {0x05, 0x4a, 0x53, 0x5a, 0x99, 0x29, 0x21, 0x06, 0x4d, 0x24, 0xe8, 0x71, 0x60, 0xda, 0x38, 0x7c, 0x7c, 0x35, 0xb5, 0xdd, 0xbc, 0x92, 0xbb, 0x81, 0xe4, 0x1f, 0xa8, 0x40, 0x41, 0x05, 0x44, 0x8d};  // MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr
 
 const char* knownProgramName(const uint8_t id[32]) {
@@ -74,6 +164,7 @@ const char* knownProgramName(const uint8_t id[32]) {
   if (memcmp(id, kToken2022, 32) == 0) return "Token-2022";
   if (memcmp(id, kAssociatedToken, 32) == 0) return "Associated Token";
   if (memcmp(id, kMemo, 32) == 0) return "Memo";
+  if (memcmp(id, kDFlow, 32) == 0) return "DFlow";
   return nullptr;
 }
 
@@ -112,6 +203,19 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
   int tSource = -1, tMint = -1, tDest = -1, tOwner = -1, tProgram = -1;
   int aAccount = -1, aWallet = -1, aMint = -1, aProgram = -1;
 
+  // Jupiter swap (see "Reading a Jupiter swap"): the route instruction, plus the helpers
+  // around it that we accept: creating your own token accounts, closing them back into your
+  // wallet, wrapping SOL, and SOL sent from your wallet. Up to 4 of each; more = unknown.
+  constexpr int kMaxHelpers = 4;
+  int jupRoutes = 0, jupUser = -1, jupSource = -1, jupDest = -1;
+  uint64_t jupIn = 0, jupQuoted = 0;
+  uint16_t jupSlippage = 0, jupFee = 0;
+  int ataWallets[kMaxHelpers], closeAcc[kMaxHelpers], closeTo[kMaxHelpers], closeOwner[kMaxHelpers];
+  int syncAcc[kMaxHelpers], sendFrom[kMaxHelpers], sendTo[kMaxHelpers];
+  uint64_t sendLamports[kMaxHelpers];
+  int nAta = 0, nClose = 0, nSync = 0, nSend = 0;
+  bool helperUnreadable = false;  // a helper we'd accept, but with an account in a lookup table
+
   for (uint16_t i = 0; i < numInstructions; i++) {
     uint8_t programIndex = r.u8();
     uint16_t numAccounts = r.compactU16();
@@ -134,6 +238,38 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
     }
 
     otherInstructions++;
+
+    if (memcmp(program, kJupiterV6, 32) == 0) {
+      out->swapEngine = "Jupiter";
+      jupRoutes++;
+      // shared_accounts_route_v2: data = [8-byte name][id u8][in u64][quoted out u64]
+      //   [slippage bps u16][platform fee bps u16][positive slippage bps u16][route plan...]
+      //   accounts = [program authority, you, your source account, 2 x Jupiter's own,
+      //               your destination account, ...]
+      // route_v2: the same without `id`; accounts = [you, source, destination, source mint,
+      //   destination mint, 2 x token program, other destination (or Jupiter = none), ...]
+      bool shared = dataLen >= 8 && memcmp(data, kSharedAccountsRouteV2, 8) == 0;
+      bool plain = dataLen >= 8 && memcmp(data, kRouteV2, 8) == 0;
+      size_t argsAt = shared ? 9 : 8;
+      if ((shared && numAccounts >= 12) || (plain && numAccounts >= 10)) {
+        if (dataLen >= argsAt + 22) {
+          int u = shared ? accounts[1] : accounts[0];
+          int src = shared ? accounts[2] : accounts[1];
+          int dst = shared ? accounts[5] : accounts[2];
+          bool noOtherDest = shared || accounts[7] == programIndex;  // output goes to `dst`
+          if (u < numKeys && src < numKeys && dst < numKeys && noOtherDest) {
+            jupUser = u;
+            jupSource = src;
+            jupDest = dst;
+            jupIn = readLe(data + argsAt, 8);
+            jupQuoted = readLe(data + argsAt + 8, 8);
+            jupSlippage = (uint16_t)readLe(data + argsAt + 16, 2);
+            jupFee = (uint16_t)readLe(data + argsAt + 18, 2);
+          }
+        }
+      }
+    }
+    if (memcmp(program, kDFlow, 32) == 0) out->swapEngine = "DFlow";
 
     // Remember each distinct program, for the "unknown transaction" screen.
     bool listed = false;
@@ -200,6 +336,35 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
       }
     }
 
+    // Swap helpers (only used when this turns out to be a Jupiter swap).
+    if (memcmp(program, kAssociatedToken, 32) == 0 && (dataLen == 0 || (dataLen == 1 && data[0] <= 1))) {
+      if (numAccounts >= 3 && accounts[2] < numKeys && nAta < kMaxHelpers) ataWallets[nAta++] = accounts[2];
+      else helperUnreadable = true;
+    }
+    if (tokenProgram && dataLen == 1 && data[0] == 9) {  // CloseAccount [account, send rent to, owner]
+      if (numAccounts == 3 && accounts[0] < numKeys && accounts[1] < numKeys && accounts[2] < numKeys &&
+          nClose < kMaxHelpers) {
+        closeAcc[nClose] = accounts[0];
+        closeTo[nClose] = accounts[1];
+        closeOwner[nClose++] = accounts[2];
+      } else {
+        helperUnreadable = true;
+      }
+    }
+    if (tokenProgram && dataLen == 1 && data[0] == 17) {  // SyncNative [account]: "count the SOL in it"
+      if (numAccounts == 1 && accounts[0] < numKeys && nSync < kMaxHelpers) syncAcc[nSync++] = accounts[0];
+      else helperUnreadable = true;
+    }
+    if (memcmp(program, kSystemProgram, 32) == 0 && dataLen == 12 && readLe(data, 4) == 2) {
+      if (numAccounts == 2 && accounts[0] < numKeys && accounts[1] < numKeys && nSend < kMaxHelpers) {
+        sendFrom[nSend] = accounts[0];
+        sendTo[nSend] = accounts[1];
+        sendLamports[nSend++] = readLe(data + 4, 8);
+      } else {
+        helperUnreadable = true;
+      }
+    }
+
     // System Program "Transfer": data = [2,0,0,0][lamports u64], accounts = [from, to].
     if (memcmp(program, kSystemProgram, 32) == 0 && dataLen == 12 && readLe(data, 4) == 2 &&
         numAccounts == 2) {
@@ -232,6 +397,64 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
       memcpy(out->from, keys + tOwner * 32, 32);
       memcpy(out->to, keys + (withCreate ? aWallet : tDest) * 32, 32);
       out->toIsTokenAccount = !withCreate;
+    }
+  }
+
+  // A Jupiter swap: one route, nothing but the accepted helpers around it, and both of your
+  // token accounts proven to hold tokens we know.
+  if (!lookupNeeded && !helperUnreadable && jupRoutes == 1 && jupUser >= 0 && jupUser < numSignatures &&
+      (out->risks & ~kRiskHighFee) == 0 &&
+      otherInstructions == (size_t)(1 + nAta + nClose + nSync + nSend)) {
+    const uint8_t* user = keys + jupUser * 32;
+    auto isUser = [&](int k) { return sameKey(k, jupUser); };
+    bool ok = true;
+    for (int i = 0; i < nAta; i++) ok = ok && isUser(ataWallets[i]);  // only your own accounts
+    bool destClosed = false, sourceClosed = false;
+    for (int i = 0; i < nClose; i++) {  // closing your swap accounts, the SOL back to you
+      bool mine = sameKey(closeAcc[i], jupSource) || sameKey(closeAcc[i], jupDest);
+      ok = ok && mine && isUser(closeTo[i]) && isUser(closeOwner[i]);
+      if (sameKey(closeAcc[i], jupDest)) destClosed = true;
+      if (sameKey(closeAcc[i], jupSource)) sourceClosed = true;
+    }
+    for (int i = 0; i < nSync; i++) ok = ok && sameKey(syncAcc[i], jupSource);
+    bool wrapped = false;
+    int extras = 0;
+    for (int i = 0; i < nSend; i++) {
+      ok = ok && isUser(sendFrom[i]);
+      if (sameKey(sendTo[i], jupSource)) {
+        wrapped = true;  // SOL into your own wrapped-SOL account, to swap it
+      } else {
+        extras++;
+        out->extraLamports = sendLamports[i];
+        memcpy(out->extraTo, keys + sendTo[i] * 32, 32);
+      }
+    }
+    ok = ok && extras <= 1;
+
+    uint8_t inDec = 0, outDec = 0;
+    bool inSol = false, outSol = false;
+    const char *inMint = nullptr, *outMint = nullptr;
+    const char* inSym = ok ? tokenOfAccount(keys + jupSource * 32, user, &inDec, &inSol, &inMint) : nullptr;
+    const char* outSym = inSym ? tokenOfAccount(keys + jupDest * 32, user, &outDec, &outSol, &outMint) : nullptr;
+    if (inSym && outSym) {
+      out->kind = TxSummary::kSwap;
+      memcpy(out->from, user, 32);
+      out->swapInAmount = jupIn;
+      out->swapInDecimals = inDec;
+      out->swapInMint = inMint;
+      out->swapOutMint = outMint;
+      out->swapInSymbol = inSol && (wrapped || sourceClosed) ? "SOL" : inSym;
+      out->swapOutQuoted = jupQuoted;
+      out->swapOutDecimals = outDec;
+      out->swapOutSymbol = outSol && destClosed ? "SOL" : outSym;
+      out->slippageBps = jupSlippage;
+      out->platformFeeBps = jupFee;
+      // The least you get: quoted minus slippage, and minus the app's fee too in case it is
+      // taken after the slippage check. Rather promise too little than too much.
+      out->swapOutMin = minusBps(minusBps(jupQuoted, jupSlippage), jupFee);
+      out->feePaidByOther = jupUser != 0;
+    } else {
+      out->extraLamports = 0;
     }
   }
 
@@ -326,6 +549,11 @@ bool txTokenSymbol(const TxSummary& tx, char* out, size_t outSize) {
 
 void txAmountText(const TxSummary& tx, char* out, size_t outSize) {
   char amount[24];
+  if (tx.kind == TxSummary::kSwap) {
+    formatUnits(tx.swapInAmount, tx.swapInDecimals, amount);
+    snprintf(out, outSize, "%s %s", amount, tx.swapInSymbol);
+    return;
+  }
   if (tx.kind == TxSummary::kTokenTransfer) {
     char symbol[24];
     formatUnits(tx.tokenAmount, tx.decimals, amount);

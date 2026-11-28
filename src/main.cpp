@@ -1,5 +1,5 @@
 // ESP32 Solana signer: speaks the Ledger Solana protocol over BLE, logs every byte,
-// signs after you approve (CYD: press and hold; C3: BOOT button). DEVNET ONLY for now.
+// signs after you approve (CYD: press and hold; C3: BOOT button).
 
 #include <Arduino.h>
 
@@ -29,7 +29,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   Serial.println();
-  Serial.println("=== Sigly: Solana signer (DEVNET ONLY) ===");
+  Serial.println("=== Sigly: Solana signer ===");
   
 #ifdef BLEND_CYD
   SiglyMode mode = modeAtBoot();

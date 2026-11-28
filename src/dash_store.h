@@ -21,7 +21,9 @@ struct DashSetup {
   char ssid[33];     // Wi-Fi name (32 bytes max in the Wi-Fi standard)
   char pass[65];     // Wi-Fi password (63 max)
   char tz[48];       // time zone as a POSIX rule, e.g. "CET-1CEST,M3.5.0,M10.5.0/3"
-  char rpcUrl[128];  // optional own RPC (e.g. Helius); "" = the free public Solana RPC
+  bool devnet;       // balances from devnet (test money) instead of mainnet
+  char rpcUrl[128];  // optional own devnet RPC (e.g. Helius); "" = the free public one
+  char rpcMain[128]; // the same for mainnet
   // The Dashboard's own settings (all on the setup page too):
   char watch[80];      // Market grid, in order: "BTC,ETH,SOL,JUP,BONK,WIF"
   bool euro;           // show money in euros instead of dollars
