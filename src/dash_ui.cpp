@@ -85,7 +85,7 @@ void updateClock() {
 void companionBadge(lv_obj_t* scr) {
   lv_obj_t* logo = lv_image_create(scr);
   lv_image_set_src(logo, tokenIcon("JUP"));  // the 24 px token icon at full size: crisp
-  lv_obj_set_pos(logo, 6, -1);
+  lv_obj_set_pos(logo, 6, 2);  // x, y in pixels from the top-left corner
   text(scr, "Companion", &inter_12_bold, kText, 35, 5);
 }
 
