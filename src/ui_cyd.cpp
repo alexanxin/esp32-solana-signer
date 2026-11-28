@@ -786,7 +786,7 @@ void showResult(Decision d, bool timedOut) {
   gSigLabel = nullptr;
   bool ok = d == kApproved;
   const char* title = ok ? "Signed" : timedOut ? "Timed out" : "Rejected";
-  const char* body = ok        ? "Your wallet is sending it now. Watch it confirm in Phantom."
+  const char* body = ok        ? "Your wallet is sending it now. Check for confirmation there."
                      : timedOut ? "No answer in 30 s, so nothing was signed."
                                 : "Nothing was signed. Your wallet shows it as cancelled.";
   lv_color_t color = ok ? kLime : timedOut ? kMuted : kOrange;
