@@ -23,12 +23,17 @@
 
 namespace {
 
-enum Screen { kScrNone, kScrHome, kScrActivity, kScrMarket, kScrHeatmap, kScrToken, kScrReceive, kScrSettings, kScrSetup, kScrNoAddress };
+enum Screen { kScrNone, kScrHome, kScrActivity, kScrMarket, kScrHeatmap, kScrToken, kScrReceive, kScrSettings, kScrSetup, kScrNoAddress, kScrAlarm };
 Screen gShown = kScrNone;
 Screen gNav = kScrNone;  // set by buttons, acted on in dashUiService (never delete inside an event)
 bool gSendTapped = false;
 bool gSetupTapped = false;
 bool gRetryTapped = false;
+bool gCanaryAckTapped = false;
+Screen gBeforeAlarm = kScrNone;  // where "I've seen it" goes back to
+
+CanaryAlarmInfo gCanary = {};  // the canary alarm's summary (drained > 0 = alarm)
+uint32_t gCanaryVersion = 0;
 
 char gAddress[45] = "";
 bool gHaveSetup = false;
@@ -972,6 +977,35 @@ void showCrashed() {
   loadAndDropOld(scr);
 }
 
+// The canary alarm: a canary account lost its money. Red, impossible to miss, and it stays
+// (across restarts too) until you tap "I've seen it". Send stays, for a rescue.
+void showAlarm() {
+  if (gShown != kScrAlarm) gBeforeAlarm = gShown;
+  lv_obj_t* scr = newDashScreen(kScrAlarm);
+  lv_obj_set_style_bg_color(scr, lv_color_hex(0x3A0D0D), 0);
+  statusBar(scr);
+  lv_obj_t* t = text(scr, LV_SYMBOL_WARNING " Canary drained", &inter_16_semibold, kRed, 0, 0);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 40);
+  char msg[300];
+  snprintf(msg, sizeof msg,
+           "%u of your %u canary accounts lost their money. Nobody should be able to spend "
+           "from a canary, so this can mean the math protecting Solana keys was broken.\n\n"
+           "Check the news, and move savings you can't afford to lose.",
+           (unsigned)gCanary.drained, (unsigned)gCanary.watched);
+  lv_obj_t* b = text(scr, msg, &inter_12, kText, 0, 0, 216);
+  lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 70);
+  char shortAddr[24];
+  snprintf(shortAddr, sizeof shortAddr, "%.4s...%s", gCanary.first,
+           strlen(gCanary.first) > 4 ? gCanary.first + strlen(gCanary.first) - 4 : "");
+  char line[40];
+  snprintf(line, sizeof line, "Canary %s", shortAddr);
+  text(scr, line, &inter_12_bold, kMuted, 12, 206);
+  pillButton(scr, 12, 236, 140, 40, "I've seen it",
+             [](lv_event_t*) { gCanaryAckTapped = true; });
+  sendCorner(scr);
+  loadAndDropOld(scr);
+}
+
 void showStartingSigner() {
   lv_obj_t* scr = newDashScreen(kScrNone);
   lv_obj_t* t = text(scr, "Starting the Signer...", &inter_16_semibold, kText, 0, 0);
@@ -984,6 +1018,7 @@ void showStartingSigner() {
 // The status light's steady look on the Dashboard: lime if your portfolio is up over 24 h,
 // orange if down, dark while there's no dollar value to compare.
 void updateLedLook() {
+  ledSetAlarm(gCanary.drained > 0);  // red on top of everything below
   if (!gHavePf || !gPf.anyPriced || gPf.totalUsd24hAgo <= 0) {
     ledSetLook(LedMode::kOff, {0, 0, 0});
     return;
@@ -1002,6 +1037,7 @@ void go(Screen s) {
     case kScrSettings: showSettings(); break;
     case kScrSetup: showSetup(); break;
     case kScrNoAddress: showNoAddress(); break;
+    case kScrAlarm: showAlarm(); break;
     default: break;
   }
 }
@@ -1019,6 +1055,11 @@ void dashUiBegin() {
     return;
   }
   Serial.printf("dash: account %u = %s\n", gSetup.account, gAddress);
+  dashCanaryFromFlash(&gCanary);  // an alarm from before the restart is still an alarm
+  if (gCanary.watched > 0) {
+    Serial.printf("dash: watching %u canaries, %u drained\n", (unsigned)gCanary.watched,
+                  (unsigned)gCanary.drained);
+  }
   gHavePf = dashLoadPortfolio(&gPf, &gPfAt);  // last numbers, shown until fresh ones arrive
   if (gHavePf) {
     moneySetEurRate(gPf.usdPerEur);
@@ -1078,7 +1119,30 @@ void dashUiService() {
   if (gNav != kScrNone) {
     Screen s = gNav;
     gNav = kScrNone;
-    go(s);
+    go(gCanary.drained > 0 && !gPortalOpen ? kScrAlarm : s);  // no way around the alarm
+  }
+
+  // The canary alarm. Not over the setup screen: you may be adding the canaries right then.
+  CanaryAlarmInfo ci;
+  uint32_t canaryV = dashNetTakeCanary(gCanaryVersion, &ci);
+  if (canaryV != gCanaryVersion) {
+    gCanaryVersion = canaryV;
+    gCanary = ci;
+    updateLedLook();
+  }
+  if (gCanaryAckTapped) {
+    gCanaryAckTapped = false;
+    dashNetAckCanary();
+    gCanary.drained = 0;  // the task confirms with its next summary
+    updateLedLook();
+  }
+  if (gCanary.drained > 0 && gShown != kScrAlarm && !gPortalOpen) {
+    Serial.println("dash: showing the canary alarm");
+    showAlarm();
+  } else if (gCanary.drained == 0 && gShown == kScrAlarm) {
+    // Back where you were; the crash screen has no Screen of its own (kScrNone).
+    if (gBeforeAlarm == kScrNone) showCrashed();
+    else go(gBeforeAlarm);
   }
 
   uint32_t v = dashNetTakePortfolio(gPfVersion, &gPf, &gPfAt);

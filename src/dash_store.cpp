@@ -20,6 +20,10 @@ struct SavedActivity {
   uint32_t fetchedAt;
   Activity a;
 };
+struct SavedCanaries {
+  uint32_t size;
+  CanaryState s;
+};
 }  // namespace
 
 // "addr" for Account 1 (the key it always had), "addr2" and "addr3" for the others.
@@ -159,6 +163,34 @@ void dashSaveActivity(const Activity& a, uint32_t fetchedAt) {
   Preferences prefs;
   prefs.begin(kFolder, false);
   prefs.putBytes("act", saved, sizeof *saved);
+  prefs.end();
+  delete saved;
+}
+
+// ~300 bytes, on the heap for the moment (DRAM is nearly full).
+bool dashLoadCanaries(CanaryState* s) {
+  SavedCanaries* saved = new SavedCanaries();
+  Preferences prefs;
+  prefs.begin(kFolder, true);
+  size_t n = prefs.isKey("canary") ? prefs.getBytes("canary", saved, sizeof *saved) : 0;
+  prefs.end();
+  bool ok = n == sizeof *saved && saved->size == sizeof(CanaryState) &&
+            saved->s.count <= kCanaryMax;
+  if (ok) *s = saved->s;
+  else memset(s, 0, sizeof *s);
+  delete saved;
+  return ok;
+}
+
+// Written only when something lasting changes (a new list, a higher baseline, a trip, an
+// acknowledgement), never on a quiet refresh: flash wears out.
+void dashSaveCanaries(const CanaryState& s) {
+  SavedCanaries* saved = new SavedCanaries();
+  saved->size = sizeof(CanaryState);
+  saved->s = s;
+  Preferences prefs;
+  prefs.begin(kFolder, false);
+  prefs.putBytes("canary", saved, sizeof *saved);
   prefs.end();
   delete saved;
 }

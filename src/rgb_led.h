@@ -10,6 +10,9 @@
 void ledBegin();  // call once at start; restores the saved level
 void ledSetLook(LedMode mode, Rgb color, uint16_t periodMs = 0);  // the steady look
 void ledBlink(Rgb color, uint8_t times);  // quick flashes on top, then back to the look
+// The canary alarm: solid red at full "On" brightness, whatever Settings > Status light says
+// (an alarm you turned off is no alarm). Overrides the look and blinks until switched off.
+void ledSetAlarm(bool on);
 void ledService();  // call often (every loop): updates the light
 
 LedLevel ledLevel();
