@@ -44,6 +44,11 @@ bool dashTakeSetupRequest();
 bool dashLoadPortfolio(Portfolio* p, uint32_t* fetchedAt);
 void dashSavePortfolio(const Portfolio& p, uint32_t fetchedAt);
 
+// Jupiter's verified token names (known_tokens.h), saved by the Dashboard for the Signer.
+// Load returns how many (0 = none saved yet).
+int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt);
+void dashSaveTokenList(const ListedToken* list, int count, uint32_t savedAt);
+
 // The last Activity list, for the same reason.
 bool dashLoadActivity(Activity* a, uint32_t* fetchedAt);
 void dashSaveActivity(const Activity& a, uint32_t fetchedAt);

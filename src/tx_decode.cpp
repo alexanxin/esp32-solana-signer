@@ -73,6 +73,9 @@ uint64_t readLe(const uint8_t* p, int n) {  // little-endian: lowest byte first
 // the first 8 bytes of sha256("global:<instruction name>").
 const uint8_t kSharedAccountsRouteV2[8] = {0xd1, 0x98, 0x53, 0x93, 0x7c, 0xfe, 0xd8, 0xe9};
 const uint8_t kRouteV2[8] = {0xbb, 0x64, 0xfa, 0xcc, 0x31, 0xc4, 0xaf, 0x14};
+// "Exact out": you name what you receive, Jupiter takes at most a set amount from you.
+const uint8_t kSharedAccountsExactOutRouteV2[8] = {0x35, 0x60, 0xe5, 0xca, 0xd8, 0xbb, 0xfa, 0x18};
+const uint8_t kExactOutRouteV2[8] = {0x9d, 0x8a, 0xb8, 0x52, 0x15, 0xf4, 0xf3, 0x24};
 
 const uint8_t kAtaProgram[32] = {
     0x8c, 0x97, 0x25, 0x8f, 0x4e, 0x24, 0x89, 0xf1, 0xbb, 0x3d, 0x10, 0x29, 0x14, 0x8e, 0x0d, 0x83,
@@ -107,7 +110,10 @@ bool base58Decode32(const char* text, uint8_t out[32]) {
 // Is `account` the token account the recipe gives for (owner, mint)?
 bool isTokenAccountOf(const uint8_t account[32], const uint8_t owner[32], const uint8_t mint[32]) {
   static const char kMarker[] = "ProgramDerivedAddress";
-  for (int bump = 255; bump >= 0; bump--) {
+  // The real bump is 255 for half of all addresses, 254 for a quarter, and so on: below
+  // 240 happens about once in 130,000. Stopping there keeps a check of ~60 tokens fast; a
+  // token we miss this way just shows as "can't read" (the safe side).
+  for (int bump = 255; bump >= 240; bump--) {
     uint8_t b = (uint8_t)bump, hash[32];
     Sha256 s;
     sha256Init(&s);
@@ -124,20 +130,33 @@ bool isTokenAccountOf(const uint8_t account[32], const uint8_t owner[32], const 
 }
 
 // Which well-known token does `owner`'s `account` hold? nullptr = none we know.
+// `listed` = the name is from Jupiter's verified list (see known_tokens.h), not Sigly's own.
 const char* tokenOfAccount(const uint8_t account[32], const uint8_t owner[32], uint8_t* decimals,
-                           bool* wrappedSol, const char** mintOut) {
+                           bool* wrappedSol, const char** mintOut, bool* listed) {
   const char *mintText, *symbol;
   uint8_t dec, mint[32];
-  for (size_t i = 0; knownTokenAt(i, &mintText, &symbol, &dec); i++) {
+  bool fromList;
+  for (size_t i = 0; knownTokenAt(i, &mintText, &symbol, &dec, &fromList); i++) {
     if (!base58Decode32(mintText, mint)) continue;
     if (isTokenAccountOf(account, owner, mint)) {
       *decimals = dec;
+      *listed = fromList;
       *mintOut = mintText;
       *wrappedSol = strcmp(symbol, "wSOL") == 0;
       return symbol;
     }
   }
   return nullptr;
+}
+
+// amount x (10000 + bps) / 10000, rounded up (0 = too big to say).
+uint64_t plusBps(uint64_t amount, uint16_t bps) {
+  uint64_t grow = 10000 + (uint64_t)bps;
+  uint64_t whole = amount / 10000, rest = amount % 10000;
+  if (whole > UINT64_MAX / grow) return 0;
+  uint64_t v = whole * grow, extra = (rest * grow + 9999) / 10000;
+  if (v > UINT64_MAX - extra) return 0;
+  return v + extra;
 }
 
 // amount x (10000 - bps) / 10000, rounded down, without overflowing 64 bits.
@@ -208,7 +227,8 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
   // wallet, wrapping SOL, and SOL sent from your wallet. Up to 4 of each; more = unknown.
   constexpr int kMaxHelpers = 4;
   int jupRoutes = 0, jupUser = -1, jupSource = -1, jupDest = -1;
-  uint64_t jupIn = 0, jupQuoted = 0;
+  uint64_t jupIn = 0, jupQuoted = 0;  // exact out: jupIn = the amount out, jupQuoted = in
+  bool jupExactOut = false;
   uint16_t jupSlippage = 0, jupFee = 0;
   int ataWallets[kMaxHelpers], closeAcc[kMaxHelpers], closeTo[kMaxHelpers], closeOwner[kMaxHelpers];
   int syncAcc[kMaxHelpers], sendFrom[kMaxHelpers], sendTo[kMaxHelpers];
@@ -248,8 +268,13 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
       //               your destination account, ...]
       // route_v2: the same without `id`; accounts = [you, source, destination, source mint,
       //   destination mint, 2 x token program, other destination (or Jupiter = none), ...]
-      bool shared = dataLen >= 8 && memcmp(data, kSharedAccountsRouteV2, 8) == 0;
-      bool plain = dataLen >= 8 && memcmp(data, kRouteV2, 8) == 0;
+      // The exact-out twins have the same accounts; their two amounts are [out u64][quoted in u64].
+      bool exactOut = dataLen >= 8 && (memcmp(data, kSharedAccountsExactOutRouteV2, 8) == 0 ||
+                                       memcmp(data, kExactOutRouteV2, 8) == 0);
+      bool shared = dataLen >= 8 && (memcmp(data, kSharedAccountsRouteV2, 8) == 0 ||
+                                     memcmp(data, kSharedAccountsExactOutRouteV2, 8) == 0);
+      bool plain = dataLen >= 8 && (memcmp(data, kRouteV2, 8) == 0 ||
+                                    memcmp(data, kExactOutRouteV2, 8) == 0);
       size_t argsAt = shared ? 9 : 8;
       if ((shared && numAccounts >= 12) || (plain && numAccounts >= 10)) {
         if (dataLen >= argsAt + 22) {
@@ -261,6 +286,7 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
             jupUser = u;
             jupSource = src;
             jupDest = dst;
+            jupExactOut = exactOut;
             jupIn = readLe(data + argsAt, 8);
             jupQuoted = readLe(data + argsAt + 8, 8);
             jupSlippage = (uint16_t)readLe(data + argsAt + 16, 2);
@@ -434,24 +460,42 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
     uint8_t inDec = 0, outDec = 0;
     bool inSol = false, outSol = false;
     const char *inMint = nullptr, *outMint = nullptr;
-    const char* inSym = ok ? tokenOfAccount(keys + jupSource * 32, user, &inDec, &inSol, &inMint) : nullptr;
-    const char* outSym = inSym ? tokenOfAccount(keys + jupDest * 32, user, &outDec, &outSol, &outMint) : nullptr;
+    bool inListed = false, outListed = false;
+    const char* inSym =
+        ok ? tokenOfAccount(keys + jupSource * 32, user, &inDec, &inSol, &inMint, &inListed) : nullptr;
+    const char* outSym =
+        inSym ? tokenOfAccount(keys + jupDest * 32, user, &outDec, &outSol, &outMint, &outListed) : nullptr;
     if (inSym && outSym) {
       out->kind = TxSummary::kSwap;
       memcpy(out->from, user, 32);
-      out->swapInAmount = jupIn;
       out->swapInDecimals = inDec;
       out->swapInMint = inMint;
       out->swapOutMint = outMint;
       out->swapInSymbol = inSol && (wrapped || sourceClosed) ? "SOL" : inSym;
-      out->swapOutQuoted = jupQuoted;
       out->swapOutDecimals = outDec;
       out->swapOutSymbol = outSol && destClosed ? "SOL" : outSym;
       out->slippageBps = jupSlippage;
       out->platformFeeBps = jupFee;
-      // The least you get: quoted minus slippage, and minus the app's fee too in case it is
-      // taken after the slippage check. Rather promise too little than too much.
-      out->swapOutMin = minusBps(minusBps(jupQuoted, jupSlippage), jupFee);
+      out->exactOut = jupExactOut;
+      out->namesListed = inListed || outListed;
+      if (!jupExactOut) {
+        // You give exactly jupIn. The least you get: quoted minus slippage, and minus the
+        // app's fee too in case it is taken after the slippage check. Rather promise too
+        // little than too much.
+        out->swapInAmount = jupIn;
+        out->swapInQuoted = jupIn;
+        out->swapOutQuoted = jupQuoted;
+        out->swapOutMin = minusBps(minusBps(jupQuoted, jupSlippage), jupFee);
+      } else {
+        // You get the named amount (minus the app's fee, in case it is taken from it), and
+        // give at most the quoted amount plus slippage (plus the fee, in case it is taken
+        // from what you give). Both sides counted the careful way.
+        out->swapInQuoted = jupQuoted;
+        out->swapInAmount = plusBps(plusBps(jupQuoted, jupSlippage), jupFee);
+        out->swapOutQuoted = jupIn;
+        out->swapOutMin = minusBps(jupIn, jupFee);
+        if (out->swapInAmount == 0) out->kind = TxSummary::kUnknown;  // numbers too big to trust
+      }
       out->feePaidByOther = jupUser != 0;
     } else {
       out->extraLamports = 0;
@@ -534,10 +578,12 @@ void formatUnits(uint64_t amount, uint8_t decimals, char out[24]) {
   out[n] = '\0';
 }
 
-bool txTokenSymbol(const TxSummary& tx, char* out, size_t outSize) {
+bool txTokenSymbol(const TxSummary& tx, char* out, size_t outSize, bool* listed) {
   char mint[45];
   base58Encode(tx.mint, mint);
-  const char* symbol = knownTokenSymbol(mint);
+  bool fromList = false;
+  const char* symbol = knownTokenSymbol(mint, &fromList);
+  if (listed) *listed = symbol != nullptr && fromList;
   if (symbol != nullptr) {
     snprintf(out, outSize, "%s", symbol);
     return true;
@@ -551,7 +597,7 @@ void txAmountText(const TxSummary& tx, char* out, size_t outSize) {
   char amount[24];
   if (tx.kind == TxSummary::kSwap) {
     formatUnits(tx.swapInAmount, tx.swapInDecimals, amount);
-    snprintf(out, outSize, "%s %s", amount, tx.swapInSymbol);
+    snprintf(out, outSize, "%s%s %s", tx.exactOut ? "up to " : "", amount, tx.swapInSymbol);
     return;
   }
   if (tx.kind == TxSummary::kTokenTransfer) {

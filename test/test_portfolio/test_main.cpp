@@ -316,6 +316,36 @@ void test_format_percent() {
 void setUp() {}
 void tearDown() {}
 
+static void test_jupiter_token_names() {
+  // Trimmed from a Tokens API v2 answer: verified, not verified, a fake "USDC", odd letters.
+  const char* answer = R"([
+    {"id":"WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk","symbol":"WEN","decimals":5,"isVerified":true,"usdPrice":0.00002,"stats24h":{"x":1}},
+    {"id":"ScamScamScamScamScamScamScamScamScamScamScam","symbol":"FREE","decimals":6,"isVerified":false},
+    {"id":"FakeUsdcFakeUsdcFakeUsdcFakeUsdcFakeUsdcFake","symbol":"USDC","decimals":6,"isVerified":true},
+    {"id":"OddOddOddOddOddOddOddOddOddOddOddOddOddOddOd","symbol":"W\u0415N","decimals":6,"isVerified":true},
+    {"id":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","symbol":"USDC","decimals":6,"isVerified":true}
+  ])";
+  JsonDocument filter, doc;
+  jupiterTokensFilter(filter);
+  TEST_ASSERT_FALSE(deserializeJson(doc, answer, DeserializationOption::Filter(filter)));
+  ListedToken list[kMaxListed];
+  int n = jupiterTokensAdd(doc.as<JsonVariantConst>(), list, 0, kMaxListed);
+  TEST_ASSERT_EQUAL(1, n);
+  TEST_ASSERT_EQUAL_STRING("WEN", list[0].symbol);
+  TEST_ASSERT_EQUAL(5, list[0].decimals);
+}
+
+static void test_unnamed_mints_for_the_search() {
+  Portfolio p = {};
+  p.count = 3;
+  strcpy(p.items[0].mint, "");  // SOL itself
+  strcpy(p.items[1].mint, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");  // USDC: ours
+  strcpy(p.items[2].mint, "WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk");
+  char out[200];
+  portfolioUnnamedMints(p, out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk", out);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_mainnet_hides_unpriced_and_sorts_by_value);
@@ -335,5 +365,7 @@ int main() {
   RUN_TEST(test_format_amount);
   RUN_TEST(test_format_change);
   RUN_TEST(test_format_percent);
+  RUN_TEST(test_jupiter_token_names);
+  RUN_TEST(test_unnamed_mints_for_the_search);
   return UNITY_END();
 }

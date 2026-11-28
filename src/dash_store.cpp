@@ -176,4 +176,25 @@ void dashSaveActivity(const Activity& a, uint32_t fetchedAt) {
   prefs.end();
   delete saved;
 }
+int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt) {
+  Preferences prefs;
+  prefs.begin(kFolder, true);
+  size_t n = prefs.isKey("tl") ? prefs.getBytes("tl", out, sizeof(ListedToken) * cap) : 0;
+  *savedAt = prefs.getUInt("tlat", 0);
+  prefs.end();
+  int count = (int)(n / sizeof(ListedToken));
+  for (int i = 0; i < count; i++) {  // never trust flash to hold an ending zero
+    out[i].mint[sizeof out[i].mint - 1] = '\0';
+    out[i].symbol[sizeof out[i].symbol - 1] = '\0';
+  }
+  return count;
+}
+
+void dashSaveTokenList(const ListedToken* list, int count, uint32_t savedAt) {
+  Preferences prefs;
+  prefs.begin(kFolder, false);
+  prefs.putBytes("tl", list, sizeof(ListedToken) * count);
+  prefs.putUInt("tlat", savedAt);
+  prefs.end();
+}
 #endif  // BLEND_CYD

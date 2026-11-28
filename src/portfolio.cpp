@@ -388,3 +388,33 @@ void formatPercent(float pct, char* out, size_t cap, bool* up) {
   }
   snprintf(out, cap, "%s %.1f%%", *up ? "\xE2\x96\xB2" : "\xE2\x96\xBC", a);
 }
+
+void jupiterTokensFilter(JsonDocument& filter) {
+  filter.clear();
+  JsonObject one = filter.add<JsonObject>();
+  one["id"] = true;  // the mint
+  one["symbol"] = true;
+  one["decimals"] = true;
+  one["isVerified"] = true;
+}
+
+int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap) {
+  for (JsonVariantConst t : answer.as<JsonArrayConst>()) {
+    if (!(t["isVerified"] | false)) continue;  // only what Jupiter checked
+    count = listedTokenAdd(list, count, cap, t["id"] | "", t["symbol"] | "", t["decimals"] | -1);
+  }
+  return count;
+}
+
+void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap) {
+  size_t n = 0;
+  out[0] = '\0';
+  for (int i = 0; i < p.count; i++) {
+    const char* mint = p.items[i].mint;
+    if (mint[0] == '\0' || knownTokenSymbol(mint) != nullptr) continue;
+    int w = snprintf(out + n, cap - n, "%s%s", n ? "," : "", mint);
+    if (w < 0 || n + w >= cap) break;
+    n += w;
+  }
+  out[n] = '\0';
+}

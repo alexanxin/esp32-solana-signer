@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "known_tokens.h"
 #include "tx_decode.h"
 
 // Public key of the PUBLIC test phrase "abandon ... about", 44'/501'/0'/0' (devnet only).
@@ -278,6 +279,31 @@ static void test_jupiter_wallet_swap_is_read() {
   TEST_ASSERT_EQUAL_STRING("G2aEGJFQYQUQPMmUT7RAnqFBX3hvHjENQ1GcUQDZ8EPB", to);
 }
 
+static void test_jupiter_exact_out_swap() {
+  // The same transaction with the exact-out instruction name: then the first amount is what
+  // you get and the second what Jupiter expects to take from you.
+  Bytes m = fromHex(kJupiterWalletSwap);
+  const uint8_t exactOut[8] = {0x35, 0x60, 0xe5, 0xca, 0xd8, 0xbb, 0xfa, 0x18};
+  size_t at = 0;
+  for (size_t i = 0; i + 8 <= m.size(); i++) {
+    if (m[i] == 0xd1 && m[i + 1] == 0x98 && m[i + 2] == 0x53 && m[i + 3] == 0x93) at = i;
+  }
+  TEST_ASSERT_TRUE(at > 0);
+  memcpy(&m[at], exactOut, 8);
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kSwap, s.kind);
+  TEST_ASSERT_TRUE(s.exactOut);
+  TEST_ASSERT_EQUAL_UINT64(11433690, s.swapInQuoted);
+  // at most: + 3% slippage (rounded up) = 11776701, + 0.14% fee (rounded up) = 11793189
+  TEST_ASSERT_EQUAL_UINT64(11793189, s.swapInAmount);
+  TEST_ASSERT_EQUAL_UINT64(3412310, s.swapOutQuoted);
+  TEST_ASSERT_EQUAL_UINT64(3407532, s.swapOutMin);  // minus the 0.14% fee, rounded down
+  char buf[48];
+  txAmountText(s, buf, sizeof buf);
+  TEST_ASSERT_EQUAL_STRING("up to 11.793189 JUP", buf);
+}
+
 static void test_tampered_jupiter_swaps_stay_unknown() {
   // The destination account is no longer your SOL account: we can't say what you get.
   Bytes m = fromHex(kJupiterWalletSwap);
@@ -320,6 +346,40 @@ static void test_amount_text_for_unknown_token_shows_mint() {
   char expected[48];
   snprintf(expected, sizeof expected, "3 %.4s...%s", mint, mint + strlen(mint) - 4);
   TEST_ASSERT_EQUAL_STRING(expected, text);
+}
+
+static void test_listed_token_names() {
+  static ListedToken list[kMaxListed];
+  int n = 0;
+  TxSummary s = {};
+  s.valid = true;
+  s.kind = TxSummary::kTokenTransfer;
+  s.tokenAmount = 3;
+  memset(s.mint, 0x44, 32);
+  char mint[45];
+  base58Encode(s.mint, mint);
+  n = listedTokenAdd(list, n, kMaxListed, mint, "WEN", 5);
+  TEST_ASSERT_EQUAL(1, n);
+  // Refused: a name of Sigly's own on another mint, odd letters, a repeat, too long.
+  TEST_ASSERT_EQUAL(1, listedTokenAdd(list, n, kMaxListed, "So11111111111111111111111111111111111111113", "usdc", 6));
+  TEST_ASSERT_EQUAL(1, listedTokenAdd(list, n, kMaxListed, "So11111111111111111111111111111111111111113", "US DC", 6));
+  TEST_ASSERT_EQUAL(1, listedTokenAdd(list, n, kMaxListed, "So11111111111111111111111111111111111111113", "W\xD0\x95N", 6));
+  TEST_ASSERT_EQUAL(1, listedTokenAdd(list, n, kMaxListed, "So11111111111111111111111111111111111111113", "wen", 6));
+  TEST_ASSERT_EQUAL(1, listedTokenAdd(list, n, kMaxListed, "So11111111111111111111111111111111111111113", "ELEVENCHARS", 6));
+  TEST_ASSERT_EQUAL(1, listedTokenAdd(list, n, kMaxListed, "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "JUPX", 6));
+
+  char sym[24];
+  bool listed = true;
+  TEST_ASSERT_FALSE(txTokenSymbol(s, sym, sizeof sym, &listed));  // list not loaded yet
+  TEST_ASSERT_FALSE(listed);
+  knownTokensSetListed(list, n);
+  TEST_ASSERT_TRUE(txTokenSymbol(s, sym, sizeof sym, &listed));
+  TEST_ASSERT_EQUAL_STRING("WEN", sym);
+  TEST_ASSERT_TRUE(listed);
+  memcpy(s.mint, kUsdcMint, 32);  // one of Sigly's own: not "listed"
+  TEST_ASSERT_TRUE(txTokenSymbol(s, sym, sizeof sym, &listed));
+  TEST_ASSERT_FALSE(listed);
+  knownTokensSetListed(nullptr, 0);
 }
 
 void setUp() {}
@@ -521,8 +581,10 @@ int main() {
   RUN_TEST(test_token_send_odd_shapes_stay_unknown);
   RUN_TEST(test_dflow_swap_is_named_but_unknown);
   RUN_TEST(test_jupiter_wallet_swap_is_read);
+  RUN_TEST(test_jupiter_exact_out_swap);
   RUN_TEST(test_tampered_jupiter_swaps_stay_unknown);
   RUN_TEST(test_format_units);
   RUN_TEST(test_amount_text_for_unknown_token_shows_mint);
+  RUN_TEST(test_listed_token_names);
   return UNITY_END();
 }

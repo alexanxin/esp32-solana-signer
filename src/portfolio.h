@@ -97,6 +97,14 @@ void portfolioCarryPrices(const Portfolio& old, Portfolio* p);
 // hideUnderUsd (SOL always stays), sorts, and adds up the totals.
 void portfolioFinish(Portfolio* p, bool hideUnpriced, double hideUnderUsd = 0);
 
+// ---- Jupiter's verified token names (for the Signer, see known_tokens.h) -----------------
+// Which parts of a Jupiter Tokens API answer to keep (each token comes with ~2 KB of stats).
+void jupiterTokensFilter(JsonDocument& filter);
+// Adds the verified tokens of one answer (a JSON array) to `list`. Returns the new count.
+int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap);
+// The mints of the tokens you hold that Sigly has no name for, "mint1,mint2,...".
+void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap);
+
 // ---- Finding one token (the detail screen) ----------------------------------------------
 
 // Your holding of `mint`, or nullptr if you hold none. SOL can be asked for as "" or as

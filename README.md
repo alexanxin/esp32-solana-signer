@@ -133,7 +133,14 @@ The sign screen decodes the transaction on the device, not on the phone:
   the token, so Sigly re-does that hash for each token it knows and checks it matches.
   The "at least" amount is enforced by Jupiter on-chain: the swap fails rather than
   give you less. SOL that also leaves your wallet (Jupiter Wallet pays the network fee
-  for you and takes it back) gets its own amber line with the address.
+  for you and takes it back) gets its own amber line with the address. "Exact out"
+  swaps (you choose what you receive) show "up to X" for what you give.
+- **More token names from Jupiter.** Sigly's own list has ~15 big tokens. The Dashboard
+  also asks Jupiter (once an hour) for the tokens you hold and the 40 most traded ones,
+  keeps only those Jupiter marks *verified*, and saves them for the Signer. A send or swap
+  of such a token shows its name, with an amber "Name from Jupiter's list" so you know
+  whose word it is. A listed token can never take a name from Sigly's own list (a second
+  "USDC"), and odd letters are refused.
 - **Network fee**, worked out from the compute budget instructions.
 - **Unknown transactions** (swaps, NFTs, anything it can't read yet) are **blocked by
   default**: you see them and can only reject. Turn on *Unknown transactions* in
@@ -407,8 +414,8 @@ attacker can get the key. A Ledger is built to resist exactly that.
 5. **Dashboard mode:** portfolio and prices over Wi-Fi, setup from your phone
    *(done: activity, market, heatmap, token charts, status light, setup options)*.
    The "≈ $" value on the sign screen *(done)*.
-6. **More decoding:** token sends *(done)*; Jupiter swaps between well-known tokens
-   *(done)*; other swaps are named by engine (DFlow) *(done)*, but their amounts can't
+6. **More decoding:** token sends *(done)*; Jupiter swaps, exact in and exact out, between
+   well-known or Jupiter-verified tokens *(done)*; other swaps are named by engine (DFlow) *(done)*, but their amounts can't
    be read offline.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can
    connect) *(done)*, longer passphrases instead of a PIN, releases with checksums and GitHub build

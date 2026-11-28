@@ -431,6 +431,37 @@ NetState refresh(Portfolio* p, const Portfolio* last, Activity* act, Activity* a
   return state;
 }
 
+// Jupiter's verified names for the tokens you hold and the most traded ones, saved for the
+// Signer (which is offline). Asked once an hour: names don't change often. `held` is room
+// for the held mints (kHeldSize), `list` for the new list, `saved` the one in flash.
+constexpr size_t kHeldSize = kMaxHoldings * 45 + 64;
+constexpr uint32_t kTokenListEveryMs = 60 * 60 * 1000;
+void refreshTokenList(const Portfolio& p, char* held, ListedToken* list, ListedToken* saved,
+                      int* savedCount) {
+  JsonDocument filter, doc;
+  jupiterTokensFilter(filter);
+  int n = 0;
+  int at = snprintf(held, kHeldSize, "%s/tokens/v2/search?query=", kPrices);
+  portfolioUnnamedMints(p, held + at, kHeldSize - at);
+  if (held[at] != '\0' && fetchJson(held, nullptr, doc, &filter)) {
+    n = jupiterTokensAdd(doc.as<JsonVariantConst>(), list, n, kMaxListed);
+  }
+  // The most traded tokens with real users (SOL and USDC included, but those are ours
+  // already), so a token you are about to buy has a name too.
+  snprintf(held, kHeldSize, "%s/tokens/v2/toporganicscore/24h?limit=40", kPrices);
+  bool topOk = fetchJson(held, nullptr, doc, &filter);
+  if (topOk) n = jupiterTokensAdd(doc.as<JsonVariantConst>(), list, n, kMaxListed);
+  closeConnection();
+  Serial.printf("dash: %d verified token names from Jupiter\n", n);
+  if (!topOk || n == 0) return;  // keep the saved list rather than a half one
+  bool same = n == *savedCount && memcmp(list, saved, sizeof(ListedToken) * n) == 0;
+  if (!same) {  // flash wears out: write only when something changed
+    dashSaveTokenList(list, n, unixNow());
+    memcpy(saved, list, sizeof(ListedToken) * n);
+    *savedCount = n;
+  }
+}
+
 void publishActivity(const Activity& a) {
   xSemaphoreTake(gLock, portMAX_DELAY);
   *gSharedAct = a;
@@ -501,6 +532,13 @@ void netTask(void*) {
   bool actFetched = false, actUnsaved = false;
   uint32_t actSaved = 0;
   Chart& chart = *new Chart();
+  char* held = new char[kHeldSize];
+  ListedToken* tokenList = new ListedToken[kMaxListed];
+  ListedToken* tokenSaved = new ListedToken[kMaxListed];
+  uint32_t tokenSavedAt = 0;
+  int tokenSavedCount = dashLoadTokenList(tokenSaved, kMaxListed, &tokenSavedAt);
+  uint32_t tokensAskedMs = 0;
+  bool tokensAsked = false;
   char* pool = new char[48];
   char* poolMint = new char[45];
   pool[0] = poolMint[0] = '\0';
@@ -548,6 +586,11 @@ void netTask(void*) {
         dashSaveActivity(act, at);
         actSaved = at;
         actUnsaved = false;
+      }
+      if (!tokensAsked || millis() - tokensAskedMs >= kTokenListEveryMs) {
+        tokensAsked = true;
+        tokensAskedMs = millis();
+        refreshTokenList(p, held, tokenList, tokenSaved, &tokenSavedCount);
       }
     }
     gState = result;

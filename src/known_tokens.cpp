@@ -1,6 +1,7 @@
 #include "known_tokens.h"
 
 #include <string.h>
+#include <strings.h>  // strcasecmp
 
 namespace {
 struct KnownToken {
@@ -30,17 +31,72 @@ const KnownToken kKnown[] = {
 };
 }  // namespace
 
-bool knownTokenAt(size_t i, const char** mint, const char** symbol, uint8_t* decimals) {
-  if (i >= sizeof kKnown / sizeof kKnown[0]) return false;
-  *mint = kKnown[i].mint;
-  *symbol = kKnown[i].symbol;
-  *decimals = kKnown[i].decimals;
+constexpr size_t kKnownCount = sizeof kKnown / sizeof kKnown[0];
+const ListedToken* gListed = nullptr;
+int gListedCount = 0;
+
+bool knownTokenAt(size_t i, const char** mint, const char** symbol, uint8_t* decimals,
+                  bool* listed) {
+  if (i < kKnownCount) {
+    *mint = kKnown[i].mint;
+    *symbol = kKnown[i].symbol;
+    *decimals = kKnown[i].decimals;
+    if (listed) *listed = false;
+    return true;
+  }
+  i -= kKnownCount;  // then the ones from Jupiter's list
+  if (gListed == nullptr || i >= (size_t)gListedCount) return false;
+  *mint = gListed[i].mint;
+  *symbol = gListed[i].symbol;
+  *decimals = gListed[i].decimals;
+  if (listed) *listed = true;
   return true;
 }
 
-const char* knownTokenSymbol(const char* mint) {
-  for (const KnownToken& k : kKnown) {
-    if (strcmp(k.mint, mint) == 0) return k.symbol;
+const char* knownTokenSymbol(const char* mint, bool* listed) {
+  const char *m, *s;
+  uint8_t d;
+  bool fromList;
+  for (size_t i = 0; knownTokenAt(i, &m, &s, &d, &fromList); i++) {
+    if (strcmp(m, mint) == 0) {
+      if (listed) *listed = fromList;
+      return s;
+    }
   }
   return nullptr;
+}
+
+void knownTokensSetListed(const ListedToken* list, int count) {
+  gListed = list;
+  gListedCount = list != nullptr && count > 0 ? (count > kMaxListed ? kMaxListed : count) : 0;
+}
+
+int listedTokenAdd(ListedToken* list, int count, int cap, const char* mint, const char* symbol,
+                   int decimals) {
+  if (count >= cap || mint == nullptr || symbol == nullptr) return count;
+  size_t mlen = strlen(mint), slen = strlen(symbol);
+  if (mlen < 32 || mlen > 44 || slen == 0 || slen > 10 || decimals < 0 || decimals > 18) return count;
+  // Letters, digits and a few signs only: no look-alike letters from other alphabets, no
+  // spaces that could hide something.
+  for (size_t i = 0; i < slen; i++) {
+    char c = symbol[i];
+    bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '.' || c == '-' || c == '_' || c == '$';
+    if (!ok) return count;
+  }
+  for (const KnownToken& k : kKnown) {
+    if (strcmp(k.mint, mint) == 0) return count;  // ours already
+    // Another mint calling itself one of our names ("usdc", "SOL"): never.
+    if (strcasecmp(k.symbol, symbol) == 0) return count;
+  }
+  if (strcasecmp(symbol, "SOL") == 0) return count;
+  for (int i = 0; i < count; i++) {
+    if (strcmp(list[i].mint, mint) == 0 || strcasecmp(list[i].symbol, symbol) == 0) return count;
+  }
+  ListedToken& t = list[count];
+  memset(&t, 0, sizeof t);
+  memcpy(t.mint, mint, mlen);
+  memcpy(t.symbol, symbol, slen);
+  t.decimals = (uint8_t)decimals;
+  return count + 1;
 }
