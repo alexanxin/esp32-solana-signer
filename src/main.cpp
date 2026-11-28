@@ -9,6 +9,7 @@
 #include "keys.h"
 #include "seed_store.h"
 #include "log.h"
+#include "mem_probe.h"
 #ifdef BLEND_CYD
 #include <esp_bt.h>  // esp_bt_controller_mem_release()
 
@@ -53,6 +54,7 @@ void setup() {
   setApprovalCallback(waitForApproval);  // no screen: signing asks the BOOT button
 #endif
   bleTransportBegin(DEVICE_NAME);
+  memProbe("bluetooth on");
 
   // After Bluetooth is on, so the random generator has radio noise to work with.
 #ifdef BLEND_CYD
@@ -71,6 +73,8 @@ void setup() {
 }
 
 void loop() {
+  // Memory probe: once when a phone first connects (Bluetooth's busiest moment).
+  static bool probedConnect = false;
 #ifdef BLEND_CYD
   if (gDashboard) {
     dashUiService();
@@ -79,6 +83,10 @@ void loop() {
   }
 #endif
   bleTransportService();
+  if (!probedConnect && bleTransportConnected()) {
+    probedConnect = true;
+    memProbe("phone connected");
+  }
 #ifdef BLEND_CYD
   uiService();
 #endif

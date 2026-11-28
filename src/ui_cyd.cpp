@@ -19,6 +19,7 @@
 #include "dash_store.h"
 #include "keys.h"
 #include "log.h"
+#include "mem_probe.h"
 #include "mode.h"
 #include "pin_vault.h"
 #include "rgb_led.h"
@@ -771,6 +772,7 @@ void finishUnlock() {
   gHasVault = true;
   saveAddressForDashboard();
   showIdle(gDeviceName);
+  memProbe("unlocked");
 }
 
 enum SetupFrom { kFromNothing, kFromWiped, kFromVault, kFromPlain };
@@ -1569,6 +1571,7 @@ void uiShowSignature(const uint8_t signature[64]) {
   char full[90], shortSig[24];
   base58EncodeBytes(signature, 64, full, sizeof full);
   Serial.printf("signature (transaction id): %s\n", full);  // public: it goes on-chain anyway
+  memProbe("after signing");
   if (gAwaitingSig) {  // "Signing..." was up: now the receipt
     showResult(kApproved, false);
     gResultOpen = true;
