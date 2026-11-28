@@ -770,6 +770,11 @@ void sendForm() {
   for (const char* c = gSetup.myMints; *c; c++) page += *c == ',' ? '\n' : *c;
   page += F("</textarea><small>Sigly's Signer can then name these tokens on the sign screen "
             "(the name comes from Jupiter, even for tokens Jupiter hasn't verified).</small>"
+            "<label for=xh>Your X handle <small>(optional)</small></label>"
+            "<input id=xh name=xh maxlength=40 placeholder='@yourname' value='");
+  page += gSetup.xHandle;  // cleaned when saved: only letters, digits and _
+  page += F("'><small>Adds an X button next to the gear: it shows your handle and a QR code "
+            "people can scan to follow you.</small>"
             "<button>Save and restart</button></form>");
   gWeb->send(200, "text/html", page);
 }
@@ -818,6 +823,7 @@ void handleSave() {
   if (acct != gSetup.account) dashForgetCache();  // those numbers were another account's
   gSetup.account = acct;
   cleanMintList(gWeb->arg("mym").c_str(), gSetup.myMints, sizeof gSetup.myMints);
+  cleanXHandle(gWeb->arg("xh").c_str(), gSetup.xHandle, sizeof gSetup.xHandle);
   dashSaveSetup(gSetup);
   gWeb->send(200, "text/html",
              "<!doctype html><meta name=viewport content='width=device-width'>"

@@ -433,6 +433,26 @@ void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap) {
   out[n] = '\0';
 }
 
+void cleanXHandle(const char* typed, char* out, size_t cap) {
+  out[0] = '\0';
+  if (cap < 2) return;
+  const char* p = typed;
+  while (*p == ' ') p++;
+  const char* slash = strrchr(p, '/');  // a link: the handle is after the last '/'
+  if (slash != nullptr) p = slash + 1;
+  if (*p == '@') p++;
+  size_t n = 0;
+  while (n < 15 && n + 1 < cap &&
+         ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') ||
+          *p == '_')) {
+    out[n++] = *p++;
+  }
+  out[n] = '\0';
+  // Something else right after it ("A7ex!x", or 16+ characters): not a real handle.
+  bool endOk = *p == '\0' || *p == ' ' || *p == '?' || *p == '\r' || *p == '\n';
+  if (!endOk) out[0] = '\0';
+}
+
 void cleanMintList(const char* typed, char* out, size_t cap) {
   static const char kB58[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   size_t n = 0;

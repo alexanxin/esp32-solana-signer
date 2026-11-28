@@ -87,6 +87,7 @@ bool dashLoadSetup(DashSetup* out) {
   out->refreshMin = prefs.getUChar("every", 2);
   out->account = prefs.getUChar("acct", 1);
   if (prefs.isKey("mym")) prefs.getString("mym", out->myMints, sizeof out->myMints);
+  if (prefs.isKey("xh")) prefs.getString("xh", out->xHandle, sizeof out->xHandle);
   prefs.end();
   if (out->refreshMin != 1 && out->refreshMin != 5) out->refreshMin = 2;
   if (out->account < 1 || out->account > kDashAccounts) out->account = 1;
@@ -109,6 +110,7 @@ void dashSaveSetup(const DashSetup& s) {
   prefs.putUChar("every", s.refreshMin);
   prefs.putUChar("acct", s.account);
   prefs.putString("mym", s.myMints);
+  prefs.putString("xh", s.xHandle);
   prefs.end();
 }
 

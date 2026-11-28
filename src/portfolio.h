@@ -108,6 +108,10 @@ int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int 
 // Cleans what was typed on the setup page into "mint1,mint2" (up to 8 addresses; spaces,
 // new lines or commas between them; anything that isn't an address is dropped).
 void cleanMintList(const char* typed, char* out, size_t cap);
+// Cleans an X (Twitter) handle typed on the setup page: "@A7exSOL", "A7exSOL" or a profile
+// link "https://x.com/A7exSOL" all give "A7exSOL". X allows letters, digits and _, at most 15.
+// Anything else gives "" (no handle: the Dashboard then shows no profile page).
+void cleanXHandle(const char* typed, char* out, size_t cap);
 // The mints of the tokens you hold that Sigly has no name for, "mint1,mint2,...".
 void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap);
 

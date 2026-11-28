@@ -364,6 +364,27 @@ static void test_your_own_tokens() {
   TEST_ASSERT_EQUAL_STRING("MINE", list[0].symbol);
 }
 
+// The X handle from the setup page: whatever people paste, Sigly keeps just the handle.
+void test_x_handle() {
+  char h[16];
+  const char* same[] = {"A7exSOL", "@A7exSOL", " @A7exSOL ", "https://x.com/A7exSOL",
+                        "x.com/A7exSOL?s=21", "https://twitter.com/A7exSOL"};
+  for (const char* typed : same) {
+    cleanXHandle(typed, h, sizeof h);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("A7exSOL", h, typed);
+  }
+  cleanXHandle("", h, sizeof h);
+  TEST_ASSERT_EQUAL_STRING("", h);
+  cleanXHandle("not a@handle", h, sizeof h);  // a space inside: stops at "not"
+  TEST_ASSERT_EQUAL_STRING("not", h);
+  cleanXHandle("<script>", h, sizeof h);  // nothing X allows
+  TEST_ASSERT_EQUAL_STRING("", h);
+  cleanXHandle("A7ex!", h, sizeof h);
+  TEST_ASSERT_EQUAL_STRING("", h);
+  cleanXHandle("abcdefghijklmnop", h, sizeof h);  // 16 characters: longer than X allows
+  TEST_ASSERT_EQUAL_STRING("", h);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_mainnet_hides_unpriced_and_sorts_by_value);
@@ -386,5 +407,6 @@ int main() {
   RUN_TEST(test_jupiter_token_names);
   RUN_TEST(test_unnamed_mints_for_the_search);
   RUN_TEST(test_your_own_tokens);
+  RUN_TEST(test_x_handle);
   return UNITY_END();
 }
