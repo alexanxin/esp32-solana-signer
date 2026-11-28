@@ -388,3 +388,88 @@ void formatPercent(float pct, char* out, size_t cap, bool* up) {
   }
   snprintf(out, cap, "%s %.1f%%", *up ? "\xE2\x96\xB2" : "\xE2\x96\xBC", a);
 }
+
+void jupiterTokensFilter(JsonDocument& filter) {
+  filter.clear();
+  JsonObject one = filter.add<JsonObject>();
+  one["id"] = true;  // the mint
+  one["symbol"] = true;
+  one["decimals"] = true;
+  one["isVerified"] = true;
+}
+
+// Is `mint` one of the comma-separated `csv`?
+static bool inList(const char* csv, const char* mint) {
+  size_t n = strlen(mint);
+  if (csv == nullptr || n == 0) return false;
+  for (const char* p = strstr(csv, mint); p != nullptr; p = strstr(p + 1, mint)) {
+    bool startOk = p == csv || p[-1] == ',';
+    bool endOk = p[n] == '\0' || p[n] == ',';
+    if (startOk && endOk) return true;
+  }
+  return false;
+}
+
+int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap,
+                     const char* yours) {
+  for (JsonVariantConst t : answer.as<JsonArrayConst>()) {
+    bool mine = inList(yours, t["id"] | "");
+    if (!mine && !(t["isVerified"] | false)) continue;  // only what Jupiter checked
+    count = listedTokenAdd(list, count, cap, t["id"] | "", t["symbol"] | "", t["decimals"] | -1);
+  }
+  return count;
+}
+
+void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap) {
+  size_t n = 0;
+  out[0] = '\0';
+  for (int i = 0; i < p.count; i++) {
+    const char* mint = p.items[i].mint;
+    if (mint[0] == '\0' || knownTokenSymbol(mint) != nullptr) continue;
+    int w = snprintf(out + n, cap - n, "%s%s", n ? "," : "", mint);
+    if (w < 0 || n + w >= cap) break;
+    n += w;
+  }
+  out[n] = '\0';
+}
+
+void cleanXHandle(const char* typed, char* out, size_t cap) {
+  out[0] = '\0';
+  if (cap < 2) return;
+  const char* p = typed;
+  while (*p == ' ') p++;
+  const char* slash = strrchr(p, '/');  // a link: the handle is after the last '/'
+  if (slash != nullptr) p = slash + 1;
+  if (*p == '@') p++;
+  size_t n = 0;
+  while (n < 15 && n + 1 < cap &&
+         ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') ||
+          *p == '_')) {
+    out[n++] = *p++;
+  }
+  out[n] = '\0';
+  // Something else right after it ("A7ex!x", or 16+ characters): not a real handle.
+  bool endOk = *p == '\0' || *p == ' ' || *p == '?' || *p == '\r' || *p == '\n';
+  if (!endOk) out[0] = '\0';
+}
+
+void cleanMintList(const char* typed, char* out, size_t cap) {
+  static const char kB58[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  size_t n = 0;
+  int count = 0;
+  out[0] = '\0';
+  const char* p = typed;
+  while (*p != '\0' && count < 8) {
+    while (*p != '\0' && strchr(kB58, *p) == nullptr) p++;  // skip separators
+    const char* start = p;
+    while (*p != '\0' && strchr(kB58, *p) != nullptr) p++;
+    size_t len = (size_t)(p - start);
+    if (len < 32 || len > 44) continue;  // not an address
+    if (n + len + 2 > cap) break;
+    if (n > 0) out[n++] = ',';
+    memcpy(out + n, start, len);
+    n += len;
+    out[n] = '\0';
+    count++;
+  }
+}

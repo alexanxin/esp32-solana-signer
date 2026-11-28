@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <esp_system.h>
 #include <lvgl.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -15,6 +16,7 @@
 #include "dash_net.h"
 #include "dash_store.h"
 #include "heatmap.h"
+#include "icons/avatar.h"
 #include "icons/token_icons.h"
 #include "mode.h"
 #include "portfolio.h"
@@ -23,7 +25,7 @@
 
 namespace {
 
-enum Screen { kScrNone, kScrHome, kScrActivity, kScrMarket, kScrHeatmap, kScrToken, kScrReceive, kScrSettings, kScrSetup, kScrNoAddress };
+enum Screen { kScrNone, kScrHome, kScrActivity, kScrMarket, kScrHeatmap, kScrToken, kScrReceive, kScrSettings, kScrSetup, kScrNoAddress, kScrProfile };
 Screen gShown = kScrNone;
 Screen gNav = kScrNone;  // set by buttons, acted on in dashUiService (never delete inside an event)
 bool gSendTapped = false;
@@ -76,8 +78,20 @@ void updateClock() {
   }
 }
 
+// Jupiter's logo + "Companion" top left, when switched on on the setup page (off by default:
+// the logo is Jupiter's trademark). The logo says whose; the short word leaves room for the
+// X button next to the gear.
+// Behind a build switch until Jupiter says yes to their logo on it.
+void companionBadge(lv_obj_t* scr) {
+  lv_obj_t* logo = lv_image_create(scr);
+  lv_image_set_src(logo, tokenIcon("JUP"));  // the 24 px token icon at full size: crisp
+  lv_obj_set_pos(logo, 6, 2);  // x, y in pixels from the top-left corner
+  text(scr, "Companion", &inter_12_bold, kText, 35, 5);
+}
+
 void statusBar(lv_obj_t* scr) {
   if (gSetup.devnet) devnetBadge(scr);  // mainnet is the normal case: no tag
+  else if (gSetup.companion) companionBadge(scr);
   gClock = text(scr, "", &inter_12, kMuted, 0, 0);
   lv_obj_align(gClock, LV_ALIGN_TOP_RIGHT, -10, 5);
   gWifi = text(scr, LV_SYMBOL_WIFI, &inter_12, kMuted, 0, 0);
@@ -216,9 +230,43 @@ void settingsGear(lv_obj_t* scr) {
   lv_obj_add_event_cb(b, [](lv_event_t*) { gNav = kScrSettings; }, LV_EVENT_CLICKED, nullptr);
 }
 
+// The X logo, drawn with two lines like the real one: a thick stroke from top left to
+// bottom right, crossed by a thin one. (No font has it, and an image would cost more flash.)
+void xLogo(lv_obj_t* parent, lv_color_t colour) {
+  static lv_point_precise_t thick[] = {{0, 0}, {11, 12}};
+  static lv_point_precise_t thin[] = {{1, 12}, {10, 0}};
+  lv_obj_t* box = lv_obj_create(parent);
+  lv_obj_remove_style_all(box);
+  lv_obj_set_size(box, 12, 13);
+  lv_obj_center(box);
+  lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);  // taps go to the button around it
+  for (int i = 0; i < 2; i++) {
+    lv_obj_t* l = lv_line_create(box);
+    lv_line_set_points(l, i == 0 ? thick : thin, 2);
+    lv_obj_set_style_line_width(l, i == 0 ? 3 : 1, 0);
+    lv_obj_set_style_line_color(l, colour, 0);
+    lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
+  }
+}
+
+// The X button left of the gear: opens your profile page. Only when the setup page has a
+// handle.
+void profileButton(lv_obj_t* scr) {
+  if (gSetup.xHandle[0] == '\0') return;
+  lv_obj_t* b = lv_button_create(scr);
+  lv_obj_set_size(b, 30, 28);
+  lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -102, -2);
+  lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_pad_all(b, 0, 0);
+  xLogo(b, kMuted);
+  lv_obj_add_event_cb(b, [](lv_event_t*) { gNav = kScrProfile; }, LV_EVENT_CLICKED, nullptr);
+}
+
 void showHome() {
   lv_obj_t* scr = newDashScreen(kScrHome);
   statusBar(scr);
+  profileButton(scr);
   settingsGear(scr);
   char who[40];
   snprintf(who, sizeof who, "Net worth \xC2\xB7 Account %u", gSetup.account);
@@ -879,24 +927,46 @@ void showReceive() {
   loadAndDropOld(scr);
 }
 
+// Your X profile, for meeting people (a conference): your picture, @handle, and a QR code
+// that opens x.com/<handle> on their phone. The picture is optional: only builds made with
+// scripts/make_avatar.py have one; the others show your first letter in a circle.
+void showProfile() {
+  lv_obj_t* scr = newDashScreen(kScrProfile);
+  backHeader(scr, "Follow me on X", onBackHome);
+  const lv_image_dsc_t* pic = profileAvatar();
+  if (pic != nullptr) {
+    lv_obj_t* img = lv_image_create(scr);
+    lv_image_set_src(img, pic);  // already round (see make_avatar.py)
+    lv_obj_align(img, LV_ALIGN_TOP_MID, 0, 46);
+  } else {
+    lv_obj_t* circle = box(scr, 0, 46, 80, 80, kLime, LV_RADIUS_CIRCLE);
+    lv_obj_align(circle, LV_ALIGN_TOP_MID, 0, 46);
+    char first[2] = {(char)toupper((unsigned char)gSetup.xHandle[0]), '\0'};
+    lv_obj_center(text(circle, first, &inter_28_bold, kGround, 0, 0));
+  }
+  char at[20];
+  snprintf(at, sizeof at, "@%s", gSetup.xHandle);
+  lv_obj_t* name = text(scr, at, &inter_16_semibold, kText, 0, 0);
+  lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 132);
+
+  char url[40];
+  snprintf(url, sizeof url, "https://x.com/%s", gSetup.xHandle);
+  lv_obj_t* frame = box(scr, 0, 0, 124, 124, kText, 8);  // light frame = the QR's quiet zone
+  lv_obj_align(frame, LV_ALIGN_TOP_MID, 0, 160);
+  lv_obj_t* qr = lv_qrcode_create(frame);
+  lv_qrcode_set_size(qr, 108);
+  lv_qrcode_set_dark_color(qr, kGround);
+  lv_qrcode_set_light_color(qr, kText);
+  lv_qrcode_update(qr, url, strlen(url));
+  lv_obj_center(qr);
+  lv_obj_t* hint = text(scr, "Scan with your phone camera", &inter_12, kMuted, 0, 0);
+  lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 294);
+  loadAndDropOld(scr);
+}
+
 void onSetupAgain(lv_event_t*) { gSetupTapped = true; }
 void onNetwork(lv_event_t*) { gNetworkTapped = true; }
 
-// A Settings row that is a button: label on the left, value + arrow on the right.
-void tapRow(lv_obj_t* scr, int y, const char* label, const char* value, lv_event_cb_t cb) {
-  lv_obj_t* row = lv_button_create(scr);
-  lv_obj_set_pos(row, 8, y);
-  lv_obj_set_size(row, 224, 44);
-  lv_obj_set_style_bg_color(row, kCard, 0);
-  lv_obj_set_style_radius(row, 8, 0);
-  lv_obj_set_style_shadow_width(row, 0, 0);
-  lv_obj_set_style_pad_all(row, 0, 0);
-  lv_obj_add_event_cb(row, cb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* l = text(row, label, &inter_12_bold, kText, 0, 0);
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
-  lv_obj_t* v = text(row, value, &inter_12, kMuted, 0, 0);
-  lv_obj_align(v, LV_ALIGN_RIGHT_MID, -10, 0);
-}
 
 void showSettings() {
   lv_obj_t* scr = newDashScreen(kScrSettings);
@@ -953,7 +1023,7 @@ void showNoAddress() {
   lv_obj_t* b = text(scr,
                      "The Dashboard shows the address the Signer saves when you unlock it. "
                      "Tap Send, enter your PIN, and Sigly comes back here by itself after "
-                     "2 minutes (or press BOOT).",
+                     "the auto-lock time (or press BOOT).",
                      &inter_12, kMuted, 0, 0, 200);
   lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 128);
@@ -1011,6 +1081,7 @@ void go(Screen s) {
     case kScrSettings: showSettings(); break;
     case kScrSetup: showSetup(); break;
     case kScrNoAddress: showNoAddress(); break;
+    case kScrProfile: showProfile(); break;
     default: break;
   }
 }

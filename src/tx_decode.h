@@ -63,17 +63,20 @@ struct TxSummary {
   const char* swapEngine;
 
   // kSwap only. `from` is your wallet (the one whose tokens are swapped).
-  uint64_t swapInAmount;       // you give exactly this (smallest units)
+  bool exactOut;               // you named what you get ("exact out"); else what you give
+  uint64_t swapInAmount;       // you give exactly this, or (exact out) at most this
+  uint64_t swapInQuoted;       // what the route expects to take (= swapInAmount when exact in)
   uint8_t swapInDecimals;
   const char* swapInSymbol;    // "JUP": from our known-token list, never from the transaction
   const char* swapInMint;      // its mint address (text), for the "≈ $" line
-  uint64_t swapOutQuoted;      // what the route expects to give you
+  uint64_t swapOutQuoted;      // what the route expects to give you (exact out: the amount)
   uint64_t swapOutMin;         // the least you can get, else the swap fails on-chain
   uint8_t swapOutDecimals;
   const char* swapOutSymbol;   // "SOL" when the wrapped SOL comes back to your wallet as SOL
   const char* swapOutMint;
   uint16_t slippageBps;        // 100 bps = 1%
   uint16_t platformFeeBps;     // the app's cut of what you receive
+  bool namesListed;            // a token name came from Jupiter's verified list (known_tokens.h)
 
   // kSwap only: SOL your wallet also sends to someone else in the same transaction (Jupiter
   // Wallet pays the network fee for you and takes it back like this), 0 = none.
@@ -98,12 +101,13 @@ inline bool needsBlindSigning(const TxSummary& tx) {
 }
 
 // "0.01 SOL", "12.5 USDC", or "3 EPjF...Dt1v" for a token we don't know by name.
-// A swap: "3.41231 JUP".
+// A swap: "3.41231 JUP", or "up to 3.5 JUP" for an exact-out swap.
 void txAmountText(const TxSummary& tx, char* out, size_t outSize);
 
 // The token's name ("USDC") and true, or its short mint ("EPjF...Dt1v") and false when we
 // don't know it: a made-up token can pick any name, so we never show one we didn't check.
-bool txTokenSymbol(const TxSummary& tx, char* out, size_t outSize);
+// `listed` (optional): the name comes from Jupiter's verified list, not Sigly's own.
+bool txTokenSymbol(const TxSummary& tx, char* out, size_t outSize, bool* listed = nullptr);
 
 // One short line for a risk bit, for the screen ("Lets someone spend your tokens").
 const char* riskText(TxRisk risk);

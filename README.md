@@ -64,7 +64,7 @@ Switching modes means a reboot. That's deliberate: the code that talks to the in
 and the code that holds your seed never run at the same time. It's a few seconds slower
 than a toggle, and I'll take that trade every time. The lime **Send** corner restarts
 into the Signer. The Signer goes back to the Dashboard by itself after 2 minutes
-without a touch, or when you press BOOT. A crash or power cut always lands in the
+without a touch (Settings → Auto-lock: 1, 2, 5 or 10 minutes), or when you press BOOT. A crash or power cut always lands in the
 Dashboard, with the seed locked.
 
 **Dashboard setup.** The first time, Sigly opens its own Wi-Fi network
@@ -81,8 +81,20 @@ the page again. The same page also sets:
 - **Currency**: USD or EUR (euros use Jupiter's EURC price as the rate).
 - **Hide small balances**: show all, or hide tokens under $1 or $10 (SOL always shows).
 - **Refresh**: every 1, 2 or 5 minutes.
+- **Your own tokens**: up to 8 mint addresses the Signer should name on the sign screen
+  (names from Jupiter, even for tokens Jupiter hasn't verified, since you vouch for them).
 - **Account**: show account 1, 2 or 3 of your recovery words. The Signer saves the
   addresses of all three each time you unlock it, so unlock it once after updating.
+- **Your X handle** (optional): adds an X button next to the gear on Home. It opens a "Follow me on X"
+  page with your @handle and a QR code to your profile, for meeting people at events.
+- **Jupiter Companion badge**: on/off (off by default). Shows Jupiter's logo and
+  "Companion" in the Dashboard's top-left corner.
+
+**Your picture on the X page (optional, your own build only).** Without one, the page
+shows your first letter in a circle. To add your profile picture, run
+`python3 scripts/make_avatar.py photo.png` (needs Pillow) and build. It writes
+`src/icons/avatar.c`, which is in `.gitignore`, so your picture never lands in the repo.
+
 
 A Ledger is better at protecting a key from someone with a lab. I'm not trying to beat
 it there. I want a device you actually look at every day, that happens to guard your
@@ -133,7 +145,14 @@ The sign screen decodes the transaction on the device, not on the phone:
   the token, so Sigly re-does that hash for each token it knows and checks it matches.
   The "at least" amount is enforced by Jupiter on-chain: the swap fails rather than
   give you less. SOL that also leaves your wallet (Jupiter Wallet pays the network fee
-  for you and takes it back) gets its own amber line with the address.
+  for you and takes it back) gets its own amber line with the address. "Exact out"
+  swaps (you choose what you receive) show "up to X" for what you give.
+- **More token names from Jupiter.** Sigly's own list has ~15 big tokens. The Dashboard
+  also asks Jupiter (once an hour) for the tokens you hold and the 40 most traded ones,
+  keeps only those Jupiter marks *verified*, and saves them for the Signer. A send or swap
+  of such a token shows its name, with an amber "Name from Jupiter's list" so you know
+  whose word it is. A listed token can never take a name from Sigly's own list (a second
+  "USDC"), and odd letters are refused.
 - **Network fee**, worked out from the compute budget instructions.
 - **Unknown transactions** (swaps, NFTs, anything it can't read yet) are **blocked by
   default**: you see them and can only reject. Turn on *Unknown transactions* in
@@ -407,8 +426,8 @@ attacker can get the key. A Ledger is built to resist exactly that.
 5. **Dashboard mode:** portfolio and prices over Wi-Fi, setup from your phone
    *(done: activity, market, heatmap, token charts, status light, setup options)*.
    The "≈ $" value on the sign screen *(done)*.
-6. **More decoding:** token sends *(done)*; Jupiter swaps between well-known tokens
-   *(done)*; other swaps are named by engine (DFlow) *(done)*, but their amounts can't
+6. **More decoding:** token sends *(done)*; Jupiter swaps, exact in and exact out, between
+   well-known or Jupiter-verified tokens *(done)*; other swaps are named by engine (DFlow) *(done)*, but their amounts can't
    be read offline.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can
    connect) *(done)*, longer passphrases instead of a PIN, releases with checksums and GitHub build

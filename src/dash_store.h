@@ -30,6 +30,9 @@ struct DashSetup {
   uint8_t hideUnder;   // hide tokens worth less than this many dollars (0 = show all)
   uint8_t refreshMin;  // refresh every 1, 2 or 5 minutes
   uint8_t account;     // which account to show: 1, 2 or 3
+  char myMints[8 * 45];  // your own tokens for the Signer's names: "mint1,mint2" (up to 8)
+  char xHandle[16];      // your X handle without "@" ("" = no profile page)
+  bool companion;        // Jupiter's logo + "Companion" top left (for events; off by default)
 };
 // Returns false if Wi-Fi was never set up (ssid empty).
 bool dashLoadSetup(DashSetup* out);
@@ -43,6 +46,11 @@ bool dashTakeSetupRequest();
 // modes restarts) and while offline. `fetchedAt` is unix time (0 = clock not set then).
 bool dashLoadPortfolio(Portfolio* p, uint32_t* fetchedAt);
 void dashSavePortfolio(const Portfolio& p, uint32_t fetchedAt);
+
+// Jupiter's verified token names (known_tokens.h), saved by the Dashboard for the Signer.
+// Load returns how many (0 = none saved yet).
+int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt);
+void dashSaveTokenList(const ListedToken* list, int count, uint32_t savedAt);
 
 // The last Activity list, for the same reason.
 bool dashLoadActivity(Activity* a, uint32_t* fetchedAt);

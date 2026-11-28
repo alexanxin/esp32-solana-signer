@@ -5,6 +5,8 @@
 
 #include "ui_cyd.h"
 
+#include <Preferences.h>  // the auto-lock time, in flash
+
 #include <Arduino.h>
 #include <esp_random.h>  // esp_random(): shuffles the PIN keys
 #include <lvgl.h>
@@ -273,6 +275,9 @@ int showSwapBody(lv_obj_t* scr, const TxSummary& tx) {
   char buf[96], amount[24], line[64];
   snprintf(buf, sizeof buf, "Swap via %s", tx.swapEngine);
   text(scr, buf, &inter_12, kMuted, 16, 30);
+  // A token name is Jupiter's word, not Sigly's own list: say so, top left (free since the
+  // Signer lost its DEVNET tag).
+  if (tx.namesListed) text(scr, "Name from Jupiter's list", &inter_12, kAmber, 16, 6);
   txAmountText(tx, buf, sizeof buf);
   bool longAmount = strlen(buf) > 12;
   text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
@@ -284,12 +289,13 @@ int showSwapBody(lv_obj_t* scr, const TxSummary& tx) {
   }
 
   lv_obj_t* card = box(scr, 16, y, 208, 74, kCard, 8);
-  text(card, "You get at least", &inter_12, kMuted, 10, 8);
+  // Exact out with no app fee: you get exactly the amount. Otherwise "at least".
+  bool exact = tx.exactOut && tx.platformFeeBps == 0;
+  text(card, exact ? "You get" : "You get at least", &inter_12, kMuted, 10, 8);
   formatUnits(tx.swapOutMin, tx.swapOutDecimals, amount);
   snprintf(buf, sizeof buf, "%s %s", amount, tx.swapOutSymbol);
   text(card, buf, &inter_16_semibold, kLime, 10, 26);
   char slip[12], fee[12];
-  formatUnits(tx.swapOutQuoted, tx.swapOutDecimals, amount);
   bpsText(tx.slippageBps, slip, sizeof slip);
   if (tx.platformFeeBps > 0) {  // the app's cut, top right of the card
     bpsText(tx.platformFeeBps, fee, sizeof fee);
@@ -297,7 +303,13 @@ int showSwapBody(lv_obj_t* scr, const TxSummary& tx) {
     lv_obj_t* f = text(card, buf, &inter_12, kMuted, 0, 8);
     lv_obj_align(f, LV_ALIGN_TOP_RIGHT, -10, 8);
   }
-  snprintf(buf, sizeof buf, "quoted %s \xC2\xB7 slip %s", amount, slip);
+  if (tx.exactOut) {  // the guess is about what you give: "quoted 3.41 JUP"
+    formatUnits(tx.swapInQuoted, tx.swapInDecimals, amount);
+    snprintf(buf, sizeof buf, "quoted %s %s \xC2\xB7 slip %s", amount, tx.swapInSymbol, slip);
+  } else {
+    formatUnits(tx.swapOutQuoted, tx.swapOutDecimals, amount);
+    snprintf(buf, sizeof buf, "quoted %s \xC2\xB7 slip %s", amount, slip);
+  }
   text(card, buf, &inter_12, kMuted, 10, 50, 190);
   y += 74 + 8;
 
@@ -336,9 +348,9 @@ void showSignScreen(const TxSummary& tx) {
     // "12.5 USDC". A token we don't know by name: just the amount here, and an amber line
     // under it with its address, so a fake "USDC" can never pass for the real one.
     char symbol[24];
-    bool named = true;
+    bool named = true, listed = false;
     if (tx.kind == TxSummary::kTokenTransfer) {
-      named = txTokenSymbol(tx, symbol, sizeof symbol);
+      named = txTokenSymbol(tx, symbol, sizeof symbol, &listed);
       if (named) txAmountText(tx, buf, sizeof buf);
       else formatUnits(tx.tokenAmount, tx.decimals, buf);
     } else {
@@ -352,6 +364,9 @@ void showSignScreen(const TxSummary& tx) {
     if (!named) {
       snprintf(line, sizeof line, "Unknown token %s", symbol);
       text(scr, line, &inter_12, kAmber, 16, 82);
+      cardY = 104;
+    } else if (listed) {  // the name is Jupiter's word, not Sigly's own list
+      text(scr, "Name from Jupiter's verified list", &inter_12, kAmber, 16, 82);
       cardY = 104;
     } else {
       valueLine(tx, line, sizeof line);
@@ -747,12 +762,43 @@ void blindSigningRow(lv_obj_t* scr, int y) {
   lv_obj_add_event_cb(sw, onBlindSwitch, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 
+lv_obj_t* lockRowValue = nullptr;
+// How long without a touch: 1, 2 (the default), 5 or 10 minutes, set in Settings.
+uint8_t gLockMinutes = 0;  // 0 = not read from flash yet
+uint8_t lockMinutes() {
+  if (gLockMinutes == 0) {
+    Preferences prefs;
+    prefs.begin("ui", true);  // the same folder as brightness and "Unknown transactions"
+    gLockMinutes = prefs.getUChar("lockmin", 2);
+    prefs.end();
+    if (gLockMinutes != 1 && gLockMinutes != 5 && gLockMinutes != 10) gLockMinutes = 2;
+  }
+  return gLockMinutes;
+}
+void showLockValue() {
+  char buf[24];
+  snprintf(buf, sizeof buf, "after %u min " LV_SYMBOL_RIGHT, lockMinutes());
+  lv_label_set_text(lockRowValue, buf);
+}
+void onLockTap(lv_event_t*) {
+  uint8_t m = lockMinutes();
+  gLockMinutes = m == 1 ? 2 : m == 2 ? 5 : m == 5 ? 10 : 1;
+  Preferences prefs;
+  prefs.begin("ui", false);
+  prefs.putUChar("lockmin", gLockMinutes);
+  prefs.end();
+  showLockValue();
+}
+
 void showSettings() {
   leaveIdle();
   lv_obj_t* scr = newScreen();
   backHeader(scr, "Settings", onBack);
   settingsRow(scr, 48, "Device name", gDeviceName);
-  settingsRow(scr, 94, "Network", "Set by your wallet");  // see README "Networks"
+  // Auto-lock: each tap picks the next time (1 -> 2 -> 5 -> 10 -> 1 min). The network row
+  // that was here went: the wallet picks the network (README "Networks").
+  lockRowValue = tapRow(scr, 94, "Auto-lock", "", onLockTap);
+  showLockValue();
   settingsRow(scr, 140, "Backup", hasRecoveryWords() ? "24 words" : "None yet");
   blindSigningRow(scr, 186);
   brightnessRow(scr, 236);
@@ -1691,14 +1737,14 @@ void handleSetupAction() {
 //
 // Unlocked, the seed sits in RAM. Locking wipes it there (the vault in flash stays) and
 // restarts the board into the Dashboard, so the Signer is only ever up while you use it.
-// Two ways: 2 minutes without a touch, or BOOT on the idle screens. The PIN screen does
+// Two ways: no touch for the auto-lock time (Settings: 1, 2, 5 or 10 min, 2 by default),
+// or BOOT on the idle screens. The PIN screen does
 // the same, so a Signer nobody unlocks goes back too. Only touches count: a connected phone
 // does NOT keep Sigly unlocked (like a Ledger).
 //
 // Not while the first wallet is being set up (no vault yet): the Dashboard has nothing to
 // show then, and the words screens wait as long as you need.
 
-constexpr uint32_t kAutoLockMs = 120000;
 bool gBootWasDown = true;  // true at start: a BOOT held while powering on doesn't count
 
 void lockNow(const char* why) {
@@ -1724,8 +1770,8 @@ void checkLock() {
   // Choosing or repeating a new PIN (after restoring words) waits as long as you need.
   if (gPinMode == kPinChoose || gPinMode == kPinRepeat) return;
   // lv_display_get_inactive_time(): ms since the last touch (LVGL tracks it for us).
-  if (lv_display_get_inactive_time(nullptr) >= kAutoLockMs) {
-    lockNow("2 minutes without a touch");
+  if (lv_display_get_inactive_time(nullptr) >= lockMinutes() * 60000u) {
+    lockNow("no touch for the auto-lock time");
   } else if (pressed && !gResultOpen) {  // on the receipt, BOOT means "close" instead
     lockNow("BOOT pressed");
   }
@@ -1747,6 +1793,12 @@ void uiBegin(const char* deviceName) {
   moneySetEuro(setup->euro);
   memset(setup, 0, sizeof *setup);  // it holds the Wi-Fi password: wipe before freeing
   delete setup;
+  // Jupiter's verified token names the Dashboard saved: more swaps and sends get a name.
+  ListedToken* listed = new ListedToken[kMaxListed];  // kept for as long as Sigly runs
+  uint32_t listedAt = 0;
+  int listedCount = dashLoadTokenList(listed, kMaxListed, &listedAt);
+  knownTokensSetListed(listed, listedCount);
+  Serial.printf("ui: %d token names from Jupiter's list\n", listedCount);
   lv_log_register_print_cb(lvglLog);  // LVGL warnings and errors go to the serial monitor
   // The logo signs itself in (~3.6 s). Its finished boot screen stays up until
   // uiStartLocked() loads the PIN screen, so there is no other screen in between.

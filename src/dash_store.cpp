@@ -86,6 +86,9 @@ bool dashLoadSetup(DashSetup* out) {
   out->hideUnder = prefs.getUChar("hide", 0);
   out->refreshMin = prefs.getUChar("every", 2);
   out->account = prefs.getUChar("acct", 1);
+  if (prefs.isKey("mym")) prefs.getString("mym", out->myMints, sizeof out->myMints);
+  if (prefs.isKey("xh")) prefs.getString("xh", out->xHandle, sizeof out->xHandle);
+  out->companion = prefs.getBool("jup", false);
   prefs.end();
   if (out->refreshMin != 1 && out->refreshMin != 5) out->refreshMin = 2;
   if (out->account < 1 || out->account > kDashAccounts) out->account = 1;
@@ -107,6 +110,9 @@ void dashSaveSetup(const DashSetup& s) {
   prefs.putUChar("hide", s.hideUnder);
   prefs.putUChar("every", s.refreshMin);
   prefs.putUChar("acct", s.account);
+  prefs.putString("mym", s.myMints);
+  prefs.putString("xh", s.xHandle);
+  prefs.putBool("jup", s.companion);
   prefs.end();
 }
 
@@ -175,5 +181,26 @@ void dashSaveActivity(const Activity& a, uint32_t fetchedAt) {
   prefs.putBytes("act", saved, sizeof *saved);
   prefs.end();
   delete saved;
+}
+int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt) {
+  Preferences prefs;
+  prefs.begin(kFolder, true);
+  size_t n = prefs.isKey("tl") ? prefs.getBytes("tl", out, sizeof(ListedToken) * cap) : 0;
+  *savedAt = prefs.getUInt("tlat", 0);
+  prefs.end();
+  int count = (int)(n / sizeof(ListedToken));
+  for (int i = 0; i < count; i++) {  // never trust flash to hold an ending zero
+    out[i].mint[sizeof out[i].mint - 1] = '\0';
+    out[i].symbol[sizeof out[i].symbol - 1] = '\0';
+  }
+  return count;
+}
+
+void dashSaveTokenList(const ListedToken* list, int count, uint32_t savedAt) {
+  Preferences prefs;
+  prefs.begin(kFolder, false);
+  prefs.putBytes("tl", list, sizeof(ListedToken) * count);
+  prefs.putUInt("tlat", savedAt);
+  prefs.end();
 }
 #endif  // BLEND_CYD
