@@ -230,6 +230,14 @@ const Holding* portfolioFindWatch(const Portfolio& p, const char* mint) {
   return nullptr;
 }
 
+double portfolioPriceOf(const Portfolio& p, const char* mint) {
+  const Holding* h = portfolioFindHeld(p, mint);
+  if (h != nullptr && h->priced) return h->usdPrice;
+  h = portfolioFindWatch(p, mint);  // not held, but maybe on the Market grid
+  if (h != nullptr && h->priced) return h->usdPrice;
+  return 0;
+}
+
 void pricePath(const Portfolio& p, char* out, size_t cap) {
   int n = snprintf(out, cap, "/price/v3?ids=%s", kWrappedSolMint);
   // Watchlist first, then holdings; each mint only once (strstr: is it in the URL already?).

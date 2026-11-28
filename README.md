@@ -110,6 +110,10 @@ The sign screen decodes the transaction on the device, not on the phone:
   can call itself "USDC". When the wallet also creates the recipient's token account
   (most do for a first payment), Sigly shows the recipient's wallet. Otherwise it shows
   their token account and says so.
+- **≈ value** in dollars or euros, under the amount: "≈ $12.50 · 28 Nov 14:02". The
+  Signer has no internet, so it uses the prices the Dashboard saved last, and the time
+  says how old they are. It's only there to catch a wrong zero; Sigly never decides
+  anything from a price.
 - **Network fee**, worked out from the compute budget instructions.
 - **Unknown transactions** (swaps, NFTs, anything it can't read yet) are **blocked by
   default**: you see them and can only reject. Turn on *Unknown transactions* in
@@ -336,7 +340,7 @@ attacker can get the key. A Ledger is built to resist exactly that.
    NFC reader on Sigly itself (no phone involved). Flash encryption last.
 5. **Dashboard mode:** portfolio and prices over Wi-Fi, setup from your phone
    *(done: activity, market, heatmap, token charts, status light, setup options)*.
-   Next: a "≈ $" value on the sign screen.
+   The "≈ $" value on the sign screen *(done)*.
 6. **More decoding:** token sends *(done)*, then common swaps, so fewer transactions
    show up as unknown.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can

@@ -185,6 +185,17 @@ void test_find_one_token() {
   TEST_ASSERT_NOT_NULL(portfolioFindWatch(p, "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij"));
 }
 
+// The Signer's "≈ $": a held token's price, a watched coin's price, nothing for a stranger.
+void test_price_of() {
+  static Portfolio p;
+  build(true, &p);
+  const Holding* jup = portfolioFindHeld(p, "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN");
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, jup->usdPrice,
+                            portfolioPriceOf(p, "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"));
+  TEST_ASSERT_TRUE(portfolioPriceOf(p, kWrappedSolMint) > 0);  // SOL by wrapped SOL's mint
+  TEST_ASSERT_EQUAL_DOUBLE(0, portfolioPriceOf(p, "Unknown1111111111111111111111111111111111"));
+}
+
 void test_watchlist_from_setup() {
   char csv[80];
   portfolioWatchlist(csv, sizeof csv);
@@ -319,6 +330,7 @@ int main() {
   RUN_TEST(test_watchlist_from_setup);
   RUN_TEST(test_hide_small_balances);
   RUN_TEST(test_euros);
+  RUN_TEST(test_price_of);
   RUN_TEST(test_format_usd);
   RUN_TEST(test_format_amount);
   RUN_TEST(test_format_change);

@@ -104,6 +104,10 @@ void portfolioFinish(Portfolio* p, bool hideUnpriced, double hideUnderUsd = 0);
 const Holding* portfolioFindHeld(const Portfolio& p, const char* mint);
 // The Market watchlist's entry for `mint` (same SOL rule), or nullptr.
 const Holding* portfolioFindWatch(const Portfolio& p, const char* mint);
+// The last known dollar price of `mint` (held or on the watchlist), 0 if there is none.
+// The Signer uses it for the "≈ $" line: it has no internet, so it reads the prices the
+// Dashboard saved. Display only: the Signer never decides anything from a price.
+double portfolioPriceOf(const Portfolio& p, const char* mint);
 
 // ---- Text for the screen -----------------------------------------------------------------
 

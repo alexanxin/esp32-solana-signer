@@ -10,6 +10,7 @@
 #include <lvgl.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "backlight.h"
 #include "bip39.h"
@@ -21,6 +22,7 @@
 #include "log.h"
 #include "mode.h"
 #include "pin_vault.h"
+#include "portfolio.h"
 #include "rgb_led.h"
 #include "seed_store.h"
 #include "tx_decode.h"
@@ -212,6 +214,41 @@ int redFlagLine(lv_obj_t* scr, int y, const char* s) {
   return y + (h > 0 && h < 60 ? h : 16) + 4;
 }
 
+// "≈ $12.50 · 28 Nov 14:02": what this send is worth at the prices the Dashboard saved
+// last (the Signer has no internet). The date says how old those prices are. Empty when
+// there is no saved price for this token. Display only: nothing here decides anything.
+void valueLine(const TxSummary& tx, char* out, size_t cap) {
+  out[0] = '\0';
+  if (tx.kind == TxSummary::kUnknown) return;
+  Portfolio* p = new Portfolio();  // ~2.5 KB, only for this moment
+  uint32_t fetchedAt = 0;
+  if (dashLoadPortfolio(p, &fetchedAt)) {
+    moneySetEurRate(p->usdPerEur);
+    double amount, price;
+    if (tx.kind == TxSummary::kSolTransfer) {
+      amount = tx.lamports / 1e9;
+      price = portfolioPriceOf(*p, kWrappedSolMint);
+    } else {
+      char mint[45];
+      base58Encode(tx.mint, mint);
+      double scale = 1;
+      for (int i = 0; i < tx.decimals; i++) scale *= 10;
+      amount = tx.tokenAmount / scale;
+      price = portfolioPriceOf(*p, mint);
+    }
+    if (price > 0 && fetchedAt > 0) {
+      char money[24], when[16];
+      formatMoney(amount * price, money, sizeof money);
+      time_t t = fetchedAt;
+      struct tm local;
+      localtime_r(&t, &local);
+      strftime(when, sizeof when, "%d %b %H:%M", &local);
+      snprintf(out, cap, "\xE2\x89\x88 %s \xC2\xB7 %s", money, when);
+    }
+  }
+  delete p;
+}
+
 void showSignScreen(const TxSummary& tx) {
   lv_obj_t* scr = newScreen();
   devnetBadge(scr);
@@ -241,11 +278,17 @@ void showSignScreen(const TxSummary& tx) {
     bool longAmount = strlen(buf) > 12;
     text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
     int cardY = 86;
+    char line[64];
     if (!named) {
-      char line[48];
       snprintf(line, sizeof line, "Unknown token %s", symbol);
       text(scr, line, &inter_12, kAmber, 16, 82);
       cardY = 104;
+    } else {
+      valueLine(tx, line, sizeof line);
+      if (line[0] != '\0') {
+        text(scr, line, &inter_12, kMuted, 16, 82);
+        cardY = 104;
+      }
     }
 
     // Full address in groups of 4, first and last 4 letters in bold lime: those are what
@@ -1515,6 +1558,14 @@ void uiBegin(const char* deviceName) {
   gDeviceName = deviceName;
   Serial.println("ui: lv_init");
   kitBegin();  // screen, touch, backlight, LVGL
+  // Time zone and currency from the Dashboard's setup, for the "≈ $" line on the sign screen.
+  DashSetup* setup = new DashSetup();
+  dashLoadSetup(setup);
+  setenv("TZ", setup->tz, 1);
+  tzset();
+  moneySetEuro(setup->euro);
+  memset(setup, 0, sizeof *setup);  // it holds the Wi-Fi password: wipe before freeing
+  delete setup;
   lv_log_register_print_cb(lvglLog);  // LVGL warnings and errors go to the serial monitor
   // The logo signs itself in (~3.6 s). Its finished boot screen stays up until
   // uiStartLocked() loads the PIN screen, so there is no other screen in between.
