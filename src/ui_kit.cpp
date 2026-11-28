@@ -191,6 +191,24 @@ void loadAndDropOld(lv_obj_t* scr) {
 
 // ---- Rows and blocks more than one screen uses --------------------------------------------
 
+// A Settings row that is a button: label on the left, value on the right. Returns the value
+// label.
+lv_obj_t* tapRow(lv_obj_t* scr, int y, const char* label, const char* value, lv_event_cb_t cb) {
+  lv_obj_t* row = lv_button_create(scr);
+  lv_obj_set_pos(row, 8, y);
+  lv_obj_set_size(row, 224, 44);
+  lv_obj_set_style_bg_color(row, kCard, 0);
+  lv_obj_set_style_radius(row, 8, 0);
+  lv_obj_set_style_shadow_width(row, 0, 0);
+  lv_obj_set_style_pad_all(row, 0, 0);
+  lv_obj_add_event_cb(row, cb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* l = text(row, label, &inter_12_bold, kText, 0, 0);
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
+  lv_obj_t* v = text(row, value, &inter_12, kMuted, 0, 0);
+  lv_obj_align(v, LV_ALIGN_RIGHT_MID, -10, 0);
+  return v;  // the value label, to change it in place
+}
+
 void settingsRow(lv_obj_t* scr, int y, const char* label, const char* value) {
   lv_obj_t* row = box(scr, 8, y, 224, 44, kCard, 8);
   lv_obj_t* l = text(row, label, &inter_12_bold, kText, 0, 0);

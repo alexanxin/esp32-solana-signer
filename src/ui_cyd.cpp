@@ -5,6 +5,8 @@
 
 #include "ui_cyd.h"
 
+#include <Preferences.h>  // the auto-lock time, in flash
+
 #include <Arduino.h>
 #include <esp_random.h>  // esp_random(): shuffles the PIN keys
 #include <lvgl.h>
@@ -760,12 +762,43 @@ void blindSigningRow(lv_obj_t* scr, int y) {
   lv_obj_add_event_cb(sw, onBlindSwitch, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 
+lv_obj_t* lockRowValue = nullptr;
+// How long without a touch: 1, 2 (the default), 5 or 10 minutes, set in Settings.
+uint8_t gLockMinutes = 0;  // 0 = not read from flash yet
+uint8_t lockMinutes() {
+  if (gLockMinutes == 0) {
+    Preferences prefs;
+    prefs.begin("ui", true);  // the same folder as brightness and "Unknown transactions"
+    gLockMinutes = prefs.getUChar("lockmin", 2);
+    prefs.end();
+    if (gLockMinutes != 1 && gLockMinutes != 5 && gLockMinutes != 10) gLockMinutes = 2;
+  }
+  return gLockMinutes;
+}
+void showLockValue() {
+  char buf[24];
+  snprintf(buf, sizeof buf, "after %u min " LV_SYMBOL_RIGHT, lockMinutes());
+  lv_label_set_text(lockRowValue, buf);
+}
+void onLockTap(lv_event_t*) {
+  uint8_t m = lockMinutes();
+  gLockMinutes = m == 1 ? 2 : m == 2 ? 5 : m == 5 ? 10 : 1;
+  Preferences prefs;
+  prefs.begin("ui", false);
+  prefs.putUChar("lockmin", gLockMinutes);
+  prefs.end();
+  showLockValue();
+}
+
 void showSettings() {
   leaveIdle();
   lv_obj_t* scr = newScreen();
   backHeader(scr, "Settings", onBack);
   settingsRow(scr, 48, "Device name", gDeviceName);
-  settingsRow(scr, 94, "Network", "Set by your wallet");  // see README "Networks"
+  // Auto-lock: each tap picks the next time (1 -> 2 -> 5 -> 10 -> 1 min). The network row
+  // that was here went: the wallet picks the network (README "Networks").
+  lockRowValue = tapRow(scr, 94, "Auto-lock", "", onLockTap);
+  showLockValue();
   settingsRow(scr, 140, "Backup", hasRecoveryWords() ? "24 words" : "None yet");
   blindSigningRow(scr, 186);
   brightnessRow(scr, 236);
@@ -1704,14 +1737,14 @@ void handleSetupAction() {
 //
 // Unlocked, the seed sits in RAM. Locking wipes it there (the vault in flash stays) and
 // restarts the board into the Dashboard, so the Signer is only ever up while you use it.
-// Two ways: 2 minutes without a touch, or BOOT on the idle screens. The PIN screen does
+// Two ways: no touch for the auto-lock time (Settings: 1, 2, 5 or 10 min, 2 by default),
+// or BOOT on the idle screens. The PIN screen does
 // the same, so a Signer nobody unlocks goes back too. Only touches count: a connected phone
 // does NOT keep Sigly unlocked (like a Ledger).
 //
 // Not while the first wallet is being set up (no vault yet): the Dashboard has nothing to
 // show then, and the words screens wait as long as you need.
 
-constexpr uint32_t kAutoLockMs = 120000;
 bool gBootWasDown = true;  // true at start: a BOOT held while powering on doesn't count
 
 void lockNow(const char* why) {
@@ -1737,8 +1770,8 @@ void checkLock() {
   // Choosing or repeating a new PIN (after restoring words) waits as long as you need.
   if (gPinMode == kPinChoose || gPinMode == kPinRepeat) return;
   // lv_display_get_inactive_time(): ms since the last touch (LVGL tracks it for us).
-  if (lv_display_get_inactive_time(nullptr) >= kAutoLockMs) {
-    lockNow("2 minutes without a touch");
+  if (lv_display_get_inactive_time(nullptr) >= lockMinutes() * 60000u) {
+    lockNow("no touch for the auto-lock time");
   } else if (pressed && !gResultOpen) {  // on the receipt, BOOT means "close" instead
     lockNow("BOOT pressed");
   }

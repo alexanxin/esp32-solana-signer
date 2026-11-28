@@ -882,21 +882,6 @@ void showReceive() {
 void onSetupAgain(lv_event_t*) { gSetupTapped = true; }
 void onNetwork(lv_event_t*) { gNetworkTapped = true; }
 
-// A Settings row that is a button: label on the left, value + arrow on the right.
-void tapRow(lv_obj_t* scr, int y, const char* label, const char* value, lv_event_cb_t cb) {
-  lv_obj_t* row = lv_button_create(scr);
-  lv_obj_set_pos(row, 8, y);
-  lv_obj_set_size(row, 224, 44);
-  lv_obj_set_style_bg_color(row, kCard, 0);
-  lv_obj_set_style_radius(row, 8, 0);
-  lv_obj_set_style_shadow_width(row, 0, 0);
-  lv_obj_set_style_pad_all(row, 0, 0);
-  lv_obj_add_event_cb(row, cb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* l = text(row, label, &inter_12_bold, kText, 0, 0);
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
-  lv_obj_t* v = text(row, value, &inter_12, kMuted, 0, 0);
-  lv_obj_align(v, LV_ALIGN_RIGHT_MID, -10, 0);
-}
 
 void showSettings() {
   lv_obj_t* scr = newDashScreen(kScrSettings);
@@ -953,7 +938,7 @@ void showNoAddress() {
   lv_obj_t* b = text(scr,
                      "The Dashboard shows the address the Signer saves when you unlock it. "
                      "Tap Send, enter your PIN, and Sigly comes back here by itself after "
-                     "2 minutes (or press BOOT).",
+                     "the auto-lock time (or press BOOT).",
                      &inter_12, kMuted, 0, 0, 200);
   lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 128);

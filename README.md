@@ -64,7 +64,7 @@ Switching modes means a reboot. That's deliberate: the code that talks to the in
 and the code that holds your seed never run at the same time. It's a few seconds slower
 than a toggle, and I'll take that trade every time. The lime **Send** corner restarts
 into the Signer. The Signer goes back to the Dashboard by itself after 2 minutes
-without a touch, or when you press BOOT. A crash or power cut always lands in the
+without a touch (Settings → Auto-lock: 1, 2, 5 or 10 minutes), or when you press BOOT. A crash or power cut always lands in the
 Dashboard, with the seed locked.
 
 **Dashboard setup.** The first time, Sigly opens its own Wi-Fi network
