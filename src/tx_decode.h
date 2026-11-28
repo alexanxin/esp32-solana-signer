@@ -6,9 +6,13 @@
 // what a human needs to see before approving: what kind of transaction, how much, to whom,
 // and the network fee.
 //
-// For now we understand one kind: a plain SOL transfer (System Program "Transfer"), with or
-// without the Compute Budget instructions wallets add for priority fees. Everything else is
-// "unknown": we still list which programs it talks to, and the screen warns the human.
+// We understand two kinds, with or without the Compute Budget instructions wallets add for
+// priority fees:
+//  - a plain SOL transfer (System Program "Transfer"),
+//  - a token send (Token Program "TransferChecked"), optionally after creating the
+//    recipient's token account.
+// Everything else is "unknown": we still list which programs it talks to, and the screen
+// warns the human.
 
 constexpr size_t kMaxListedPrograms = 4;
 
@@ -28,7 +32,7 @@ enum TxRisk : uint8_t {
 };
 
 struct TxSummary {
-  enum Kind { kUnknown, kSolTransfer };
+  enum Kind { kUnknown, kSolTransfer, kTokenTransfer };
 
   bool valid;            // false = the bytes don't look like a Solana message at all
   Kind kind;
@@ -36,8 +40,17 @@ struct TxSummary {
 
   // kSolTransfer only:
   uint64_t lamports;     // 1 SOL = 1,000,000,000 lamports
+
+  // Both kinds: who sends (the signer) and who receives.
   uint8_t from[32];
-  uint8_t to[32];
+  uint8_t to[32];        // a token send: the recipient's wallet when we can prove it, else
+                         // their token account (see toIsTokenAccount)
+
+  // kTokenTransfer only:
+  uint64_t tokenAmount;  // in the token's smallest unit: 1 USDC = 1,000,000 (6 decimals)
+  uint8_t decimals;
+  uint8_t mint[32];      // which token
+  bool toIsTokenAccount; // true = `to` is a token account; its owner isn't in the transaction
 
   uint64_t feeLamports;  // base fee (5000 per signature) + priority fee
   uint8_t risks;         // TxRisk bits, 0 = none spotted
@@ -49,12 +62,19 @@ struct TxSummary {
 
 bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out);
 
-// True when Sigly can't show what this does (anything but a plain SOL transfer, or bytes
+// True when Sigly can't show what this does (anything but a SOL or token send, or bytes
 // that aren't a transaction at all). Signing it is "blind signing": off unless the user
 // turned it on in Settings.
 inline bool needsBlindSigning(const TxSummary& tx) {
-  return !(tx.valid && tx.kind == TxSummary::kSolTransfer);
+  return !(tx.valid && tx.kind != TxSummary::kUnknown);
 }
+
+// "0.01 SOL", "12.5 USDC", or "3 EPjF...Dt1v" for a token we don't know by name.
+void txAmountText(const TxSummary& tx, char* out, size_t outSize);
+
+// The token's name ("USDC") and true, or its short mint ("EPjF...Dt1v") and false when we
+// don't know it: a made-up token can pick any name, so we never show one we didn't check.
+bool txTokenSymbol(const TxSummary& tx, char* out, size_t outSize);
 
 // One short line for a risk bit, for the screen ("Lets someone spend your tokens").
 const char* riskText(TxRisk risk);
@@ -69,3 +89,6 @@ void base58EncodeBytes(const uint8_t* data, size_t len, char* out, size_t outSiz
 
 // "0.01" from 10,000,000 lamports. out must hold 24 bytes.
 void formatSol(uint64_t lamports, char out[24]);
+
+// The same for any token: "12.5" from 12,500,000 with 6 decimals. out must hold 24 bytes.
+void formatUnits(uint64_t amount, uint8_t decimals, char out[24]);

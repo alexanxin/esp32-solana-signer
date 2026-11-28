@@ -1,5 +1,7 @@
 #include "tx_decode.h"
 
+#include "known_tokens.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -104,6 +106,12 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
   bool transferSeen = false;
   bool transferOk = false;
 
+  // Token send: TransferChecked, and maybe the Associated Token program creating the
+  // recipient's token account first. Indices into `keys`; -1 = not seen (or not readable).
+  int tokenSends = 0, ataCreates = 0;
+  int tSource = -1, tMint = -1, tDest = -1, tOwner = -1, tProgram = -1;
+  int aAccount = -1, aWallet = -1, aMint = -1, aProgram = -1;
+
   for (uint16_t i = 0; i < numInstructions; i++) {
     uint8_t programIndex = r.u8();
     uint16_t numAccounts = r.compactU16();
@@ -151,6 +159,42 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
       if (data[0] == 6) out->risks |= kRiskAuthority;                 // SetAuthority
     }
 
+    bool tokenProgram = memcmp(program, kTokenProgram, 32) == 0 || memcmp(program, kToken2022, 32) == 0;
+
+    // Token "TransferChecked": data = [12][amount u64][decimals u8],
+    // accounts = [source token account, mint, destination token account, owner].
+    // Exactly 4 accounts: more means a multisig owner or a Token-2022 "transfer hook" (a
+    // program that runs during the send), and we don't claim to read those.
+    if (tokenProgram && dataLen == 10 && data[0] == 12) {
+      tokenSends++;
+      if (numAccounts == 4 && accounts[0] < numKeys && accounts[1] < numKeys &&
+          accounts[2] < numKeys && accounts[3] < numKeys) {
+        out->tokenAmount = readLe(data + 1, 8);
+        out->decimals = data[9];
+        tSource = accounts[0];
+        tMint = accounts[1];
+        tDest = accounts[2];
+        tOwner = accounts[3];
+        tProgram = programIndex;
+      }
+    }
+
+    // Associated Token "Create" (data empty or [0]) or "CreateIdempotent" ([1]):
+    // accounts = [payer, new token account, wallet, mint, System, token program].
+    // The program refuses (and the whole transaction fails) unless the token account really
+    // is that wallet's account for that mint. So when the send goes to this account, we
+    // know whose wallet receives it.
+    if (memcmp(program, kAssociatedToken, 32) == 0 && (dataLen == 0 || (dataLen == 1 && data[0] <= 1))) {
+      ataCreates++;
+      if (numAccounts >= 6 && accounts[1] < numKeys && accounts[2] < numKeys &&
+          accounts[3] < numKeys && accounts[5] < numKeys) {
+        aAccount = accounts[1];
+        aWallet = accounts[2];
+        aMint = accounts[3];
+        aProgram = accounts[5];
+      }
+    }
+
     // System Program "Transfer": data = [2,0,0,0][lamports u64], accounts = [from, to].
     if (memcmp(program, kSystemProgram, 32) == 0 && dataLen == 12 && readLe(data, 4) == 2 &&
         numAccounts == 2) {
@@ -169,6 +213,21 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
   // A SOL transfer only if the transfer is the ONE thing this transaction does.
   if (transferSeen && transferOk && otherInstructions == 1 && !lookupNeeded) {
     out->kind = TxSummary::kSolTransfer;
+  }
+
+  // A token send: one TransferChecked, alone or after creating the recipient's account.
+  auto sameKey = [&](int a, int b) { return memcmp(keys + a * 32, keys + b * 32, 32) == 0; };
+  if (!lookupNeeded && tokenSends == 1 && tSource >= 0) {
+    bool alone = otherInstructions == 1;
+    bool withCreate = otherInstructions == 2 && ataCreates == 1 && aAccount >= 0 &&
+                      sameKey(aAccount, tDest) && sameKey(aMint, tMint) && sameKey(aProgram, tProgram);
+    if (alone || withCreate) {
+      out->kind = TxSummary::kTokenTransfer;
+      memcpy(out->mint, keys + tMint * 32, 32);
+      memcpy(out->from, keys + tOwner * 32, 32);
+      memcpy(out->to, keys + (withCreate ? aWallet : tDest) * 32, 32);
+      out->toIsTokenAccount = !withCreate;
+    }
   }
 
   // Fee = 5000 lamports per signature + priority fee (price x units, price in micro-lamports).
@@ -222,6 +281,55 @@ void base58Encode(const uint8_t key[32], char out[45]) {
   base58EncodeBytes(key, 32, buf, sizeof buf);
   memcpy(out, buf, 45);  // a 32-byte key is at most 44 letters
   out[44] = '\0';
+}
+
+void formatUnits(uint64_t amount, uint8_t decimals, char out[24]) {
+  if (decimals > 19) decimals = 19;  // a u64 has at most 20 digits
+  uint64_t scale = 1;
+  for (uint8_t i = 0; i < decimals; i++) scale *= 10;
+  uint64_t whole = amount / scale;
+  uint64_t frac = amount % scale;
+  if (decimals == 0 || frac == 0) {
+    snprintf(out, 24, "%llu", (unsigned long long)whole);
+    return;
+  }
+  char fracText[24];
+  snprintf(fracText, sizeof fracText, "%0*llu", (int)decimals, (unsigned long long)frac);
+  for (int i = decimals - 1; i > 0 && fracText[i] == '0'; i--) fracText[i] = '\0';  // drop trailing zeros
+  // At most 22 letters (a u64 has 20 digits, plus "0."), but the compiler can't know
+  // that, so we build it in a bigger buffer and copy.
+  char full[48];
+  snprintf(full, sizeof full, "%llu.%s", (unsigned long long)whole, fracText);
+  size_t n = strlen(full);
+  if (n > 23) n = 23;
+  memcpy(out, full, n);
+  out[n] = '\0';
+}
+
+bool txTokenSymbol(const TxSummary& tx, char* out, size_t outSize) {
+  char mint[45];
+  base58Encode(tx.mint, mint);
+  const char* symbol = knownTokenSymbol(mint);
+  if (symbol != nullptr) {
+    snprintf(out, outSize, "%s", symbol);
+    return true;
+  }
+  size_t len = strlen(mint);
+  snprintf(out, outSize, "%.4s...%s", mint, mint + (len > 4 ? len - 4 : 0));
+  return false;
+}
+
+void txAmountText(const TxSummary& tx, char* out, size_t outSize) {
+  char amount[24];
+  if (tx.kind == TxSummary::kTokenTransfer) {
+    char symbol[24];
+    formatUnits(tx.tokenAmount, tx.decimals, amount);
+    txTokenSymbol(tx, symbol, sizeof symbol);
+    snprintf(out, outSize, "%s %s", amount, symbol);
+    return;
+  }
+  formatSol(tx.lamports, amount);
+  snprintf(out, outSize, "%s SOL", amount);
 }
 
 void formatSol(uint64_t lamports, char out[24]) {

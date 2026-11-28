@@ -224,18 +224,39 @@ void showSignScreen(const TxSummary& tx) {
 
   int feeY = 214;  // where the fee line goes; a transfer's card is short, so it moves up
   if (known) {
-    char amount[24], addr[45], grouped[64];
-    formatSol(tx.lamports, amount);
+    char addr[45], grouped[64];
     text(scr, "Send", &inter_12, kMuted, 16, 30);
-    snprintf(buf, sizeof buf, "%s SOL", amount);
-    text(scr, buf, &inter_28_bold, kText, 16, 46, 208);
+    // "12.5 USDC". A token we don't know by name: just the amount here, and an amber line
+    // under it with its address, so a fake "USDC" can never pass for the real one.
+    char symbol[24];
+    bool named = true;
+    if (tx.kind == TxSummary::kTokenTransfer) {
+      named = txTokenSymbol(tx, symbol, sizeof symbol);
+      if (named) txAmountText(tx, buf, sizeof buf);
+      else formatUnits(tx.tokenAmount, tx.decimals, buf);
+    } else {
+      txAmountText(tx, buf, sizeof buf);
+    }
+    // The big font fits about 12 letters; a longer amount gets the smaller one.
+    bool longAmount = strlen(buf) > 12;
+    text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
+    int cardY = 86;
+    if (!named) {
+      char line[48];
+      snprintf(line, sizeof line, "Unknown token %s", symbol);
+      text(scr, line, &inter_12, kAmber, 16, 82);
+      cardY = 104;
+    }
 
     // Full address in groups of 4, first and last 4 letters in bold lime: those are what
     // wallets show (C77J...No8s), the groups in between are for a careful check.
-    lv_obj_t* card = box(scr, 16, 86, 208, 0, kCard, 8);
+    lv_obj_t* card = box(scr, 16, cardY, 208, 0, kCard, 8);
     lv_obj_set_height(card, LV_SIZE_CONTENT);  // grow to fit the address (2 lines, sometimes 3)
     lv_obj_set_style_pad_bottom(card, 10, 0);
-    text(card, "To \xC2\xB7 check every group", &inter_12, kMuted, 10, 8);
+    // A token send to an account whose owner the transaction doesn't name: say so honestly.
+    bool tokenAccount = tx.kind == TxSummary::kTokenTransfer && tx.toIsTokenAccount;
+    text(card, tokenAccount ? "To token account \xC2\xB7 check groups" : "To \xC2\xB7 check every group",
+         &inter_12, kMuted, 10, 8);
     base58Encode(tx.to, addr);
     groupAddress(addr, grouped, sizeof grouped);
     size_t len = strlen(addr);
@@ -374,11 +395,11 @@ void showSignScreen(const TxSummary& tx) {
   gAccent = known ? kLime : kAmber;
   char summary[64];
   if (known) {
-    char amount[24], addr[45];
-    formatSol(tx.lamports, amount);
+    char amount[40], addr[45];
+    txAmountText(tx, amount, sizeof amount);
     base58Encode(tx.to, addr);
     size_t len = strlen(addr);
-    snprintf(summary, sizeof summary, "%s SOL to %.4s...%s", amount, addr, addr + len - 4);
+    snprintf(summary, sizeof summary, "%s to %.4s...%s", amount, addr, addr + len - 4);
   } else {
     snprintf(summary, sizeof summary, "Transaction Sigly can't read");
   }
@@ -565,9 +586,8 @@ void showResult(Decision d, bool timedOut) {
   if (ok && gLastTx.valid) {  // the receipt: what you just signed
     char buf[48], val[48], addr[45];
     lv_obj_t* card = box(scr, 16, 150, 208, 100, kCard, 8);
-    if (gLastTx.kind == TxSummary::kSolTransfer) {
-      formatSol(gLastTx.lamports, buf);
-      snprintf(val, sizeof val, "%s SOL", buf);
+    if (gLastTx.kind != TxSummary::kUnknown) {
+      txAmountText(gLastTx, val, sizeof val);
       receiptRow(card, 8, "Sent", val, kText);
       base58Encode(gLastTx.to, addr);
       shortB58(addr, val, sizeof val);

@@ -1,4 +1,5 @@
 #pragma once
+#include "known_tokens.h"  // knownTokenSymbol
 // What the Dashboard shows: your tokens, what they are worth, and how that changed in 24 h.
 // Plain C++ (no Arduino, no Wi-Fi) so it is tested on the computer: pio test -e native.
 //
@@ -106,8 +107,6 @@ const Holding* portfolioFindWatch(const Portfolio& p, const char* mint);
 
 // ---- Text for the screen -----------------------------------------------------------------
 
-// Symbol for a well-known mainnet mint ("USDC"), or nullptr.
-const char* knownTokenSymbol(const char* mint);
 // $1,284.50 / $12,840 (no cents from $10,000) / $0.42 / $0.000019. Takes dollars; shows
 // euros instead (€1,190.30) after moneySetEuro(true), once the rate is known.
 void formatMoney(double usd, char* out, size_t cap);
