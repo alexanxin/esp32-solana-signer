@@ -31,6 +31,11 @@ uint16_t gRxNextSeq = 0;
 volatile bool gApduReady = false;
 volatile bool gMtuAsked = false;
 
+// A pairing waiting for the human (set on the Bluetooth task, answered from loop()).
+volatile bool gPairPending = false;
+volatile uint32_t gPairCode = 0;
+volatile uint16_t gPairHandle = 0;  // which connection asked
+
 void resetRx() {
   gRxExpected = 0;
   gRxGot = 0;
@@ -88,10 +93,26 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer*, NimBLEConnInfo& info) override {
     Serial.printf("connected: %s\n", info.getAddress().toString().c_str());
     gConnected = true;
+    // Ask for encryption right away: a paired phone just encrypts again, a new one starts
+    // pairing (and the code shows on both screens) before the wallet sends anything.
+    NimBLEDevice::startSecurity(info.getConnHandle());
+  }
+  // Numeric comparison: both sides show `pin`. We wait for the human (blePairingAnswer).
+  void onConfirmPassKey(NimBLEConnInfo& info, uint32_t pin) override {
+    Serial.printf("pairing: does the phone show %06u?\n", (unsigned)pin);
+    gPairHandle = info.getConnHandle();
+    gPairCode = pin;
+    gPairPending = true;
+  }
+  void onAuthenticationComplete(NimBLEConnInfo& info) override {
+    gPairPending = false;
+    Serial.printf("pairing: %s\n", info.isEncrypted() ? "encrypted link" : "FAILED");
+    if (!info.isEncrypted()) NimBLEDevice::getServer()->disconnect(info.getConnHandle());
   }
   void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int reason) override {
     Serial.printf("disconnected, reason 0x%x\n", reason);
     gConnected = false;
+    gPairPending = false;  // the phone gave up (or the pairing timed out)
     resetRx();
     gApduReady = false;
     gFramePayload = 20;
@@ -112,14 +133,27 @@ ServerCallbacks gServerCallbacks;
 void bleTransportBegin(const char* deviceName) {
   NimBLEDevice::init(deviceName);
   NimBLEDevice::setMTU(517);
+#ifdef BLEND_C3
+  // No screen: encrypted and remembered, but nothing to compare a code on.
+  NimBLEDevice::setSecurityAuth(true, false, true);  // bonding, no MITM check, secure connections
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
+  constexpr uint32_t kWriteSecurity = NIMBLE_PROPERTY::WRITE_ENC;
+#else
+  // Screen + Yes/No: numeric comparison, the code shows on both sides.
+  NimBLEDevice::setSecurityAuth(true, true, true);  // bonding, MITM protection, secure connections
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_YESNO);
+  constexpr uint32_t kWriteSecurity = NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN;
+#endif
 
   NimBLEServer* server = NimBLEDevice::createServer();
   server->setCallbacks(&gServerCallbacks);
 
   NimBLEService* svc = server->createService(kServiceUuid);
   gNotify = svc->createCharacteristic(kNotifyUuid, NIMBLE_PROPERTY::NOTIFY);
-  svc->createCharacteristic(kWriteUuid, NIMBLE_PROPERTY::WRITE)->setCallbacks(&gWriteCallbacks);
-  svc->createCharacteristic(kWriteCmdUuid, NIMBLE_PROPERTY::WRITE_NR)
+  // Writes only over a paired, encrypted link: an unpaired phone's write is refused.
+  svc->createCharacteristic(kWriteUuid, NIMBLE_PROPERTY::WRITE | kWriteSecurity)
+      ->setCallbacks(&gWriteCallbacks);
+  svc->createCharacteristic(kWriteCmdUuid, NIMBLE_PROPERTY::WRITE_NR | kWriteSecurity)
       ->setCallbacks(&gWriteCallbacks);
 
   // A 128-bit UUID fills most of the 31-byte advert, so the name goes in the scan response.
@@ -177,4 +211,17 @@ void bleTransportService() {
   gNotify->setValue(answer, sizeof answer);
   gNotify->notify();
   logHex("frame ->", answer, sizeof answer);
+}
+
+bool blePairingPending(uint32_t* code) {
+  if (!gPairPending) return false;
+  *code = gPairCode;
+  return true;
+}
+
+void blePairingAnswer(bool accept) {
+  if (!gPairPending) return;
+  gPairPending = false;
+  Serial.printf("pairing: %s\n", accept ? "accepted on the screen" : "rejected");
+  NimBLEDevice::injectConfirmPasskey(NimBLEDevice::getServer()->getPeerInfoByHandle(gPairHandle), accept);
 }

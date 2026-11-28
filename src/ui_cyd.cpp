@@ -10,6 +10,7 @@
 #include <lvgl.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "backlight.h"
 #include "bip39.h"
@@ -21,6 +22,7 @@
 #include "log.h"
 #include "mode.h"
 #include "pin_vault.h"
+#include "portfolio.h"
 #include "rgb_led.h"
 #include "seed_store.h"
 #include "tx_decode.h"
@@ -212,6 +214,41 @@ int redFlagLine(lv_obj_t* scr, int y, const char* s) {
   return y + (h > 0 && h < 60 ? h : 16) + 4;
 }
 
+// "≈ $12.50 · 28 Nov 14:02": what this send is worth at the prices the Dashboard saved
+// last (the Signer has no internet). The date says how old those prices are. Empty when
+// there is no saved price for this token. Display only: nothing here decides anything.
+void valueLine(const TxSummary& tx, char* out, size_t cap) {
+  out[0] = '\0';
+  if (tx.kind == TxSummary::kUnknown) return;
+  Portfolio* p = new Portfolio();  // ~2.5 KB, only for this moment
+  uint32_t fetchedAt = 0;
+  if (dashLoadPortfolio(p, &fetchedAt)) {
+    moneySetEurRate(p->usdPerEur);
+    double amount, price;
+    if (tx.kind == TxSummary::kSolTransfer) {
+      amount = tx.lamports / 1e9;
+      price = portfolioPriceOf(*p, kWrappedSolMint);
+    } else {
+      char mint[45];
+      base58Encode(tx.mint, mint);
+      double scale = 1;
+      for (int i = 0; i < tx.decimals; i++) scale *= 10;
+      amount = tx.tokenAmount / scale;
+      price = portfolioPriceOf(*p, mint);
+    }
+    if (price > 0 && fetchedAt > 0) {
+      char money[24], when[16];
+      formatMoney(amount * price, money, sizeof money);
+      time_t t = fetchedAt;
+      struct tm local;
+      localtime_r(&t, &local);
+      strftime(when, sizeof when, "%d %b %H:%M", &local);
+      snprintf(out, cap, "\xE2\x89\x88 %s \xC2\xB7 %s", money, when);
+    }
+  }
+  delete p;
+}
+
 void showSignScreen(const TxSummary& tx) {
   lv_obj_t* scr = newScreen();
   devnetBadge(scr);
@@ -224,18 +261,45 @@ void showSignScreen(const TxSummary& tx) {
 
   int feeY = 214;  // where the fee line goes; a transfer's card is short, so it moves up
   if (known) {
-    char amount[24], addr[45], grouped[64];
-    formatSol(tx.lamports, amount);
+    char addr[45], grouped[64];
     text(scr, "Send", &inter_12, kMuted, 16, 30);
-    snprintf(buf, sizeof buf, "%s SOL", amount);
-    text(scr, buf, &inter_28_bold, kText, 16, 46, 208);
+    // "12.5 USDC". A token we don't know by name: just the amount here, and an amber line
+    // under it with its address, so a fake "USDC" can never pass for the real one.
+    char symbol[24];
+    bool named = true;
+    if (tx.kind == TxSummary::kTokenTransfer) {
+      named = txTokenSymbol(tx, symbol, sizeof symbol);
+      if (named) txAmountText(tx, buf, sizeof buf);
+      else formatUnits(tx.tokenAmount, tx.decimals, buf);
+    } else {
+      txAmountText(tx, buf, sizeof buf);
+    }
+    // The big font fits about 12 letters; a longer amount gets the smaller one.
+    bool longAmount = strlen(buf) > 12;
+    text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
+    int cardY = 86;
+    char line[64];
+    if (!named) {
+      snprintf(line, sizeof line, "Unknown token %s", symbol);
+      text(scr, line, &inter_12, kAmber, 16, 82);
+      cardY = 104;
+    } else {
+      valueLine(tx, line, sizeof line);
+      if (line[0] != '\0') {
+        text(scr, line, &inter_12, kMuted, 16, 82);
+        cardY = 104;
+      }
+    }
 
     // Full address in groups of 4, first and last 4 letters in bold lime: those are what
     // wallets show (C77J...No8s), the groups in between are for a careful check.
-    lv_obj_t* card = box(scr, 16, 86, 208, 0, kCard, 8);
+    lv_obj_t* card = box(scr, 16, cardY, 208, 0, kCard, 8);
     lv_obj_set_height(card, LV_SIZE_CONTENT);  // grow to fit the address (2 lines, sometimes 3)
     lv_obj_set_style_pad_bottom(card, 10, 0);
-    text(card, "To \xC2\xB7 check every group", &inter_12, kMuted, 10, 8);
+    // A token send to an account whose owner the transaction doesn't name: say so honestly.
+    bool tokenAccount = tx.kind == TxSummary::kTokenTransfer && tx.toIsTokenAccount;
+    text(card, tokenAccount ? "To token account \xC2\xB7 check groups" : "To \xC2\xB7 check every group",
+         &inter_12, kMuted, 10, 8);
     base58Encode(tx.to, addr);
     groupAddress(addr, grouped, sizeof grouped);
     size_t len = strlen(addr);
@@ -374,11 +438,11 @@ void showSignScreen(const TxSummary& tx) {
   gAccent = known ? kLime : kAmber;
   char summary[64];
   if (known) {
-    char amount[24], addr[45];
-    formatSol(tx.lamports, amount);
+    char amount[40], addr[45];
+    txAmountText(tx, amount, sizeof amount);
     base58Encode(tx.to, addr);
     size_t len = strlen(addr);
-    snprintf(summary, sizeof summary, "%s SOL to %.4s...%s", amount, addr, addr + len - 4);
+    snprintf(summary, sizeof summary, "%s to %.4s...%s", amount, addr, addr + len - 4);
   } else {
     snprintf(summary, sizeof summary, "Transaction Sigly can't read");
   }
@@ -388,6 +452,90 @@ void showSignScreen(const TxSummary& tx) {
   gTopBar = box(scr, 0, 0, 0, 3, gAccent, 0);
 
   lv_screen_load(scr);
+}
+
+// ---- Pairing a phone -----------------------------------------------------------------------
+// The first time a phone connects, both screens show the same 6-digit code. If someone
+// else's phone tried, its code would differ (or you didn't start anything): Reject.
+
+void leaveIdle();
+void showIdle(const char* deviceName);
+
+bool gPairOpen = false;
+volatile int gPairTap = 0;  // 1 = Pair, 2 = Reject (set by the buttons, read in uiService)
+void onPairYes(lv_event_t*) { gPairTap = 1; }
+void onPairNo(lv_event_t*) { gPairTap = 2; }
+
+lv_obj_t* pill(lv_obj_t* scr, int x, int w, const char* label, bool filled, lv_event_cb_t cb) {
+  lv_obj_t* b = lv_button_create(scr);
+  lv_obj_set_pos(b, x, 256);
+  lv_obj_set_size(b, w, 52);
+  lv_obj_set_style_pad_all(b, 0, 0);
+  lv_obj_set_style_radius(b, 26, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  if (filled) {
+    lv_obj_set_style_bg_color(b, kLime, 0);
+  } else {
+    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(0x3A4250), 0);
+    lv_obj_set_style_border_width(b, 2, 0);
+  }
+  lv_obj_center(text(b, label, filled ? &inter_16_semibold : &inter_12, filled ? kGround : kText, 0, 0));
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
+  return b;
+}
+
+void showPair(uint32_t code) {
+  leaveIdle();
+  lv_obj_t* old = lv_screen_active();
+  lv_obj_t* scr = newScreen();
+  devnetBadge(scr);
+  lv_obj_t* t = text(scr, "Pair this phone?", &inter_16_semibold, kText, 0, 0);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 40);
+  lv_obj_t* sub = text(scr, "Your phone shows a code too. Pair only if both are the same.",
+                       &inter_12, kMuted, 0, 0, 208);
+  lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, 66);
+
+  char digits[12];
+  snprintf(digits, sizeof digits, "%03u-%03u", (unsigned)(code / 1000), (unsigned)(code % 1000));
+  lv_obj_t* card = box(scr, 16, 112, 208, 72, kCard, 8);
+  lv_obj_center(text(card, digits, &inter_28_bold, kLime, 0, 0));
+
+  lv_obj_t* hint = text(scr, "Didn't just connect a phone? Reject.", &inter_12, kMuted, 0, 0, 208);
+  lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 200);
+
+  pill(scr, 12, 104, "Reject", false, onPairNo);
+  pill(scr, 124, 104, "Pair", true, onPairYes);
+  gPairTap = 0;
+  gPairOpen = true;
+  lv_screen_load(scr);
+  if (old != nullptr) lv_obj_delete(old);
+}
+
+// Called every loop: shows the pairing question, passes your answer on, and closes the
+// screen if the phone gives up. Only from the idle screen (unlocked, nothing else going on):
+// anywhere else, e.g. the PIN screen, the pairing is refused and the phone can try again.
+void servicePairing() {
+  uint32_t code = 0;
+  bool pending = blePairingPending(&code);
+  if (pending && !gPairOpen) {
+    if (gIdleOpen) {
+      showPair(code);
+    } else {
+      Serial.println("pairing: refused, Sigly isn't on its idle screen (unlock it first)");
+      blePairingAnswer(false);
+    }
+    return;
+  }
+  if (!gPairOpen) return;
+  if (gPairTap != 0 || !pending) {
+    if (gPairTap != 0) blePairingAnswer(gPairTap == 1);
+    gPairTap = 0;
+    gPairOpen = false;
+    showIdle(gDeviceName);
+  }
 }
 
 void onMyAddress(lv_event_t*) { gNav = kNavReceive; }
@@ -565,9 +713,8 @@ void showResult(Decision d, bool timedOut) {
   if (ok && gLastTx.valid) {  // the receipt: what you just signed
     char buf[48], val[48], addr[45];
     lv_obj_t* card = box(scr, 16, 150, 208, 100, kCard, 8);
-    if (gLastTx.kind == TxSummary::kSolTransfer) {
-      formatSol(gLastTx.lamports, buf);
-      snprintf(val, sizeof val, "%s SOL", buf);
+    if (gLastTx.kind != TxSummary::kUnknown) {
+      txAmountText(gLastTx, val, sizeof val);
       receiptRow(card, 8, "Sent", val, kText);
       base58Encode(gLastTx.to, addr);
       shortB58(addr, val, sizeof val);
@@ -1495,6 +1642,14 @@ void uiBegin(const char* deviceName) {
   gDeviceName = deviceName;
   Serial.println("ui: lv_init");
   kitBegin();  // screen, touch, backlight, LVGL
+  // Time zone and currency from the Dashboard's setup, for the "≈ $" line on the sign screen.
+  DashSetup* setup = new DashSetup();
+  dashLoadSetup(setup);
+  setenv("TZ", setup->tz, 1);
+  tzset();
+  moneySetEuro(setup->euro);
+  memset(setup, 0, sizeof *setup);  // it holds the Wi-Fi password: wipe before freeing
+  delete setup;
   lv_log_register_print_cb(lvglLog);  // LVGL warnings and errors go to the serial monitor
   // The logo signs itself in (~3.6 s). Its finished boot screen stays up until
   // uiStartLocked() loads the PIN screen, so there is no other screen in between.
@@ -1538,6 +1693,7 @@ void uiService() {
     if (go == kNavSettings) showSettings();
   }
   if (gPinSubmit) handlePinSubmit();
+  servicePairing();
   if (gSetupAction != kActNone) handleSetupAction();
   checkLock();
   updateConnectionPill();

@@ -1,4 +1,5 @@
 // Runs on your computer, no board needed:  pio test -e native
+#include <stdio.h>
 #include <string.h>
 #include <unity.h>
 
@@ -80,10 +81,149 @@ static Bytes singleInstruction(const uint8_t program[32], const Bytes& data, uin
   return m;
 }
 
+static const uint8_t kUsdcMint[32] = {
+    0xc6, 0xfa, 0x7a, 0xf3, 0xbe, 0xdb, 0xad, 0x3a, 0x3d, 0x65, 0xf3, 0x6a, 0xab, 0xc9, 0x74, 0x31,
+    0xb1, 0xbb, 0xe4, 0xc2, 0xd2, 0xf6, 0xe0, 0xe4, 0x7c, 0xa6, 0x02, 0x03, 0x45, 0x2f, 0x5d, 0x61};
+static const uint8_t kAtaProgram[32] = {
+    0x8c, 0x97, 0x25, 0x8f, 0x4e, 0x24, 0x89, 0xf1, 0xbb, 0x3d, 0x10, 0x29, 0x14, 0x8e, 0x0d, 0x83,
+    0x0b, 0x5a, 0x13, 0x99, 0xda, 0xff, 0x10, 0x84, 0x04, 0x8e, 0x7b, 0xd8, 0xdb, 0xe9, 0xf8, 0x59};
+
+// A USDC send, shaped like wallets build them: [create the recipient's token account],
+// then TransferChecked. keys: 0 payer, 1 my USDC account, 2 their USDC account,
+// 3 their wallet, 4 USDC mint, 5 System, 6 Token, 7 Associated Token.
+struct TokenSendShape {
+  bool create = true;         // add CreateIdempotent before the send
+  bool createOther = false;   // ...but for a DIFFERENT token account than the send's
+  bool hookAccount = false;   // a 5th account on TransferChecked (transfer hook / multisig)
+  bool ownerRepeated = false; // the owner again as a 5th account (Phantom does this)
+  bool mintFromTable = false; // mint index points past the keys (address lookup table)
+  bool versioned = false;
+};
+static Bytes tokenSend(const TokenSendShape& o) {
+  Bytes m;
+  if (o.versioned) m.push_back(0x80);
+  m.push_back(1);
+  m.push_back(0);
+  m.push_back(5);  // read-only unsigned: wallet, mint, and the 3 programs
+  m.push_back(8);
+  add(m, kPayer, 32);
+  uint8_t k[32];
+  memset(k, 0x21, 32); add(m, k, 32);
+  memset(k, 0x22, 32); add(m, k, 32);
+  memset(k, 0x33, 32); add(m, k, 32);
+  add(m, kUsdcMint, 32);
+  memset(k, 0, 32); add(m, k, 32);
+  add(m, kTokenProgram, 32);
+  add(m, kAtaProgram, 32);
+  memset(k, 0xaa, 32); add(m, k, 32);  // blockhash
+  m.push_back(o.create ? 2 : 1);
+  if (o.create) {  // CreateIdempotent: payer, account, wallet, mint, System, Token
+    m.push_back(7); m.push_back(6);
+    m.push_back(0); m.push_back(o.createOther ? 1 : 2); m.push_back(3); m.push_back(4);
+    m.push_back(5); m.push_back(6);
+    m.push_back(1); m.push_back(1);
+  }
+  // TransferChecked 12.5 USDC: source, mint, destination, owner
+  m.push_back(6); m.push_back(o.hookAccount || o.ownerRepeated ? 5 : 4);
+  m.push_back(1); m.push_back(o.mintFromTable ? 9 : 4); m.push_back(2); m.push_back(0);
+  if (o.hookAccount) m.push_back(3);
+  if (o.ownerRepeated) m.push_back(0);
+  m.push_back(10); m.push_back(12); addLe(m, 12500000, 8); m.push_back(6);
+  if (o.versioned) m.push_back(0);
+  return m;
+}
+
 static uint8_t risksOf(const Bytes& m) {
   TxSummary s;
   TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
   return s.risks;
+}
+
+static void test_token_send_with_create_shows_wallet() {
+  TokenSendShape o;
+  Bytes m = tokenSend(o);
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kTokenTransfer, s.kind);
+  TEST_ASSERT_EQUAL_UINT64(12500000, s.tokenAmount);
+  TEST_ASSERT_EQUAL_UINT8(6, s.decimals);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(kUsdcMint, s.mint, 32);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(kPayer, s.from, 32);
+  TEST_ASSERT_EQUAL_HEX8(0x33, s.to[0]);  // their wallet, not their token account
+  TEST_ASSERT_FALSE(s.toIsTokenAccount);
+  TEST_ASSERT_FALSE(needsBlindSigning(s));
+  char text[48];
+  txAmountText(s, text, sizeof text);
+  TEST_ASSERT_EQUAL_STRING("12.5 USDC", text);
+}
+
+static void test_token_send_alone_shows_token_account() {
+  TokenSendShape o;
+  o.create = false;
+  o.versioned = true;
+  Bytes m = tokenSend(o);
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kTokenTransfer, s.kind);
+  TEST_ASSERT_EQUAL_HEX8(0x22, s.to[0]);
+  TEST_ASSERT_TRUE(s.toIsTokenAccount);
+}
+
+// Phantom's devnet USDC send (captured 2026-11-28): no account create, and the owner
+// listed twice on TransferChecked.
+static void test_phantom_token_send_with_owner_twice() {
+  TokenSendShape o;
+  o.create = false;
+  o.ownerRepeated = true;
+  Bytes m = tokenSend(o);
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kTokenTransfer, s.kind);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(kPayer, s.from, 32);
+  TEST_ASSERT_TRUE(s.toIsTokenAccount);
+}
+
+static void test_token_send_odd_shapes_stay_unknown() {
+  TokenSendShape other;
+  other.createOther = true;  // creates one account, sends to another: don't guess
+  TokenSendShape hook;
+  hook.hookAccount = true;
+  TokenSendShape table;
+  table.mintFromTable = true;
+  table.versioned = true;
+  for (const TokenSendShape& o : {other, hook, table}) {
+    Bytes m = tokenSend(o);
+    TxSummary s;
+    TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+    TEST_ASSERT_EQUAL(TxSummary::kUnknown, s.kind);
+    TEST_ASSERT_TRUE(needsBlindSigning(s));
+  }
+}
+
+static void test_format_units() {
+  char out[24];
+  formatUnits(12500000, 6, out);
+  TEST_ASSERT_EQUAL_STRING("12.5", out);
+  formatUnits(7, 0, out);
+  TEST_ASSERT_EQUAL_STRING("7", out);
+  formatUnits(1, 9, out);
+  TEST_ASSERT_EQUAL_STRING("0.000000001", out);
+  formatUnits(100000, 5, out);  // BONK has 5 decimals
+  TEST_ASSERT_EQUAL_STRING("1", out);
+}
+
+static void test_amount_text_for_unknown_token_shows_mint() {
+  TxSummary s = {};
+  s.valid = true;
+  s.kind = TxSummary::kTokenTransfer;
+  s.tokenAmount = 3;
+  memset(s.mint, 0x44, 32);
+  char text[48], mint[45];
+  txAmountText(s, text, sizeof text);
+  base58Encode(s.mint, mint);
+  char expected[48];
+  snprintf(expected, sizeof expected, "3 %.4s...%s", mint, mint + strlen(mint) - 4);
+  TEST_ASSERT_EQUAL_STRING(expected, text);
 }
 
 void setUp() {}
@@ -279,5 +419,11 @@ int main() {
   RUN_TEST(test_high_fee_is_flagged);
   RUN_TEST(test_risk_texts);
   RUN_TEST(test_only_plain_transfers_skip_blind_signing);
+  RUN_TEST(test_token_send_with_create_shows_wallet);
+  RUN_TEST(test_token_send_alone_shows_token_account);
+  RUN_TEST(test_phantom_token_send_with_owner_twice);
+  RUN_TEST(test_token_send_odd_shapes_stay_unknown);
+  RUN_TEST(test_format_units);
+  RUN_TEST(test_amount_text_for_unknown_token_shows_mint);
   return UNITY_END();
 }

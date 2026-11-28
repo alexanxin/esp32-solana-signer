@@ -105,6 +105,15 @@ The sign screen decodes the transaction on the device, not on the phone:
 - **Amount and recipient** for SOL transfers, with the full address in groups of
   four. The first and last four characters are highlighted, so you can check them
   against the address you meant to pay.
+- **Token sends** (USDC, JUP, BONK...): amount and token name for well-known tokens.
+  Any other token shows its address in amber instead of a name, because a fake token
+  can call itself "USDC". When the wallet also creates the recipient's token account
+  (most do for a first payment), Sigly shows the recipient's wallet. Otherwise it shows
+  their token account and says so.
+- **≈ value** in dollars or euros, under the amount: "≈ $12.50 · 28 Nov 14:02". The
+  Signer has no internet, so it uses the prices the Dashboard saved last, and the time
+  says how old they are. It's only there to catch a wrong zero; Sigly never decides
+  anything from a price.
 - **Network fee**, worked out from the compute budget instructions.
 - **Unknown transactions** (swaps, NFTs, anything it can't read yet) are **blocked by
   default**: you see them and can only reject. Turn on *Unknown transactions* in
@@ -119,6 +128,15 @@ The sign screen decodes the transaction on the device, not on the phone:
   <img src="docs/screens/red-flags.png" alt="Unknown transaction blocked, red flags, very high fee, the Unknown transactions switch in Settings" width="100%">
 </p>
 - **Not a transaction at all?** It tells you to reject it.
+
+### Pairing your phone
+
+The first time a phone connects, Sigly asks "Pair this phone?" and shows a 6-digit
+code. Your phone shows a code too: tap **Pair** only if both are the same. Until then the
+phone can't send Sigly anything, so a stranger's phone nearby gets nowhere. A paired
+phone reconnects without asking again. Unlock Sigly before you connect: pairing is only
+offered on the idle screen. (The C3 has no screen, so it pairs without a code: the link
+is encrypted, but it can't tell your phone from another one.)
 
 ### Press and hold to approve
 
@@ -222,6 +240,7 @@ esp32-solana-signer/
 │   ├── pin_vault.*       # the seed locked with your PIN (Argon2id + XChaCha20-Poly1305)
 │   ├── seed_store.*      # the vault in flash (NVS), wrong-PIN counter, wipe
 │   ├── tx_decode.*       # reads the transaction: amount, recipient, fee, programs, base58
+│   ├── known_tokens.*    # names of well-known token mints (USDC, JUP...)
 │   ├── mode.*            # Dashboard or Signer: which one this start is (never both)
 │   ├── ui_kit.*          # CYD screen + touch, colours, shared builders (LVGL 9)
 │   ├── ui_cyd.*          # Signer screens (PIN, words, sign, hold, receipt, address)
@@ -326,15 +345,15 @@ attacker can get the key. A Ledger is built to resist exactly that.
 2. **Single key:** real Ed25519 key, approval, devnet. *(done)*
 3. **CYD touchscreen:** see what you sign, press and hold, receipt. *(done)*
 4. **Protect the seed:** PIN + encryption *(done)*, 24 recovery words and wipe after
-   3 wrong PINs *(done)*. Later, a second key half sent from the phone as a short sound
-   chirp to a microphone on the board. Flash encryption last.
+   3 wrong PINs *(done)*. Later, a second key half from your bank card, read by an
+   NFC reader on Sigly itself (no phone involved). Flash encryption last.
 5. **Dashboard mode:** portfolio and prices over Wi-Fi, setup from your phone
-   *(first version done)*. Next: activity, market and heatmap, lock screen, RGB LED,
-   a "≈ $" value on the sign screen.
-6. **More decoding:** SPL token transfers and common swaps, so fewer transactions
+   *(done: activity, market, heatmap, token charts, status light, setup options)*.
+   The "≈ $" value on the sign screen *(done)*.
+6. **More decoding:** token sends *(done)*, then common swaps, so fewer transactions
    show up as unknown.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can
-   connect), longer passphrases instead of a PIN, signed releases with checksums,
+   connect) *(done)*, longer passphrases instead of a PIN, signed releases with checksums,
    reproducible builds, then secure boot and flash encryption.
 
 ---
