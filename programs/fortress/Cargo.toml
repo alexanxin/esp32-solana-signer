@@ -1,0 +1,32 @@
+# Fortress: the on-chain vault program (see the plan's "Prototype spec").
+# Milestone 1 only: verify a Falcon-512 signature inside a Solana program and measure
+# what it costs in compute units. Build: cargo build-sbf   Host tests: cargo test
+[package]
+name = "fortress"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+pinocchio = "0.12"
+pinocchio-log = "0.5"
+# FN-DSA (the standard name for Falcon) by Thomas Pornin: pure Rust, no_std, and verification
+# uses no floating point, which Solana programs don't have. Verify-only crate, small binary.
+fn-dsa-vrfy = "0.4"
+
+[dev-dependencies]
+# Key generation and signing, for the host tests only (never in the program).
+fn-dsa = "0.4"
+rand_core = { version = "0.6", features = ["getrandom"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
