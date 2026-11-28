@@ -84,11 +84,9 @@ void updateClock() {
 // Behind a build switch until Jupiter says yes to their logo on it.
 void companionBadge(lv_obj_t* scr) {
   lv_obj_t* logo = lv_image_create(scr);
-  lv_image_set_src(logo, tokenIcon("JUP"));  // the 24 px token icon, shown at 16 px
-  lv_image_set_scale(logo, 256 * 16 / 24);   // 256 = 100% in LVGL
-  lv_obj_set_size(logo, 24, 24);
-  lv_obj_set_pos(logo, 6, 0);
-  text(scr, "Companion", &inter_12, kText, 28, 5);
+  lv_image_set_src(logo, tokenIcon("JUP"));  // the 24 px token icon at full size: crisp
+  lv_obj_set_pos(logo, 6, -1);
+  text(scr, "Companion", &inter_12_bold, kText, 35, 5);
 }
 
 void statusBar(lv_obj_t* scr) {
