@@ -226,6 +226,39 @@ pio test -e native                                 # unit tests, no board needed
 Then in a mobile wallet: **Add hardware wallet → Ledger → Bluetooth**. Switch the
 wallet to devnet, send a small amount, and approve it on the screen.
 
+### Flash a release instead (no PlatformIO)
+
+Each release on the Releases page has the firmware as separate files plus `SHA256SUMS`.
+You need [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`).
+
+**1. Check the download first.** In the folder with the files:
+
+```bash
+shasum -a 256 -c SHA256SUMS --ignore-missing      # every line must say OK
+gh attestation verify sigly-v0.3.0-cyd-firmware.bin --repo alexanxin/esp32-solana-signer
+```
+
+The first line proves the files weren't changed after GitHub listed them. The second
+(needs the [GitHub CLI](https://cli.github.com/)) proves GitHub itself built that file
+from this repository's code, with this repository's build workflow, not on someone's
+laptop. Neither proves the code is free of bugs: for that, read it, or build it yourself.
+
+**2. Flash.** Replace `v0.3.0` with the release's version.
+
+```bash
+# CYD, first time (bootloader, partition table, boot selector, app):
+esptool.py --chip esp32 write_flash 0x1000 sigly-v0.3.0-cyd-bootloader.bin \
+  0x8000 sigly-v0.3.0-cyd-partitions.bin 0xe000 sigly-v0.3.0-boot_app0.bin \
+  0x10000 sigly-v0.3.0-cyd-firmware.bin
+# CYD, update (only the app; your PIN vault and settings stay):
+esptool.py --chip esp32 write_flash 0x10000 sigly-v0.3.0-cyd-firmware.bin
+# C3: the same, with --chip esp32c3, the c3 files, and the bootloader at 0x0.
+```
+
+**Never run `esptool.py erase_flash`, and never flash a single merged image at 0x0.**
+Both wipe the area at 0x9000 where your encrypted seed lives. Your 24 words bring the
+wallet back, but only if you have them.
+
 ---
 
 ## How it's built
@@ -298,8 +331,8 @@ firmware only turns it on in Dashboard mode, where the seed stays locked and the
 is never asked for). So:
 
 - Build it yourself from this repository, or download it only from this repository's
-  Releases page (once there are releases) and check its SHA-256 checksum against the
-  one published there.
+  Releases page and check it as shown in [Flash a release](#flash-a-release-instead-no-platformio):
+  the SHA-256 fingerprints and GitHub's build proof.
 - Never install a Sigly firmware someone sends you, and don't buy a board that comes
   "with Sigly already on it" from a stranger: flash your own. The one exception is a
   board ordered from this repository's author by email (see the top of
@@ -353,7 +386,8 @@ attacker can get the key. A Ledger is built to resist exactly that.
 6. **More decoding:** token sends *(done)*, then common swaps, so fewer transactions
    show up as unknown.
 7. **Hardening:** Bluetooth pairing confirmed on the screen (only your phone can
-   connect) *(done)*, longer passphrases instead of a PIN, signed releases with checksums,
+   connect) *(done)*, longer passphrases instead of a PIN, releases with checksums and GitHub build
+   proofs *(done)*,
    reproducible builds, then secure boot and flash encryption.
 
 ---
