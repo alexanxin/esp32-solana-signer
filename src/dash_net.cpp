@@ -347,11 +347,29 @@ int refreshActivity(Activity* act, Activity* next, char* body) {
     activityDetailsBody(*next, body, kActBodySize);
     JsonDocument filter;
     activityDetailsFilter(filter);
-    // If this fails, the new ones stay "pending" (shown with their time only) and are
-    // asked again next refresh.
-    if (fetchJson(rpcUrl(), body, doc, &filter)) {
+    // If this fails, the new ones stay "pending" (shown as "Checking...") and are asked
+    // again next refresh.
+    if (fetchJson(rpcUrl(), body, doc, &filter) && doc.is<JsonArrayConst>()) {
       activityApplyDetails(doc.as<JsonVariantConst>(), gAddress, next);
+    } else {
+      // Some RPCs (free plans, the public mainnet one when busy) refuse batch requests.
+      // Then ask one transaction at a time: slower, but the list fills in.
+      Serial.println("dash: batch getTransaction refused, asking one by one");
+      activityDetailsFilter(filter, false);
+      for (int i = 0; i < next->count; i++) {
+        activityDetailsBody(*next, body, kActBodySize, i);
+        if (body[0] == '\0') continue;  // not pending
+        if (!fetchJson(rpcUrl(), body, doc, &filter)) continue;
+        if (!doc["error"].isNull()) {
+          Serial.printf("dash: getTransaction %d error: %s\n", i, doc["error"]["message"] | "?");
+          continue;
+        }
+        activityApplyDetails(doc.as<JsonVariantConst>(), gAddress, next);
+      }
     }
+    int still = 0;
+    for (int i = 0; i < next->count; i++) still += next->items[i].kind == TxKind::kPending;
+    if (still > 0) Serial.printf("dash: %d transaction(s) still checking\n", still);
   }
   bool changed = memcmp(next, act, sizeof *act) != 0;
   *act = *next;
