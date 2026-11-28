@@ -32,6 +32,7 @@ struct DashSetup {
   uint8_t account;     // which account to show: 1, 2 or 3
   char myMints[8 * 45];  // your own tokens for the Signer's names: "mint1,mint2" (up to 8)
   char xHandle[16];      // your X handle without "@" ("" = no profile page)
+  bool companion;        // Jupiter's logo + "Companion" top left (for events; off by default)
 };
 // Returns false if Wi-Fi was never set up (ssid empty).
 bool dashLoadSetup(DashSetup* out);

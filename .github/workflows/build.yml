@@ -34,7 +34,7 @@ jobs:
       - name: Host tests
         run: pio test -e native
       - name: Build CYD and C3 firmware
-        run: pio run -e cyd -e cyd-conference -e c3
+        run: pio run -e cyd -e c3
       - name: Collect files and fingerprints
         run: sh scripts/release_files.sh "${GITHUB_REF_NAME//\//-}" dist
       - uses: actions/upload-artifact@v4

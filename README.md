@@ -87,16 +87,14 @@ the page again. The same page also sets:
   addresses of all three each time you unlock it, so unlock it once after updating.
 - **Your X handle** (optional): adds an X button next to the gear on Home. It opens a "Follow me on X"
   page with your @handle and a QR code to your profile, for meeting people at events.
+- **Jupiter Companion badge**: on/off (off by default). Shows Jupiter's logo and
+  "Companion" in the Dashboard's top-left corner.
 
 **Your picture on the X page (optional, your own build only).** Without one, the page
 shows your first letter in a circle. To add your profile picture, run
 `python3 scripts/make_avatar.py photo.png` (needs Pillow) and build. It writes
 `src/icons/avatar.c`, which is in `.gitignore`, so your picture never lands in the repo.
 
-**Conference build.** `pio run -e cyd-conference -t upload` is the same firmware with
-Jupiter's logo and "Companion" in the Dashboard's top-left corner. It is a
-separate build, not the default, because Jupiter's logo is their trademark: it stays
-opt-in until they say it's fine.
 
 A Ledger is better at protecting a key from someone with a lab. I'm not trying to beat
 it there. I want a device you actually look at every day, that happens to guard your

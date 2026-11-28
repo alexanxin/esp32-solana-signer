@@ -78,9 +78,9 @@ void updateClock() {
   }
 }
 
-#ifdef SIGLY_COMPANION_BADGE
-// Conference build only (env:cyd-conference): Jupiter's logo + "Companion" top left (the
-// logo says whose; the short word leaves room for the X button next to the gear).
+// Jupiter's logo + "Companion" top left, when switched on on the setup page (off by default:
+// the logo is Jupiter's trademark). The logo says whose; the short word leaves room for the
+// X button next to the gear.
 // Behind a build switch until Jupiter says yes to their logo on it.
 void companionBadge(lv_obj_t* scr) {
   lv_obj_t* logo = lv_image_create(scr);
@@ -90,13 +90,10 @@ void companionBadge(lv_obj_t* scr) {
   lv_obj_set_pos(logo, 6, 0);
   text(scr, "Companion", &inter_12, kText, 28, 5);
 }
-#endif
 
 void statusBar(lv_obj_t* scr) {
   if (gSetup.devnet) devnetBadge(scr);  // mainnet is the normal case: no tag
-#ifdef SIGLY_COMPANION_BADGE
-  else companionBadge(scr);
-#endif
+  else if (gSetup.companion) companionBadge(scr);
   gClock = text(scr, "", &inter_12, kMuted, 0, 0);
   lv_obj_align(gClock, LV_ALIGN_TOP_RIGHT, -10, 5);
   gWifi = text(scr, LV_SYMBOL_WIFI, &inter_12, kMuted, 0, 0);

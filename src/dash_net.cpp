@@ -774,7 +774,11 @@ void sendForm() {
             "<input id=xh name=xh maxlength=40 placeholder='@yourname' value='");
   page += gSetup.xHandle;  // cleaned when saved: only letters, digits and _
   page += F("'><small>Adds an X button next to the gear: it shows your handle and a QR code "
-            "people can scan to follow you.</small>"
+            "people can scan to follow you.</small>");
+  static const int kJup[] = {0, 1};
+  static const char* const kJupL[] = {"Off", "On"};
+  choice("jup", "Jupiter Companion badge", gSetup.companion ? 1 : 0, kJup, kJupL, 2);
+  page += F("<small>Jupiter's logo and \"Companion\" in the top-left corner, for events.</small>"
             "<button>Save and restart</button></form>");
   gWeb->send(200, "text/html", page);
 }
@@ -824,6 +828,7 @@ void handleSave() {
   gSetup.account = acct;
   cleanMintList(gWeb->arg("mym").c_str(), gSetup.myMints, sizeof gSetup.myMints);
   cleanXHandle(gWeb->arg("xh").c_str(), gSetup.xHandle, sizeof gSetup.xHandle);
+  gSetup.companion = gWeb->arg("jup") == "1";
   dashSaveSetup(gSetup);
   gWeb->send(200, "text/html",
              "<!doctype html><meta name=viewport content='width=device-width'>"
