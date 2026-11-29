@@ -14,6 +14,7 @@
 
 pub mod buffer;
 pub mod falcon;
+pub mod vault;
 
 #[cfg(target_os = "solana")]
 mod program {
