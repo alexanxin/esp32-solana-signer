@@ -5,7 +5,7 @@
 # Sigly
 
 <p align="center">
-  <img src="docs/badges/devnet.svg" alt="Devnet only">
+  <img src="docs/badges/network.svg" alt="Mainnet and devnet">
   <img src="docs/badges/board.svg" alt="ESP32 CYD">
   <img src="docs/badges/wallets.svg" alt="Phantom, Jupiter and Solflare">
   <img src="docs/badges/licence.svg" alt="MIT">
@@ -29,10 +29,10 @@ to it over Bluetooth, just like they would to a hardware wallet.
 
 ---
 
-## Status: test money only
+## Status: beta
 
-**Sigly is still in testing. Use it on devnet (test money), or on mainnet only with
-amounts you could afford to lose.** The final protection of the board's memory is not
+**Sigly works on mainnet and devnet, and is still in beta. On mainnet, keep only
+amounts you could afford to lose on it for now.** The final protection of the board's memory is not
 switched on yet. Until it is, someone who steals the board has a better chance of
 breaking your PIN than they would with a finished product.
 
@@ -105,7 +105,7 @@ and the part that holds your key never run together.
 ### The Dashboard
 
 <p align="center">
-  <img src="docs/screens/dashboard.png" alt="Home, all tokens, Activity, Market and Settings" width="100%">
+  <img src="docs/screens/dashboard.png" alt="Home, all tokens, Activity and Market" width="100%">
 </p>
 
 - **Home:** your net worth, 24h change and every token you hold.
