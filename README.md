@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/badges/devnet.svg" alt="Devnet only">
   <img src="docs/badges/board.svg" alt="ESP32 CYD">
-  <img src="docs/badges/wallets.svg" alt="Phantom and Jupiter">
+  <img src="docs/badges/wallets.svg" alt="Phantom, Jupiter and Solflare">
   <img src="docs/badges/licence.svg" alt="MIT">
 </p>
 
@@ -18,7 +18,7 @@ key lives on the board, never on your phone. When your wallet app wants to send
 something, Sigly shows you exactly what it is, and nothing is signed until you press
 and hold your thumb on the screen.
 
-It works with the wallets you already use: **Phantom** and **Jupiter Mobile** connect
+It works with the wallets you already use: **Phantom**, **Jupiter Mobile** and **Solflare** connect
 to it over Bluetooth, just like they would to a hardware wallet.
 
 > **Not technical?** I can buy a board, put Sigly on it and mail it to you for a small
@@ -126,8 +126,7 @@ and the part that holds your key never run together.
 ### Meet people at events
 
 Add your X handle and Sigly shows a "Follow me on X" page with a QR code to your
-profile, with your photo if you add one. There is also an optional Jupiter
-"Companion" badge.
+profile, with your photo if you add one.
 
 <p align="center">
   <img src="docs/screens/x-profile.png" alt="Follow me on X page with QR code" width="80%">
@@ -187,4 +186,4 @@ secure chip).
 
 ## Licence
 
-MIT, see `LICENSE`. Not affiliated with Ledger, Phantom or Jupiter.
+MIT, see `LICENSE`. Not affiliated with Ledger, Phantom, Jupiter or Solflare.
