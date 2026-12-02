@@ -9,6 +9,7 @@ use solana_falcon512::{Falcon512Pubkey, Falcon512Signature};
 ///
 /// Standard Falcon (SHAKE256), compressed signatures. Prototype choice, to revisit before
 /// audit: the raw message is signed, with no domain separation.
+#[inline(never)] // own stack frame: Solana allows 4 KB per frame
 pub fn verify(pubkey: &[u8], sig: &[u8], msg: &[u8]) -> bool {
     let (Ok(pk), Ok(sig)) = (
         Falcon512Pubkey::<false>::try_from_slice(pubkey),
@@ -21,6 +22,7 @@ pub fn verify(pubkey: &[u8], sig: &[u8], msg: &[u8]) -> bool {
 
 /// Decode a raw 897-byte Falcon key into its "prepared" 1,024-byte form, written to `out`.
 /// Done once when the vault is set up, so every spend skips the decoding (~95k compute units).
+#[inline(never)] // own stack frame: Solana allows 4 KB per frame
 pub fn prepare(pubkey: &[u8], out: &mut [u8]) -> bool {
     use solana_falcon512::FALCON_512_PREPARED_PUBKEY_LEN as LEN;
     let Ok(pk) = Falcon512Pubkey::<false>::try_from_slice(pubkey) else {
@@ -37,6 +39,7 @@ pub fn prepare(pubkey: &[u8], out: &mut [u8]) -> bool {
 }
 
 /// True if `sig` signs `msg` under a key stored by `prepare`.
+#[inline(never)] // own stack frame: Solana allows 4 KB per frame
 pub fn verify_prepared(prepared: &[u8], sig: &[u8], msg: &[u8]) -> bool {
     use solana_falcon512::Falcon512PreparedPubkey;
     let (Ok(key), Ok(sig)) = (

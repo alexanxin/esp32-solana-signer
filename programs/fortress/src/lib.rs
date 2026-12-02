@@ -112,6 +112,7 @@ mod program {
         Ok(u64::from_le_bytes(d.get(0..8).ok_or(ProgramError::InvalidInstructionData)?.try_into().unwrap()))
     }
 
+    #[inline(never)]
     fn vault_ix(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) -> ProgramResult {
         let (op, args) = (data[0], &data[1..]);
         let [vault_acc, signer, rest @ ..] = accounts else {
@@ -200,6 +201,7 @@ mod program {
         v.to_bytes(&mut vault_acc.try_borrow_mut()?).map_err(rule_error)
     }
 
+    #[inline(never)]
     fn write_buffer(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) -> ProgramResult {
         let [buf, uploader, ..] = accounts else {
             return Err(ProgramError::NotEnoughAccountKeys);
@@ -222,6 +224,7 @@ mod program {
         })
     }
 
+    #[inline(never)]
     fn verify(program_id: &Address, accounts: &mut [AccountView]) -> ProgramResult {
         let [buf, ..] = accounts else {
             return Err(ProgramError::NotEnoughAccountKeys);
