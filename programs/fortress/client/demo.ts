@@ -42,7 +42,7 @@ function falcon(...args: string[]) {
 // Pyth's SOL/USD price account (the sponsored feed, same address on devnet and mainnet).
 const PYTH_SOL_USD = new PublicKey(process.env.PYTH ?? "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
 const RULES = ["Frozen", "NotOwner", "NotRescue", "NotCanary", "TooEarly", "TooManyCanaries",
-  "BadLayout", "NothingPending", "AlreadyPending", "RescueKeyUsed", "NoRescue", "BadDelay"];
+  "BadLayout", "NothingPending", "AlreadyPending", "RescueKeyUsed", "NoRescue", "BadDelay", "NotEmpty"];
 const PRICE = ["NotAPriceAccount", "NotFullyVerified", "WrongFeed", "Stale", "BadPrice"];
 
 // Write bytes into the buffer at `offset` (counted from byte 32, after the uploader).
@@ -116,10 +116,25 @@ async function main() {
   ), [owner, vault]);
   console.log(`ok      create vault, $500/day, rescue to paper wallet after ${DELAY} s`);
 
+  // 1b. A vault you no longer need: once empty, closing it gives the rent deposit back.
+  const spare = Keypair.generate();
+  await sendAndConfirmTransaction(conn, new Transaction().add(
+    SystemProgram.createAccount({ fromPubkey: owner.publicKey, newAccountPubkey: spare.publicKey,
+      lamports: rent, space: VAULT_SIZE, programId }),
+    ix(2, [[spare.publicKey, false, true], [owner.publicKey, true, false], [buf.publicKey, false, false]],
+      Buffer.concat([paper.publicKey.toBuffer(), rescueKey, u64(500_000_000n), u64(BigInt(DELAY))])),
+  ), [owner, spare]);
+  await falconUpload(Buffer.concat([Buffer.from("fortress-close"), spare.publicKey.toBuffer(),
+    owner.publicKey.toBuffer(), u64(0n), u64(0n)]));
+  await send(`close an empty spare vault (${rent / LAMPORTS_PER_SOL} SOL rent back)`, ix(11, [[spare.publicKey, false, true],
+    [owner.publicKey, true, true], [owner.publicKey, false, true], [buf.publicKey, false, false]]), [], 400_000);
+
   // 2. Deposit: a plain SOL transfer.
   await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({
     fromPubkey: owner.publicKey, toPubkey: vault.publicKey, lamports: sol(1) })), [owner]);
   console.log("ok      deposit 1 SOL");
+  await send("close the vault while it holds SOL", ix(11, [[vault.publicKey, false, true],
+    [owner.publicKey, true, true], [owner.publicKey, false, true], [buf.publicKey, false, false]]));
 
   // A spend: sign (vault, to, lamports, counter) with Falcon, upload it, then spend.
   const message = (to: PublicKey, lamports: bigint, count: bigint) => Buffer.concat([
@@ -180,7 +195,9 @@ async function main() {
   await send("reveal the canary secret: freeze", ix(8, [[v, false, true], [owner.publicKey, true, false]], canary));
   await spend("spend 0.01 SOL while frozen", sol(0.01));
   await uploadRescueSig();
-  await send("rescue with the new paper key (frozen: pays at once)", rescueIx(), [], 1_400_000);
+  await send("rescue with the new paper key (frozen: pays everything, closes the vault)", rescueIx(), [], 1_400_000);
+  await send("close the signature buffer (rent back)", ix(12, [[buf.publicKey, false, true],
+    [owner.publicKey, true, true], [owner.publicKey, false, true]]));
 
   const rescued = await conn.getBalance(paper.publicKey);
   console.log("paper wallet now holds", rescued / LAMPORTS_PER_SOL, "SOL");

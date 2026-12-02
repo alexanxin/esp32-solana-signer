@@ -28,6 +28,10 @@
 //!   8 TripCanary    [vault (w), anyone (s)]                data: [8, canary secret 32]   freezes
 //!   9 StopRescue    [vault (w), owner (s), buffer]         data: [9]   Falcon-signed
 //!  10 SetRescueKey  [vault (w), owner (s), buffer]         data: [10, new key hash 32]   Falcon-signed
+//!  11 CloseVault    [vault (w), owner (s), to (w), buffer] data: [11]   empty vault only,
+//!                   Falcon-signed; the rent deposit goes to `to`
+//!  12 CloseBuffer   [buffer (w), uploader (s), to (w)]     data: [12]   rent back to `to`
+//! A rescue also closes the vault: everything, rent included, goes to the rescue address.
 #![cfg_attr(target_os = "solana", no_std)]
 
 pub mod buffer;
@@ -60,7 +64,8 @@ mod program {
         match data.first() {
             Some(0) => write_buffer(program_id, accounts, &data[1..]),
             Some(1) => verify(program_id, accounts),
-            Some(2..=10) => vault_ix(program_id, accounts, data),
+            Some(2..=11) => vault_ix(program_id, accounts, data),
+            Some(12) => close_buffer(program_id, accounts),
             _ => Err(ProgramError::InvalidInstructionData),
         }
     }
@@ -97,6 +102,26 @@ mod program {
         vault_acc.set_lamports(left);
         to.set_lamports(got);
         Ok(())
+    }
+
+    /// Close an account this program owns: every lamport (rent included) to `to`, data wiped.
+    /// An account left with 0 lamports is removed by Solana at the end of the transaction.
+    fn close(acc: &mut AccountView, to: &mut AccountView) -> ProgramResult {
+        let got = to.lamports().checked_add(acc.lamports()).ok_or(ProgramError::ArithmeticOverflow)?;
+        to.set_lamports(got);
+        acc.set_lamports(0);
+        acc.try_borrow_mut()?.fill(0);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn close_buffer(program_id: &Address, accounts: &mut [AccountView]) -> ProgramResult {
+        let [buf, uploader, to, ..] = accounts else {
+            return Err(ProgramError::NotEnoughAccountKeys);
+        };
+        let who = signer_key(uploader)?;
+        drop(owner_buffer(program_id, buf, &who)?); // ours, and this signer uploaded it
+        close(buf, to)
     }
 
     /// A signature buffer this program owns and the owner uploaded.
@@ -242,9 +267,8 @@ mod program {
                     true
                 };
                 if pay_now {
-                    v.pending = None;
-                    let all = vault_acc.lamports().saturating_sub(rent_floor()?);
-                    pay(vault_acc, dest, all)?;
+                    // The vault's job is done: everything, rent included, to the rescue address.
+                    return close(vault_acc, dest);
                 }
             }
             7 => {
@@ -271,6 +295,16 @@ mod program {
                 } else {
                     v.set_rescue_key(&who, target).map_err(rule_error)?;
                 }
+            }
+            11 => {
+                let [to, buf, ..] = rest else {
+                    return Err(ProgramError::NotEnoughAccountKeys);
+                };
+                let spendable = vault_acc.lamports().saturating_sub(rent_floor()?);
+                v.check_close(&who, spendable).map_err(rule_error)?;
+                let want = vault::Vault::signed_message(vault::CLOSE_TAG, &key(vault_acc), &key(to), 0, v.spend_count);
+                falcon_ok(program_id, vault_acc, buf, &who, &want)?;
+                return close(vault_acc, to);
             }
             _ => return Err(ProgramError::InvalidInstructionData),
         }

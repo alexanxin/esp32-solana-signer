@@ -50,6 +50,8 @@ pub const SPEND_TAG: &[u8; 14] = b"fortress-spend";
 pub const STOP_RESCUE_TAG: &[u8; 14] = b"fortress-cnclr";
 /// Owner sets a new rescue key (Falcon-signed; the key hash goes where the destination would).
 pub const NEW_RESCUE_KEY_TAG: &[u8; 14] = b"fortress-rskey";
+/// Tag for the owner closing an empty vault (rent goes to `to`).
+pub const CLOSE_TAG: &[u8; 14] = b"fortress-close";
 /// Shortest rescue delay allowed (devnet demos); real vaults use 7 days.
 pub const MIN_RESCUE_DELAY: i64 = 10;
 pub const SPEND_MSG_LEN: usize = 14 + 32 + 32 + 8 + 8;
@@ -112,6 +114,7 @@ pub enum VaultError {
     RescueKeyUsed,
     NoRescue,
     BadDelay,
+    NotEmpty,
 }
 
 impl Vault {
@@ -192,6 +195,19 @@ impl Vault {
         self.owner_acts(signer)?;
         if self.pending.take().is_none() {
             return Err(VaultError::NothingPending);
+        }
+        Ok(())
+    }
+
+    /// The owner may close the vault once it is empty (only the rent deposit left, which
+    /// `spendable` leaves out) and nothing is waiting. The rent then goes back to them.
+    pub fn check_close(&self, signer: &Key, spendable: u64) -> Result<(), VaultError> {
+        self.owner_acts(signer)?;
+        if self.pending.is_some() {
+            return Err(VaultError::AlreadyPending);
+        }
+        if spendable > 0 {
+            return Err(VaultError::NotEmpty);
         }
         Ok(())
     }
@@ -530,5 +546,19 @@ mod tests {
         b[88] = 5;
         assert_eq!(Vault::from_bytes(&b), Err(VaultError::BadLayout));
         assert_eq!(Vault::from_bytes(&vec![0u8; SIZE]), Err(VaultError::BadLayout));
+    }
+
+    #[test]
+    fn close_only_when_empty_and_calm() {
+        let mut v = vault();
+        assert_eq!(v.check_close(&THIEF, 0), Err(VaultError::NotOwner));
+        assert_eq!(v.check_close(&OWNER, 1), Err(VaultError::NotEmpty));
+        assert_eq!(v.check_close(&OWNER, 0), Ok(()));
+        v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
+        assert_eq!(v.check_close(&OWNER, 0), Err(VaultError::AlreadyPending));
+        v.cancel_pending(&OWNER).unwrap();
+        v.add_canary(&OWNER, canary_hash(&CANARY)).unwrap();
+        v.trip_canary(&CANARY).unwrap();
+        assert_eq!(v.check_close(&OWNER, 0), Err(VaultError::Frozen));
     }
 }
