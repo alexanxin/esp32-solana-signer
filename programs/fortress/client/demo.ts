@@ -179,7 +179,14 @@ async function main() {
   await uploadRescueSig();
   await send("rescue with the new paper key (frozen: pays at once)", rescueIx(), [], 1_400_000);
 
-  console.log("paper wallet now holds", (await conn.getBalance(paper.publicKey)) / LAMPORTS_PER_SOL, "SOL");
+  const rescued = await conn.getBalance(paper.publicKey);
+  console.log("paper wallet now holds", rescued / LAMPORTS_PER_SOL, "SOL");
+
+  // After a rescue the money is a normal wallet's: its own key moves it. Here, back to you
+  // (the paper wallet pays the 5,000-lamport fee), so test runs don't pile up.
+  await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({
+    fromPubkey: paper.publicKey, toPubkey: owner.publicKey, lamports: rescued - 5000 })), [paper]);
+  console.log("ok      swept", (rescued - 5000) / LAMPORTS_PER_SOL, "SOL back to your wallet");
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
