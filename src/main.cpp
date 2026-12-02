@@ -9,6 +9,7 @@
 #include "keys.h"
 #include "seed_store.h"
 #include "log.h"
+#include "falcon_sign.h"
 #ifdef BLEND_CYD
 #include <esp_bt.h>  // esp_bt_controller_mem_release()
 
@@ -30,6 +31,9 @@ void setup() {
   delay(500);
   Serial.println();
   Serial.println("=== Sigly: Solana signer (DEVNET ONLY) ===");
+#ifdef FALCON_SELFTEST
+  falconSelfTest();
+#endif
   
 #ifdef BLEND_CYD
   SiglyMode mode = modeAtBoot();
