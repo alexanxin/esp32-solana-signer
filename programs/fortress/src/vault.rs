@@ -3,7 +3,10 @@
 //! Think of a bank safe with a strict teller:
 //!   1. Daily limit: up to `daily_limit_usd` a day goes out right away.
 //!   2. 7-day delay: anything bigger waits 7 days, and can be cancelled while it waits.
-//!   3. Rescue: a cold key (a paper wallet in a drawer) can take everything, but only to itself.
+//!   3. Rescue: a one-time Winternitz key (quantum-safe, on paper in a drawer) can move
+//!      everything to the rescue address set at setup, and nowhere else. It is slow on purpose:
+//!      it waits `rescue_delay` (7 days in real use), and the owner can stop it meanwhile. Once a
+//!      canary has frozen the vault, rescue is instant.
 //!   4. Canaries: decoy keys. If one ever signs, the vault freezes and only rescue works.
 //!
 //! Money is counted in micro-dollars (1 USD = 1_000_000), so there are no fractions. The dollar
@@ -11,7 +14,7 @@
 //!
 //! The vault account holds the SOL and this data (all offsets in bytes, numbers little-endian):
 //!   0..32     owner: the Sigly key that spends day to day
-//!   32..64    rescue: the paper-wallet key, the only place rescue can send to
+//!   32..64    rescue: the address rescue sends to (a backup wallet or vault you control)
 //!   64..72    daily limit, micro-USD
 //!   72..80    spent so far today, micro-USD
 //!   80..88    when "today" started, unix seconds
@@ -26,16 +29,26 @@
 //!   236..244  spend counter: goes up by one on every spend, so a signed spend can't be replayed
 //!   244..1268 the owner's Falcon-512 key, "prepared" (decoded once at setup, 1,024 bytes).
 //!             Read in place by the program; the Vault struct below leaves it out.
+//!   1268..1300 sha256 of the Winternitz rescue public key
+//!   1300..1308 rescue delay, seconds
+//!   1308..1316 when a started rescue may finish, unix seconds (0 = no rescue started)
+//!   1316      1 once the rescue key has signed (it is one-time)
 
 pub const DAY_SECS: i64 = 86_400;
 pub const DELAY_SECS: i64 = 7 * DAY_SECS;
 pub const USD: u64 = 1_000_000;
 pub const MAX_CANARIES: usize = 3;
-pub const SIZE: usize = 1268;
+pub const SIZE: usize = 1320;
 pub const FALCON_KEY: usize = 244;
 pub const FALCON_KEY_LEN: usize = 1024;
 /// The words the owner's Falcon key signs for a spend (see `spend_message`).
 pub const SPEND_TAG: &[u8; 14] = b"fortress-spend";
+/// Owner stops a rescue in progress (Falcon-signed).
+pub const STOP_RESCUE_TAG: &[u8; 14] = b"fortress-cnclr";
+/// Owner sets a new rescue key (Falcon-signed; the key hash goes where the destination would).
+pub const NEW_RESCUE_KEY_TAG: &[u8; 14] = b"fortress-rskey";
+/// Shortest rescue delay allowed (devnet demos); real vaults use 7 days.
+pub const MIN_RESCUE_DELAY: i64 = 10;
 pub const SPEND_MSG_LEN: usize = 14 + 32 + 32 + 8 + 8;
 
 pub type Key = [u8; 32];
@@ -52,6 +65,18 @@ pub struct Vault {
     pub canary_count: u8,
     pub pending: Option<Pending>,
     pub spend_count: u64,
+    pub rescue_key_hash: Key,
+    pub rescue_delay: i64,
+    pub rescue_at: i64,
+    pub rescue_key_used: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum RescueStep {
+    /// Started; it may finish at this time unless the owner stops it.
+    Started { finish_at: i64 },
+    /// Pay everything to `rescue` now.
+    PayNow,
 }
 
 /// A big withdrawal waiting out its 7 days.
@@ -81,10 +106,17 @@ pub enum VaultError {
     BadLayout,
     NothingPending,
     AlreadyPending,
+    RescueKeyUsed,
+    NoRescue,
+    BadDelay,
 }
 
 impl Vault {
     pub fn new(owner: Key, rescue: Key, daily_limit_usd: u64, now: i64) -> Self {
+        Self::with_rescue_key(owner, rescue, [0; 32], 7 * DAY_SECS, daily_limit_usd, now)
+    }
+
+    pub fn with_rescue_key(owner: Key, rescue: Key, rescue_key_hash: Key, rescue_delay: i64, daily_limit_usd: u64, now: i64) -> Self {
         Vault {
             owner,
             rescue,
@@ -96,6 +128,10 @@ impl Vault {
             canary_count: 0,
             pending: None,
             spend_count: 0,
+            rescue_key_hash,
+            rescue_delay,
+            rescue_at: 0,
+            rescue_key_used: false,
         }
     }
 
@@ -148,25 +184,72 @@ impl Vault {
         Ok(p)
     }
 
-    /// Owner or rescue may cancel a pending withdrawal (works even when frozen).
+    /// The owner may cancel a pending withdrawal (not once frozen: then only rescue acts).
     pub fn cancel_pending(&mut self, signer: &Key) -> Result<(), VaultError> {
-        let allowed = (*signer == self.owner && !self.frozen) || *signer == self.rescue;
-        if !allowed {
-            return Err(VaultError::NotOwner);
-        }
+        self.owner_acts(signer)?;
         if self.pending.take().is_none() {
             return Err(VaultError::NothingPending);
         }
         Ok(())
     }
 
-    /// Rule 3: only the rescue key, and the money can only go to the rescue key.
-    /// Works even when frozen: that is what it is for.
-    pub fn rescue(&self, signer: &Key) -> Result<Key, VaultError> {
-        if *signer != self.rescue {
-            return Err(VaultError::NotRescue);
+    fn owner_acts(&self, signer: &Key) -> Result<(), VaultError> {
+        if self.frozen {
+            return Err(VaultError::Frozen);
         }
-        Ok(self.rescue)
+        if *signer != self.owner {
+            return Err(VaultError::NotOwner);
+        }
+        Ok(())
+    }
+
+    /// Rule 3, first half: the Winternitz key signed (the caller checked the signature).
+    /// Uses up the key. Frozen vault: pay now. Otherwise start the slow clock.
+    pub fn start_rescue(&mut self, now: i64) -> Result<RescueStep, VaultError> {
+        if self.rescue_key_used {
+            return Err(VaultError::RescueKeyUsed);
+        }
+        self.rescue_key_used = true;
+        if self.frozen {
+            return Ok(RescueStep::PayNow);
+        }
+        let finish_at = now + self.rescue_delay;
+        self.rescue_at = finish_at;
+        Ok(RescueStep::Started { finish_at })
+    }
+
+    /// Rule 3, second half: anyone may finish a started rescue once its time has come (or
+    /// straight away if a canary froze the vault meanwhile). The money only goes to `rescue`.
+    pub fn finish_rescue(&mut self, now: i64) -> Result<(), VaultError> {
+        if self.rescue_at == 0 {
+            return Err(VaultError::NoRescue);
+        }
+        if now < self.rescue_at && !self.frozen {
+            return Err(VaultError::TooEarly);
+        }
+        self.rescue_at = 0;
+        self.pending = None;
+        Ok(())
+    }
+
+    /// The owner (Ed25519 + Falcon, checked by the caller) stops a rescue they didn't start.
+    /// The rescue key is now used up, so they should set a new one.
+    pub fn stop_rescue(&mut self, signer: &Key) -> Result<(), VaultError> {
+        self.owner_acts(signer)?;
+        if self.rescue_at == 0 {
+            return Err(VaultError::NoRescue);
+        }
+        self.rescue_at = 0;
+        self.spend_count += 1;
+        Ok(())
+    }
+
+    pub fn set_rescue_key(&mut self, signer: &Key, key_hash: Key) -> Result<(), VaultError> {
+        self.owner_acts(signer)?;
+        self.rescue_key_hash = key_hash;
+        self.rescue_key_used = false;
+        self.spend_count += 1;
+        Ok(())
     }
 
     pub fn add_canary(&mut self, signer: &Key, canary: Key) -> Result<(), VaultError> {
@@ -216,11 +299,15 @@ impl Vault {
         out[220..228].copy_from_slice(&p.lamports.to_le_bytes());
         out[228..236].copy_from_slice(&p.unlock_at.to_le_bytes());
         out[236..244].copy_from_slice(&self.spend_count.to_le_bytes());
+        out[1268..1300].copy_from_slice(&self.rescue_key_hash);
+        out[1300..1308].copy_from_slice(&self.rescue_delay.to_le_bytes());
+        out[1308..1316].copy_from_slice(&self.rescue_at.to_le_bytes());
+        out[1316] = self.rescue_key_used as u8;
         Ok(())
     }
 
     pub fn from_bytes(b: &[u8]) -> Result<Self, VaultError> {
-        if b.len() != SIZE || b[186] != 1 || b[88] > 1 || b[187] > 1 || b[89] as usize > MAX_CANARIES {
+        if b.len() != SIZE || b[186] != 1 || b[1316] > 1 || b[88] > 1 || b[187] > 1 || b[89] as usize > MAX_CANARIES {
             return Err(VaultError::BadLayout);
         }
         let key = |at: usize| -> Key { b[at..at + 32].try_into().unwrap() };
@@ -240,14 +327,23 @@ impl Vault {
                 None
             },
             spend_count: u64_at(236),
+            rescue_key_hash: key(1268),
+            rescue_delay: u64_at(1300) as i64,
+            rescue_at: u64_at(1308) as i64,
+            rescue_key_used: b[1316] == 1,
         })
     }
 
     /// What the owner's Falcon key must sign to spend: tag, vault, destination, lamports and
     /// the spend counter. The counter makes each signature good for one spend only.
     pub fn spend_message(vault: &Key, to: &Key, lamports: u64, count: u64) -> [u8; SPEND_MSG_LEN] {
+        Self::signed_message(SPEND_TAG, vault, to, lamports, count)
+    }
+
+    /// The same shape for the owner's other Falcon-signed actions (stop rescue, new rescue key).
+    pub fn signed_message(tag: &[u8; 14], vault: &Key, to: &Key, lamports: u64, count: u64) -> [u8; SPEND_MSG_LEN] {
         let mut m = [0u8; SPEND_MSG_LEN];
-        m[0..14].copy_from_slice(SPEND_TAG);
+        m[0..14].copy_from_slice(tag);
         m[14..46].copy_from_slice(vault);
         m[46..78].copy_from_slice(to);
         m[78..86].copy_from_slice(&lamports.to_le_bytes());
@@ -321,11 +417,11 @@ mod tests {
     }
 
     #[test]
-    fn owner_or_rescue_can_cancel() {
+    fn owner_cancels_a_pending_withdrawal() {
         let mut v = vault();
         v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
         assert_eq!(v.cancel_pending(&THIEF), Err(VaultError::NotOwner));
-        assert_eq!(v.cancel_pending(&RESCUE), Ok(()));
+        assert_eq!(v.cancel_pending(&OWNER), Ok(()));
         assert_eq!(v.cancel_pending(&OWNER), Err(VaultError::NothingPending));
     }
 
@@ -357,10 +453,22 @@ mod tests {
     }
 
     #[test]
-    fn rescue_only_pays_itself() {
-        let v = vault();
-        assert_eq!(v.rescue(&RESCUE), Ok(RESCUE));
-        assert_eq!(v.rescue(&OWNER), Err(VaultError::NotRescue));
+    fn rescue_is_slow_and_the_owner_can_stop_it() {
+        let mut v = vault();
+        let d = v.rescue_delay;
+        assert_eq!(v.finish_rescue(T0), Err(VaultError::NoRescue));
+        assert_eq!(v.start_rescue(T0), Ok(RescueStep::Started { finish_at: T0 + d }));
+        assert_eq!(v.start_rescue(T0), Err(VaultError::RescueKeyUsed)); // one-time key
+        assert_eq!(v.finish_rescue(T0 + d - 1), Err(VaultError::TooEarly));
+        assert_eq!(v.stop_rescue(&THIEF), Err(VaultError::NotOwner));
+        assert_eq!(v.stop_rescue(&OWNER), Ok(()));
+        assert_eq!(v.finish_rescue(T0 + d), Err(VaultError::NoRescue));
+        // A new paper key, and the next rescue runs to the end.
+        v.set_rescue_key(&OWNER, [8; 32]).unwrap();
+        v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
+        assert!(matches!(v.start_rescue(T0), Ok(RescueStep::Started { .. })));
+        assert_eq!(v.finish_rescue(T0 + d), Ok(()));
+        assert_eq!(v.pending, None);
     }
 
     #[test]
@@ -372,9 +480,20 @@ mod tests {
         v.trip_canary(&CANARY).unwrap();
         assert_eq!(v.spend(&OWNER, SHOP, L, USD, T0), Err(VaultError::Frozen));
         assert_eq!(v.execute_pending(&OWNER, T0 + DELAY_SECS), Err(VaultError::Frozen));
-        assert_eq!(v.cancel_pending(&OWNER), Err(VaultError::NotOwner));
-        assert_eq!(v.cancel_pending(&RESCUE), Ok(()));
-        assert_eq!(v.rescue(&RESCUE), Ok(RESCUE));
+        assert_eq!(v.cancel_pending(&OWNER), Err(VaultError::Frozen));
+        assert_eq!(v.set_rescue_key(&OWNER, [8; 32]), Err(VaultError::Frozen));
+        // Frozen: rescue is instant.
+        assert_eq!(v.start_rescue(T0), Ok(RescueStep::PayNow));
+    }
+
+    #[test]
+    fn a_canary_during_a_slow_rescue_lets_it_finish_now() {
+        let mut v = vault();
+        v.add_canary(&OWNER, CANARY).unwrap();
+        v.start_rescue(T0).unwrap();
+        v.trip_canary(&CANARY).unwrap();
+        assert_eq!(v.stop_rescue(&OWNER), Err(VaultError::Frozen));
+        assert_eq!(v.finish_rescue(T0 + 1), Ok(()));
     }
 
     #[test]
@@ -392,6 +511,8 @@ mod tests {
         v.add_canary(&OWNER, CANARY).unwrap();
         v.spend(&OWNER, SHOP, L, 42 * USD, T0).unwrap();
         v.spend(&OWNER, SHOP, 77, 2_000 * USD, T0).unwrap();
+        v.set_rescue_key(&OWNER, [6; 32]).unwrap();
+        v.start_rescue(T0).unwrap();
         let mut b = vec![0u8; SIZE];
         assert!(Vault::is_blank(&b));
         v.to_bytes(&mut b).unwrap();

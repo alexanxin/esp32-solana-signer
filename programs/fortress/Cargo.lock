@@ -88,6 +88,7 @@ dependencies = [
  "pqcrypto-falcon",
  "pqcrypto-traits",
  "solana-falcon512",
+ "solana-sha256-hasher",
 ]
 
 [[package]]
