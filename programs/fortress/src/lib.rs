@@ -213,31 +213,27 @@ mod program {
 #[cfg(all(test, feature = "falcon"))]
 mod tests {
     use super::{buffer, falcon};
-    use fn_dsa::{
-        sign_key_size, signature_size, vrfy_key_size, KeyPairGenerator, KeyPairGeneratorStandard,
-        SigningKey, SigningKeyStandard, DOMAIN_NONE, FN_DSA_LOGN_512, HASH_ID_RAW,
-    };
-    use rand_core::OsRng;
 
-    fn keypair() -> (Vec<u8>, Vec<u8>) {
-        let mut kg = KeyPairGeneratorStandard::default();
-        let mut sk = vec![0u8; sign_key_size(FN_DSA_LOGN_512)];
-        let mut vk = vec![0u8; vrfy_key_size(FN_DSA_LOGN_512)];
-        kg.keygen(FN_DSA_LOGN_512, &mut OsRng, &mut sk, &mut vk);
-        (sk, vk)
+    /// A Falcon-512 key pair and a signature in the standard (PQClean) format the verifier takes:
+    /// compressed, padded with zeros to 666 bytes.
+    fn keypair() -> (pqcrypto_falcon::falcon512::SecretKey, Vec<u8>) {
+        use pqcrypto_traits::sign::PublicKey;
+        let (pk, sk) = pqcrypto_falcon::falcon512::keypair();
+        (sk, pk.as_bytes().to_vec())
     }
 
-    fn sign(sk: &[u8], msg: &[u8]) -> Vec<u8> {
-        let mut k = SigningKeyStandard::decode(sk).unwrap();
-        let mut sig = vec![0u8; signature_size(FN_DSA_LOGN_512)];
-        k.sign(&mut OsRng, &DOMAIN_NONE, &HASH_ID_RAW, msg, &mut sig);
+    fn sign(sk: &pqcrypto_falcon::falcon512::SecretKey, msg: &[u8]) -> Vec<u8> {
+        use pqcrypto_traits::sign::DetachedSignature;
+        let s = pqcrypto_falcon::falcon512::detached_sign(msg, sk);
+        let mut sig = vec![0u8; 666];
+        sig[..s.as_bytes().len()].copy_from_slice(s.as_bytes());
         sig
     }
 
     #[test]
     fn sizes_match_the_layout() {
-        assert_eq!(vrfy_key_size(FN_DSA_LOGN_512), buffer::PUBKEY_LEN);
-        assert_eq!(signature_size(FN_DSA_LOGN_512), buffer::SIG_LEN);
+        assert_eq!(solana_falcon512::FALCON_512_PUBKEY_LEN, buffer::PUBKEY_LEN);
+        assert_eq!(solana_falcon512::FALCON_512_SIGNATURE_LEN, buffer::SIG_LEN);
         assert_eq!(buffer::SIZE, 1725);
     }
 
