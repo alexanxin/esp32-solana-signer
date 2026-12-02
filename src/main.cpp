@@ -52,9 +52,11 @@ void setup() {
   }
   setApprovalCallback(uiApprove);  // signing asks the touchscreen: press and hold
   setSignedCallback(uiShowSignature);  // and the receipt shows the signature
+  setVaultApprovalCallback(uiApproveVault);  // vault requests: their own screen
   uiBegin(DEVICE_NAME);
 #else
   setApprovalCallback(waitForApproval);  // no screen: signing asks the BOOT button
+  setVaultApprovalCallback(waitForApproval);
 #endif
   bleTransportBegin(DEVICE_NAME);
 
@@ -107,7 +109,7 @@ void loop() {
   size_t len;
   if (bleTransportTakeApdu(&apdu, &len)) {
     logHex("APDU <-", apdu, len);
-    uint8_t response[128];  // a signature is 64 bytes + 2 status bytes
+    uint8_t response[900];  // biggest answer: the Falcon public key, 897 bytes + 2 status bytes
     size_t n = handleApdu(apdu, len, response, sizeof response);
     logHex("APDU ->", response, n);
     bleTransportSend(response, n);

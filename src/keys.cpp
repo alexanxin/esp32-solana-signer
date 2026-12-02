@@ -1,5 +1,7 @@
 #include "keys.h"
 
+#include "falcon_sign.h"
+
 #include <string.h>
 
 #include "monocypher-ed25519.h"
@@ -75,3 +77,8 @@ void signMessage(const uint8_t privateKey[32], const uint8_t* message, size_t le
 }
 
 void wipe(void* secret, size_t len) { crypto_wipe(secret, len); }
+
+bool deriveFalconKeys(uint8_t publicKey[897], uint8_t secretKey[1281]) {
+  if (!hasSeed()) return false;
+  return falconKeyFromSeed(gSeed, publicKey, secretKey);
+}

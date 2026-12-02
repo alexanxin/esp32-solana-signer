@@ -1,8 +1,10 @@
 #include "falcon_sign.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "monocypher.h"
+#include "keys.h"
 
 extern "C" {
 #include "api.h"
@@ -65,6 +67,65 @@ bool falconVerify(const uint8_t publicKey[kFalconPublicKeySize], const uint8_t* 
                   size_t len, const uint8_t* signature, size_t usedLen) {
   return PQCLEAN_FALCON512_CLEAN_crypto_sign_verify(signature, usedLen, message, len,
                                                     publicKey) == 0;
+}
+
+// One piece of Falcon work for the helper task: make the key pair, then sign if asked.
+struct FalconJob {
+  const uint8_t* message;  // nullptr = only the public key
+  size_t len;
+  uint8_t* publicKey;      // out, may be nullptr
+  uint8_t* signature;      // out, may be nullptr
+  volatile bool done;
+  bool ok;
+};
+
+static void runJob(FalconJob* job) {
+  uint8_t* keys = (uint8_t*)malloc(kFalconPublicKeySize + kFalconSecretKeySize);  // heap: DRAM is full
+  bool ok = keys != nullptr && deriveFalconKeys(keys, keys + kFalconPublicKeySize);
+  if (ok && job->publicKey) memcpy(job->publicKey, keys, kFalconPublicKeySize);
+  if (ok && job->message) {
+    ok = falconSign(keys + kFalconPublicKeySize, job->message, job->len, job->signature);
+  }
+  if (keys) {
+    crypto_wipe(keys, kFalconPublicKeySize + kFalconSecretKeySize);
+    free(keys);
+  }
+  job->ok = ok;
+  job->done = true;
+}
+
+#ifdef ARDUINO
+#include <Arduino.h>
+
+static void jobTask(void* arg) {
+  runJob((FalconJob*)arg);
+  vTaskDelete(nullptr);
+}
+
+static bool runInBigTask(FalconJob* job) {
+  job->done = false;
+  if (xTaskCreate(jobTask, "falcon", 56 * 1024, job, 1, nullptr) != pdPASS) {
+    Serial.println("falcon: not enough free memory for its stack");
+    return false;
+  }
+  while (!job->done) delay(10);  // Bluetooth runs in its own task meanwhile
+  return job->ok;
+}
+#else
+static bool runInBigTask(FalconJob* job) {  // computer tests: plenty of stack already
+  runJob(job);
+  return job->ok;
+}
+#endif
+
+bool falconWalletPublicKey(uint8_t publicKey[kFalconPublicKeySize]) {
+  FalconJob job = {nullptr, 0, publicKey, nullptr, false, false};
+  return runInBigTask(&job);
+}
+
+bool falconWalletSign(const uint8_t* message, size_t len, uint8_t signature[kFalconSignatureSize]) {
+  FalconJob job = {message, len, nullptr, signature, false, false};
+  return runInBigTask(&job);
 }
 
 #if defined(ARDUINO) && defined(FALCON_SELFTEST)

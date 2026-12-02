@@ -28,6 +28,7 @@
 #include "rgb_led.h"
 #include "seed_store.h"
 #include "tx_decode.h"
+#include "vault_msg.h"
 #include "ui_kit.h"
 
 
@@ -50,6 +51,10 @@ lv_obj_t* gCountdown = nullptr;
 lv_obj_t* gTopBar = nullptr;
 lv_obj_t* gSigLabel = nullptr;  // receipt row that gets the signature after signing
 TxSummary gLastTx;              // what was just signed, for the receipt
+// A vault request reuses the send screen with its own words (nullptr = a normal send).
+const char* gVaultTitle = nullptr;  // "Vault spend" instead of "Send"
+const char* gVaultCard = nullptr;   // the label above the address
+bool gVaultNoAmount = false;        // stop / new key / close move no amount
 bool gResultOpen = false;       // receipt on screen
 bool gDoneTapped = false;
 uint32_t gResultShownAt = 0;
@@ -344,7 +349,7 @@ void showSignScreen(const TxSummary& tx) {
     gHoldMs = kHoldKnownMs;
   } else if (known) {
     char addr[45], grouped[64];
-    text(scr, "Send", &inter_12, kMuted, 16, 30);
+    text(scr, gVaultTitle ? gVaultTitle : "Send", &inter_12, kMuted, 16, 30);
     // "12.5 USDC". A token we don't know by name: just the amount here, and an amber line
     // under it with its address, so a fake "USDC" can never pass for the real one.
     char symbol[24];
@@ -358,7 +363,9 @@ void showSignScreen(const TxSummary& tx) {
     }
     // The big font fits about 12 letters; a longer amount gets the smaller one.
     bool longAmount = strlen(buf) > 12;
-    text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
+    if (!gVaultNoAmount) {
+      text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
+    }
     int cardY = 86;
     char line[64];
     if (!named) {
@@ -368,7 +375,7 @@ void showSignScreen(const TxSummary& tx) {
     } else if (listed) {  // the name is Jupiter's word, not Sigly's own list
       text(scr, "Name from Jupiter's verified list", &inter_12, kAmber, 16, 82);
       cardY = 104;
-    } else {
+    } else if (!gVaultNoAmount) {
       valueLine(tx, line, sizeof line);
       if (line[0] != '\0') {
         text(scr, line, &inter_12, kMuted, 16, 82);
@@ -383,7 +390,7 @@ void showSignScreen(const TxSummary& tx) {
     lv_obj_set_style_pad_bottom(card, 10, 0);
     // A token send to an account whose owner the transaction doesn't name: say so honestly.
     bool tokenAccount = tx.kind == TxSummary::kTokenTransfer && tx.toIsTokenAccount;
-    text(card, tokenAccount ? "To token account \xC2\xB7 check groups" : "To \xC2\xB7 check every group",
+    text(card, gVaultCard ? gVaultCard : tokenAccount ? "To token account \xC2\xB7 check groups" : "To \xC2\xB7 check every group",
          &inter_12, kMuted, 10, 8);
     base58Encode(tx.to, addr);
     groupAddress(addr, grouped, sizeof grouped);
@@ -1886,11 +1893,57 @@ void uiShowSignature(const uint8_t signature[64]) {
   lv_timer_handler();
 }
 
+static bool askHuman(const TxSummary& tx);
+
 bool uiApprove(const uint8_t* message, size_t len) {
   logHex(">>> SIGN REQUEST, message", message, len);
 
   TxSummary tx;
   decodeTransaction(message, len, &tx);  // tx.valid says whether it made sense
+  return askHuman(tx);
+}
+
+bool uiApproveVault(const uint8_t* message, size_t len) {
+  logHex(">>> VAULT REQUEST (Falcon)", message, len);
+  VaultRequest req;
+  if (!parseVaultMessage(message, len, &req)) return false;  // apdu.cpp checked already
+  // Shown with the send screen: a SOL amount and an address to check group by group.
+  TxSummary tx;
+  memset(&tx, 0, sizeof tx);
+  tx.valid = true;
+  tx.kind = TxSummary::kSolTransfer;
+  tx.lamports = req.lamports;
+  memcpy(tx.from, req.vault, 32);
+  memcpy(tx.to, req.to, 32);
+  tx.feeLamports = 10000;  // the two transactions a vault action takes, 5,000 each
+  gVaultNoAmount = req.kind != VaultRequest::kSpend;
+  switch (req.kind) {
+    case VaultRequest::kSpend:
+      gVaultTitle = "Vault spend \xC2\xB7 Falcon";
+      gVaultCard = nullptr;
+      break;
+    case VaultRequest::kStopRescue:
+      gVaultTitle = "Stop the rescue of vault";
+      gVaultCard = "Vault \xC2\xB7 check every group";
+      break;
+    case VaultRequest::kNewRescueKey:
+      gVaultTitle = "New paper rescue key";
+      gVaultCard = "Key fingerprint \xC2\xB7 match your paper";
+      break;
+    case VaultRequest::kClose:
+      gVaultTitle = "Close vault, deposit back to";
+      gVaultCard = "To \xC2\xB7 check every group";
+      break;
+  }
+  bool ok = askHuman(tx);
+  gVaultTitle = nullptr;
+  gVaultCard = nullptr;
+  gVaultNoAmount = false;
+  return ok;
+}
+
+// Shows the request and waits for press and hold (yes), BOOT or the timeout (no).
+static bool askHuman(const TxSummary& tx) {
   gLastTx = tx;
   leaveIdle();
   gAwaitingSig = false;

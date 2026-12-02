@@ -11,6 +11,9 @@
 //   E0 05  Solana: get public key for a derivation path
 //   E0 06  Solana: sign transaction        -> asks the human, then signs
 //   E0 07  Solana: sign off-chain message  -> asks the human, then signs
+//   E0 40  Fortress: the wallet's Falcon-512 public key (897 bytes)
+//   E0 41  Fortress: Falcon-sign a vault request (vault_msg.h) -> asks the human, then signs
+//          (666 bytes). Our own commands: the Ledger Solana app has nothing at 0x40/0x41.
 // Anything else is logged and answered "unknown instruction" (0x6D00), so the serial
 // log tells us exactly which extra commands a wallet expects.
 
@@ -21,6 +24,11 @@ size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap);
 // Returns true = sign, false = refuse. Without a callback, everything is refused.
 typedef bool (*ApprovalFn)(const uint8_t* message, size_t len);
 void setApprovalCallback(ApprovalFn fn);
+
+// Who decides whether to Falcon-sign a vault request (E0 41). Separate from the one above so
+// the screen can say "Vault spend" instead of decoding it as a Solana transaction.
+// Without a callback, every vault request is refused.
+void setVaultApprovalCallback(ApprovalFn fn);
 
 // Told about every signature right after it is made (the CYD shows it on the receipt).
 // Optional. A Solana transaction's id is its first signature, in base58.
