@@ -30,6 +30,10 @@ void setApprovalCallback(ApprovalFn fn);
 // Without a callback, every vault request is refused.
 void setVaultApprovalCallback(ApprovalFn fn);
 
+// Told when an approved vault request is done: true = Falcon signature made. Optional.
+typedef void (*VaultSignedFn)(bool ok);
+void setVaultSignedCallback(VaultSignedFn fn);
+
 // Told about every signature right after it is made (the CYD shows it on the receipt).
 // Optional. A Solana transaction's id is its first signature, in base58.
 typedef void (*SignedFn)(const uint8_t signature[64]);

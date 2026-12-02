@@ -94,6 +94,9 @@ static void runJob(FalconJob* job) {
   job->done = true;
 }
 
+static void (*gWaitHook)() = nullptr;
+void setFalconWaitHook(void (*hook)()) { gWaitHook = hook; }
+
 #ifdef ARDUINO
 #include <Arduino.h>
 
@@ -108,7 +111,12 @@ static bool runInBigTask(FalconJob* job) {
     Serial.println("falcon: not enough free memory for its stack");
     return false;
   }
-  while (!job->done) delay(10);  // Bluetooth runs in its own task meanwhile
+  // Bluetooth runs in its own task meanwhile. The hook keeps the screen moving, so two
+  // seconds of maths don't look like a frozen device.
+  while (!job->done) {
+    if (gWaitHook) gWaitHook();
+    delay(10);
+  }
   return job->ok;
 }
 #else

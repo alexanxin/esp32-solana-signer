@@ -53,6 +53,8 @@ void setup() {
   setApprovalCallback(uiApprove);  // signing asks the touchscreen: press and hold
   setSignedCallback(uiShowSignature);  // and the receipt shows the signature
   setVaultApprovalCallback(uiApproveVault);  // vault requests: their own screen
+  setVaultSignedCallback(uiVaultSigned);     // ...and their own receipt
+  setFalconWaitHook(uiFalconTick);           // spin the ring while Falcon does its maths
   uiBegin(DEVICE_NAME);
 #else
   setApprovalCallback(waitForApproval);  // no screen: signing asks the BOOT button

@@ -55,6 +55,10 @@ TxSummary gLastTx;              // what was just signed, for the receipt
 const char* gVaultTitle = nullptr;  // "Vault spend" instead of "Send"
 const char* gVaultCard = nullptr;   // the label above the address
 bool gVaultNoAmount = false;        // stop / new key / close move no amount
+const char* gVaultDesc = nullptr;   // one plain sentence: what this really does
+char gVaultFooter[48] = "";         // "Vault ABCD...WXYZ · action #7": match it with Tally
+bool gLastIsVault = false;          // the receipt is for a vault request
+VaultRequest gLastVault;            // ...this one
 bool gResultOpen = false;       // receipt on screen
 bool gDoneTapped = false;
 uint32_t gResultShownAt = 0;
@@ -189,8 +193,14 @@ void overlaySigning() {
   lv_obj_set_style_arc_color(gBigArc, gAccent, LV_PART_MAIN);
   lv_obj_set_style_arc_color(gBigArc, gAccent, LV_PART_INDICATOR);
   lv_arc_set_value(gBigArc, 100);
-  lv_label_set_text(gOvTitle, "Signing...");
-  lv_label_set_text(gOvBody, "Sending the signature to your phone.");
+  if (gVaultTitle != nullptr) {  // Falcon takes ~2 s: say so, and uiFalconTick() spins the ring
+    lv_arc_set_value(gBigArc, 25);
+    lv_label_set_text(gOvTitle, "Signing with Falcon...");
+    lv_label_set_text(gOvBody, "Quantum-safe signature. About 2 seconds.");
+  } else {
+    lv_label_set_text(gOvTitle, "Signing...");
+    lv_label_set_text(gOvBody, "Sending the signature to your phone.");
+  }
   lv_obj_align(gOvTitle, LV_ALIGN_TOP_MID, 0, 194);
 }
 
@@ -368,6 +378,12 @@ void showSignScreen(const TxSummary& tx) {
     }
     int cardY = 86;
     char line[64];
+    if (gVaultNoAmount && gVaultDesc != nullptr) {
+      // No amount to show, so the space says in plain words what signing will do.
+      lv_obj_t* d = text(scr, gVaultDesc, &inter_12, kText, 16, 48, 208);
+      lv_obj_update_layout(d);
+      cardY = lv_obj_get_y(d) + lv_obj_get_height(d) + 10;
+    }
     if (!named) {
       snprintf(line, sizeof line, "Unknown token %s", symbol);
       text(scr, line, &inter_12, kAmber, 16, 82);
@@ -495,7 +511,10 @@ void showSignScreen(const TxSummary& tx) {
     gHoldMs = kHoldUnknownMs;
   }
 
-  if (known && swap && tx.feePaidByOther && !(tx.risks & kRiskHighFee)) {
+  if (gVaultFooter[0] != '\0') {
+    // A vault request: the vault and the action number, the same two things Tally shows.
+    text(scr, gVaultFooter, &inter_12, kMuted, 16, feeY);
+  } else if (known && swap && tx.feePaidByOther && !(tx.risks & kRiskHighFee)) {
     text(scr, "Network fee  paid by the app", &inter_12, kMuted, 16, feeY);
   } else if (known) {
     char fee[24];
@@ -836,7 +855,8 @@ void showResult(Decision d, bool timedOut) {
   gSigLabel = nullptr;
   bool ok = d == kApproved;
   const char* title = ok ? "Signed" : timedOut ? "Timed out" : "Rejected";
-  const char* body = ok        ? "Your wallet is sending it now. Check for confirmation there."
+  const char* body = ok && gLastIsVault ? "Your phone sends it to the vault now. Check Tally to confirm."
+                     : ok        ? "Your wallet is sending it now. Check for confirmation there."
                      : timedOut ? "No answer in 30 s, so nothing was signed."
                                 : "Nothing was signed. Your wallet shows it as cancelled.";
   lv_color_t color = ok ? kLime : timedOut ? kMuted : kOrange;
@@ -849,7 +869,26 @@ void showResult(Decision d, bool timedOut) {
   lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 112);
 
-  if (ok && gLastTx.valid) {  // the receipt: what you just signed
+  if (ok && gLastIsVault) {  // the vault receipt: same words as the approve screen
+    char buf[24], val[48] = "", addr[45];
+    lv_obj_t* card = box(scr, 16, 150, 208, 100, kCard, 8);
+    switch (gLastVault.kind) {
+      case VaultRequest::kSpend:
+        formatSol(gLastVault.lamports, buf);
+        snprintf(val, sizeof val, "send %s SOL", buf);
+        break;
+      case VaultRequest::kStopRescue: snprintf(val, sizeof val, "stop the rescue"); break;
+      case VaultRequest::kNewRescueKey: snprintf(val, sizeof val, "new rescue key"); break;
+      case VaultRequest::kClose: snprintf(val, sizeof val, "close the vault"); break;
+    }
+    receiptRow(card, 8, "Action", val, kText);
+    base58Encode(gLastVault.vault, addr);
+    shortB58(addr, val, sizeof val);
+    receiptRow(card, 30, "Vault", val, kLime);
+    snprintf(val, sizeof val, "#%llu", (unsigned long long)gLastVault.counter);
+    receiptRow(card, 52, "Action number", val, kText);
+    receiptRow(card, 74, "Signature", "Falcon-512", kLime);
+  } else if (ok && gLastTx.valid) {  // the receipt: what you just signed
     char buf[48], val[48], addr[45];
     lv_obj_t* card = box(scr, 16, 150, 208, 100, kCard, 8);
     if (gLastTx.kind == TxSummary::kSwap) {
@@ -1900,6 +1939,7 @@ bool uiApprove(const uint8_t* message, size_t len) {
 
   TxSummary tx;
   decodeTransaction(message, len, &tx);  // tx.valid says whether it made sense
+  gLastIsVault = false;
   return askHuman(tx);
 }
 
@@ -1917,29 +1957,63 @@ bool uiApproveVault(const uint8_t* message, size_t len) {
   memcpy(tx.to, req.to, 32);
   tx.feeLamports = 10000;  // the two transactions a vault action takes, 5,000 each
   gVaultNoAmount = req.kind != VaultRequest::kSpend;
+  // The words below are the whole point of this screen: what signing really does, in plain
+  // language. Tally shows the same title, vault and action number, so the two can be compared.
   switch (req.kind) {
     case VaultRequest::kSpend:
-      gVaultTitle = "Vault spend \xC2\xB7 Falcon";
-      gVaultCard = nullptr;
+      gVaultTitle = "Send from your vault \xC2\xB7 Falcon";
+      gVaultCard = nullptr;  // the normal "To · check every group"
+      gVaultDesc = nullptr;  // the amount and address say it all
       break;
     case VaultRequest::kStopRescue:
-      gVaultTitle = "Stop the rescue of vault";
+      gVaultTitle = "Stop the rescue";
+      gVaultDesc = "Someone started moving everything to your rescue address. Approve only if it "
+                   "wasn't you.";
       gVaultCard = "Vault \xC2\xB7 check every group";
       break;
     case VaultRequest::kNewRescueKey:
       gVaultTitle = "New paper rescue key";
-      gVaultCard = "Key fingerprint \xC2\xB7 match your paper";
+      gVaultDesc = "Your old paper key stops working once this is signed. Keep the new paper safe "
+                   "first.";
+      gVaultCard = "New key fingerprint \xC2\xB7 match your paper";
       break;
     case VaultRequest::kClose:
-      gVaultTitle = "Close vault, deposit back to";
-      gVaultCard = "To \xC2\xB7 check every group";
+      gVaultTitle = "Close the vault";
+      gVaultDesc = "Only an empty vault can close. Its rent deposit goes back to this address.";
+      gVaultCard = "Deposit back to \xC2\xB7 check every group";
       break;
   }
+  char vaultAddr[45], vaultShort[24];
+  base58Encode(req.vault, vaultAddr);
+  shortB58(vaultAddr, vaultShort, sizeof vaultShort);
+  snprintf(gVaultFooter, sizeof gVaultFooter, "Vault %s \xC2\xB7 action #%llu", vaultShort,
+           (unsigned long long)req.counter);
+  gLastVault = req;
+  gLastIsVault = true;
   bool ok = askHuman(tx);
   gVaultTitle = nullptr;
   gVaultCard = nullptr;
+  gVaultDesc = nullptr;
+  gVaultFooter[0] = '\0';
   gVaultNoAmount = false;
   return ok;
+}
+
+void uiVaultSigned(bool ok) {
+  lv_arc_set_rotation(gBigArc, 270);  // back to where the hold ring starts
+  if (!gAwaitingSig) return;
+  showResult(ok ? kApproved : kRejected, false);
+  gResultOpen = true;
+  gDoneTapped = false;
+  gResultShownAt = millis();
+  lv_timer_handler();
+}
+
+void uiFalconTick() {
+  if (!gAwaitingSig || gBigArc == nullptr) return;
+  // A quarter ring going round, about one turn a second: "busy, not frozen".
+  lv_arc_set_rotation(gBigArc, (270 + (millis() % 1000) * 360 / 1000) % 360);
+  lv_timer_handler();
 }
 
 // Shows the request and waits for press and hold (yes), BOOT or the timeout (no).

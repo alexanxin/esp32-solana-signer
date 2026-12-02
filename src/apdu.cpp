@@ -79,6 +79,7 @@ size_t gSignPathLen = 0;
 bool gCollecting = false;
 ApprovalFn gApprove = nullptr;
 ApprovalFn gVaultApprove = nullptr;
+VaultSignedFn gVaultSigned = nullptr;  // optional: the CYD opens its receipt
 SignedFn gSigned = nullptr;
 
 size_t sign(uint8_t p2, const uint8_t* data, size_t dataLen, uint8_t* out) {
@@ -135,13 +136,16 @@ size_t falconSignVault(const uint8_t* data, size_t dataLen, uint8_t* out, size_t
   if (gVaultApprove == nullptr || !gVaultApprove(data, dataLen)) {
     return putSw(out, 0, SW_USER_REFUSED);
   }
-  if (!falconWalletSign(data, dataLen, out)) return putSw(out, 0, SW_USER_REFUSED);
+  bool ok = falconWalletSign(data, dataLen, out);
+  if (gVaultSigned) gVaultSigned(ok);
+  if (!ok) return putSw(out, 0, SW_USER_REFUSED);
   return putSw(out, kFalconSignatureSize, SW_OK);
 }
 
 }  // namespace
 
 void setVaultApprovalCallback(ApprovalFn fn) { gVaultApprove = fn; }
+void setVaultSignedCallback(VaultSignedFn fn) { gVaultSigned = fn; }
 
 void setApprovalCallback(ApprovalFn fn) { gApprove = fn; }
 void setSignedCallback(SignedFn fn) { gSigned = fn; }
