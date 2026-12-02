@@ -71,7 +71,16 @@ bool falconVerify(const uint8_t publicKey[kFalconPublicKeySize], const uint8_t* 
 #include <Arduino.h>
 
 static void selfTestTask(void*) {
-  static uint8_t pk[kFalconPublicKeySize], sk[kFalconSecretKeySize], sig[kFalconSignatureSize];
+  // On the heap, not "static": static memory (DRAM) on the CYD is already full.
+  uint8_t* buf = (uint8_t*)malloc(kFalconPublicKeySize + kFalconSecretKeySize + kFalconSignatureSize);
+  if (!buf) {
+    Serial.println("FALCON no memory for keys");
+    vTaskDelete(nullptr);
+    return;
+  }
+  uint8_t* pk = buf;
+  uint8_t* sk = pk + kFalconPublicKeySize;
+  uint8_t* sig = sk + kFalconSecretKeySize;
   uint8_t seed[64];
   for (int i = 0; i < 64; i++) seed[i] = (uint8_t)i;  // public test seed, not a wallet
   const uint8_t msg[] = "fortress-spend self test";
@@ -86,7 +95,8 @@ static void selfTestTask(void*) {
                 k ? "ok" : "FAIL", (unsigned long)(t1 - t0), s ? "ok" : "FAIL",
                 (unsigned long)(t2 - t1), (unsigned)used, v ? "ok" : "FAIL",
                 (unsigned)uxTaskGetStackHighWaterMark(nullptr));
-  crypto_wipe(sk, sizeof sk);
+  crypto_wipe(sk, kFalconSecretKeySize);
+  free(buf);
   vTaskDelete(nullptr);
 }
 
