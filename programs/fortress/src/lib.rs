@@ -24,8 +24,8 @@
 //!                   first call: the buffer holds the 1,088-byte Winternitz signature (from
 //!                   byte 34). Starts the slow clock, or pays at once if frozen.
 //!                   later call: once the delay has passed, pays everything to the rescue address
-//!   7 AddCanary     [vault (w), owner (s)]                 data: [7, canary 32]
-//!   8 TripCanary    [vault (w), canary (s)]                data: [8]   freezes the vault
+//!   7 AddCanary     [vault (w), owner (s)]                 data: [7, canary_hash(secret) 32]
+//!   8 TripCanary    [vault (w), anyone (s)]                data: [8, canary secret 32]   freezes
 //!   9 StopRescue    [vault (w), owner (s), buffer]         data: [9]   Falcon-signed
 //!  10 SetRescueKey  [vault (w), owner (s), buffer]         data: [10, new key hash 32]   Falcon-signed
 #![cfg_attr(target_os = "solana", no_std)]
@@ -251,7 +251,10 @@ mod program {
                 let canary: vault::Key = args.get(0..32).ok_or(ProgramError::InvalidInstructionData)?.try_into().unwrap();
                 v.add_canary(&who, canary).map_err(rule_error)?;
             }
-            8 => v.trip_canary(&who).map_err(rule_error)?,
+            8 => {
+                let secret: vault::Key = args.get(0..32).ok_or(ProgramError::InvalidInstructionData)?.try_into().unwrap();
+                v.trip_canary(&secret).map_err(rule_error)?;
+            }
             9 | 10 => {
                 let [buf, ..] = rest else {
                     return Err(ProgramError::NotEnoughAccountKeys);

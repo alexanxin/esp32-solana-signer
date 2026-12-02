@@ -1,7 +1,12 @@
 //! Makes a test case for the devnet measurement: a fresh Falcon-512 key pair, a message and
 //! its signature, written as the body of a signature buffer (see src/buffer.rs), so the client
 //! uploads it byte for byte.  Run: cargo run --release --example make_fixture
-use fortress::buffer;
+#[allow(dead_code)]
+#[path = "../src/buffer.rs"]
+mod buffer;
+#[allow(dead_code)]
+#[path = "../src/falcon.rs"]
+mod falcon;
 use pqcrypto_traits::sign::{DetachedSignature, PublicKey};
 
 fn main() {
@@ -14,7 +19,7 @@ fn main() {
     let s = pqcrypto_falcon::falcon512::detached_sign(&msg, &sk);
     let mut sig = vec![0u8; 666]; // compressed, padded with zeros
     sig[..s.as_bytes().len()].copy_from_slice(s.as_bytes());
-    assert!(fortress::falcon::verify(&vk, &sig, &msg));
+    assert!(falcon::verify(&vk, &sig, &msg));
 
     let mut body = vec![0u8; buffer::SIZE - buffer::MSG_LEN];
     body[0..2].copy_from_slice(&(msg.len() as u16).to_le_bytes());

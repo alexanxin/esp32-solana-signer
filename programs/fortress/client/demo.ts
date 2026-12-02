@@ -5,7 +5,7 @@
 //
 // Uses your Solana CLI wallet (~/.config/solana/id.json) as the owner and fee payer.
 // Makes a fresh "paper wallet" (the rescue ADDRESS, a normal Solana wallet you can import into
-// Phantom) and a canary key, saved next to this file so you can look at them. The rescue KEY is
+// Phantom) and a canary secret, saved next to this file so you can look at them. The rescue KEY is
 // separate: a quantum-safe one-time Winternitz key (client/rescue.seed) that can only say
 // "move everything to the paper wallet". Costs about 1 devnet SOL; the rescue at the end sends
 // it to the paper wallet. The rescue delay is 10 seconds here (7 days in real use).
@@ -19,6 +19,7 @@ import {
   TransactionInstruction, sendAndConfirmTransaction, type Signer,
 } from "@solana/web3.js";
 import { execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -79,10 +80,10 @@ async function send(label: string, i: TransactionInstruction, signers: Signer[] 
 async function main() {
   const vault = Keypair.generate();
   const paper = Keypair.generate();
-  const canary = Keypair.generate();
+  const canary = randomBytes(32); // a tripwire secret: revealing it freezes the vault
   const shop = Keypair.generate().publicKey;
   writeFileSync(new URL("./paper-wallet.json", import.meta.url), JSON.stringify([...paper.secretKey]));
-  writeFileSync(new URL("./canary.json", import.meta.url), JSON.stringify([...canary.secretKey]));
+  writeFileSync(new URL("./canary.txt", import.meta.url), canary.toString("hex"));
   console.log("vault  ", vault.publicKey.toBase58());
   console.log("paper  ", paper.publicKey.toBase58(), "(rescue)");
 
@@ -169,8 +170,11 @@ async function main() {
   await falconUpload(await tagged("fortress-rskey", newKey));
   await send("owner sets a new paper key (Falcon)", ix(10, [[v, false, true], [owner.publicKey, true, false], [buf.publicKey, false, false]], newKey), [], 400_000);
 
-  await send("add a canary", ix(7, [[v, false, true], [owner.publicKey, true, false]], canary.publicKey.toBuffer()));
-  await send("canary signs: freeze", ix(8, [[v, false, true], [canary.publicKey, true, false]]), [canary]);
+  // The vault only learns the canary's hash. Revealing the secret (anyone can) freezes it.
+  const canaryHash = createHash("sha256").update("fortress-canary").update(canary).digest();
+  await send("add a canary (its hash)", ix(7, [[v, false, true], [owner.publicKey, true, false]], canaryHash));
+  await send("reveal a wrong secret", ix(8, [[v, false, true], [owner.publicKey, true, false]], randomBytes(32)));
+  await send("reveal the canary secret: freeze", ix(8, [[v, false, true], [owner.publicKey, true, false]], canary));
   await spend("spend 0.01 SOL while frozen", sol(0.01));
   await uploadRescueSig();
   await send("rescue with the new paper key (frozen: pays at once)", rescueIx(), [], 1_400_000);

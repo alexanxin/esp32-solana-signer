@@ -5,7 +5,10 @@
 //! And the Winternitz rescue key, the "paper" one (its whole secret is one 32-byte seed):
 //!   ... -- wots-keygen <dir>                     writes rescue.seed, prints the key hash (hex)
 //!   ... -- wots-sign <dir> <vault hex> <dest hex>  prints the 1,088-byte rescue signature (hex)
-use fortress::winternitz::{self, offline, CHAINS};
+#[allow(dead_code)]
+#[path = "../src/winternitz.rs"]
+mod winternitz;
+use winternitz::{offline, CHAINS};
 use pqcrypto_traits::sign::{DetachedSignature, PublicKey, SecretKey};
 
 fn main() {

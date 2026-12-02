@@ -7,7 +7,10 @@
 //!      everything to the rescue address set at setup, and nowhere else. It is slow on purpose:
 //!      it waits `rescue_delay` (7 days in real use), and the owner can stop it meanwhile. Once a
 //!      canary has frozen the vault, rescue is instant.
-//!   4. Canaries: decoy keys. If one ever signs, the vault freezes and only rescue works.
+//!   4. Canaries: tripwire secrets. Each is a random 32-byte secret; the vault stores only its
+//!      hash. Hide them where only a thief would look (a fake "seed backup" note, a decoy
+//!      wallet file). Whoever reveals one freezes the vault, and then only rescue works. A
+//!      watcher bot can hold a copy and reveal it the moment a decoy wallet moves.
 //!
 //! Money is counted in micro-dollars (1 USD = 1_000_000), so there are no fractions. The dollar
 //! value of a spend is worked out from a price feed by the instruction that calls `spend`.
@@ -18,9 +21,9 @@
 //!   64..72    daily limit, micro-USD
 //!   72..80    spent so far today, micro-USD
 //!   80..88    when "today" started, unix seconds
-//!   88        frozen: 1 after a canary signed
+//!   88        frozen: 1 after a canary secret was revealed
 //!   89        how many canaries are set (0..=3)
-//!   90..186   up to 3 canary keys
+//!   90..186   up to 3 canary hashes, canary_hash(secret)
 //!   186       1 once set up (a fresh account is all zeros)
 //!   187       1 while a big withdrawal is waiting (one at a time)
 //!   188..220  where the waiting withdrawal goes
@@ -268,10 +271,10 @@ impl Vault {
         Ok(())
     }
 
-    /// Rule 4: a canary key signed, so someone has found your decoys. Freeze.
-    pub fn trip_canary(&mut self, signer: &Key) -> Result<(), VaultError> {
+    /// Rule 4: someone revealed a canary secret, so your decoys were found. Freeze.
+    pub fn trip_canary(&mut self, secret: &Key) -> Result<(), VaultError> {
         let n = self.canary_count as usize;
-        if !self.canaries[..n].contains(signer) {
+        if !self.canaries[..n].contains(&canary_hash(secret)) {
             return Err(VaultError::NotCanary);
         }
         self.frozen = true;
@@ -355,6 +358,12 @@ impl Vault {
     pub fn is_blank(b: &[u8]) -> bool {
         b.len() == SIZE && b[186] == 0
     }
+}
+
+/// What the vault stores for a canary: the hash, never the secret itself. Like a padlock
+/// photo: seeing it doesn't open anything, but the real key will match it.
+pub fn canary_hash(secret: &Key) -> Key {
+    solana_sha256_hasher::hashv(&[b"fortress-canary", secret]).to_bytes()
 }
 
 #[cfg(test)]
@@ -474,7 +483,7 @@ mod tests {
     #[test]
     fn a_canary_freezes_everything_but_rescue() {
         let mut v = vault();
-        v.add_canary(&OWNER, CANARY).unwrap();
+        v.add_canary(&OWNER, canary_hash(&CANARY)).unwrap();
         v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
         assert_eq!(v.trip_canary(&THIEF), Err(VaultError::NotCanary));
         v.trip_canary(&CANARY).unwrap();
@@ -489,7 +498,7 @@ mod tests {
     #[test]
     fn a_canary_during_a_slow_rescue_lets_it_finish_now() {
         let mut v = vault();
-        v.add_canary(&OWNER, CANARY).unwrap();
+        v.add_canary(&OWNER, canary_hash(&CANARY)).unwrap();
         v.start_rescue(T0).unwrap();
         v.trip_canary(&CANARY).unwrap();
         assert_eq!(v.stop_rescue(&OWNER), Err(VaultError::Frozen));
@@ -508,7 +517,7 @@ mod tests {
     #[test]
     fn layout_round_trip() {
         let mut v = vault();
-        v.add_canary(&OWNER, CANARY).unwrap();
+        v.add_canary(&OWNER, canary_hash(&CANARY)).unwrap();
         v.spend(&OWNER, SHOP, L, 42 * USD, T0).unwrap();
         v.spend(&OWNER, SHOP, 77, 2_000 * USD, T0).unwrap();
         v.set_rescue_key(&OWNER, [6; 32]).unwrap();

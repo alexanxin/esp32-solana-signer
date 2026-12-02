@@ -9,7 +9,9 @@ license = "MIT"
 publish = false
 
 [lib]
-crate-type = ["cdylib", "lib"]
+# cdylib only, so the release build gets link-time optimisation (cheaper to run). The
+# examples include the source files they need directly.
+crate-type = ["cdylib"]
 
 [dependencies]
 pinocchio = "0.12"
