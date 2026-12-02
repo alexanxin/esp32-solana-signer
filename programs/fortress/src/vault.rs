@@ -23,12 +23,20 @@
 //!   188..220  where the waiting withdrawal goes
 //!   220..228  how many lamports
 //!   228..236  when it unlocks, unix seconds
+//!   236..244  spend counter: goes up by one on every spend, so a signed spend can't be replayed
+//!   244..1268 the owner's Falcon-512 key, "prepared" (decoded once at setup, 1,024 bytes).
+//!             Read in place by the program; the Vault struct below leaves it out.
 
 pub const DAY_SECS: i64 = 86_400;
 pub const DELAY_SECS: i64 = 7 * DAY_SECS;
 pub const USD: u64 = 1_000_000;
 pub const MAX_CANARIES: usize = 3;
-pub const SIZE: usize = 236;
+pub const SIZE: usize = 1268;
+pub const FALCON_KEY: usize = 244;
+pub const FALCON_KEY_LEN: usize = 1024;
+/// The words the owner's Falcon key signs for a spend (see `spend_message`).
+pub const SPEND_TAG: &[u8; 14] = b"fortress-spend";
+pub const SPEND_MSG_LEN: usize = 14 + 32 + 32 + 8 + 8;
 
 pub type Key = [u8; 32];
 
@@ -43,6 +51,7 @@ pub struct Vault {
     pub canaries: [Key; MAX_CANARIES],
     pub canary_count: u8,
     pub pending: Option<Pending>,
+    pub spend_count: u64,
 }
 
 /// A big withdrawal waiting out its 7 days.
@@ -86,6 +95,7 @@ impl Vault {
             canaries: [[0; 32]; MAX_CANARIES],
             canary_count: 0,
             pending: None,
+            spend_count: 0,
         }
     }
 
@@ -106,6 +116,7 @@ impl Vault {
         match self.spent_today_usd.checked_add(usd) {
             Some(total) if total <= self.daily_limit_usd => {
                 self.spent_today_usd = total;
+                self.spend_count += 1;
                 Ok(Decision::SendNow)
             }
             _ => {
@@ -114,6 +125,7 @@ impl Vault {
                 }
                 let unlock_at = now + DELAY_SECS;
                 self.pending = Some(Pending { to, lamports, unlock_at });
+                self.spend_count += 1;
                 Ok(Decision::Wait { unlock_at })
             }
         }
@@ -203,6 +215,7 @@ impl Vault {
         out[188..220].copy_from_slice(&p.to);
         out[220..228].copy_from_slice(&p.lamports.to_le_bytes());
         out[228..236].copy_from_slice(&p.unlock_at.to_le_bytes());
+        out[236..244].copy_from_slice(&self.spend_count.to_le_bytes());
         Ok(())
     }
 
@@ -226,7 +239,20 @@ impl Vault {
             } else {
                 None
             },
+            spend_count: u64_at(236),
         })
+    }
+
+    /// What the owner's Falcon key must sign to spend: tag, vault, destination, lamports and
+    /// the spend counter. The counter makes each signature good for one spend only.
+    pub fn spend_message(vault: &Key, to: &Key, lamports: u64, count: u64) -> [u8; SPEND_MSG_LEN] {
+        let mut m = [0u8; SPEND_MSG_LEN];
+        m[0..14].copy_from_slice(SPEND_TAG);
+        m[14..46].copy_from_slice(vault);
+        m[46..78].copy_from_slice(to);
+        m[78..86].copy_from_slice(&lamports.to_le_bytes());
+        m[86..94].copy_from_slice(&count.to_le_bytes());
+        m
     }
 
     /// True for a fresh, all-zero account that nobody has set up yet.
@@ -304,6 +330,26 @@ mod tests {
     }
 
     #[test]
+    fn every_spend_moves_the_counter() {
+        let mut v = vault();
+        v.spend(&OWNER, SHOP, L, USD, T0).unwrap();
+        v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
+        assert_eq!(v.spend_count, 2);
+        assert_eq!(v.spend(&THIEF, SHOP, L, USD, T0), Err(VaultError::NotOwner));
+        assert_eq!(v.spend_count, 2);
+    }
+
+    #[test]
+    fn spend_message_names_everything() {
+        let m = Vault::spend_message(&[3; 32], &SHOP, 77, 9);
+        assert_eq!(&m[0..14], b"fortress-spend");
+        assert_eq!(&m[14..46], &[3; 32]);
+        assert_eq!(&m[46..78], &SHOP);
+        assert_eq!(&m[78..86], &77u64.to_le_bytes());
+        assert_eq!(&m[86..94], &9u64.to_le_bytes());
+    }
+
+    #[test]
     fn only_the_owner_spends() {
         let mut v = vault();
         assert_eq!(v.spend(&THIEF, SHOP, L, USD, T0), Err(VaultError::NotOwner));
@@ -346,13 +392,13 @@ mod tests {
         v.add_canary(&OWNER, CANARY).unwrap();
         v.spend(&OWNER, SHOP, L, 42 * USD, T0).unwrap();
         v.spend(&OWNER, SHOP, 77, 2_000 * USD, T0).unwrap();
-        let mut b = [0u8; SIZE];
+        let mut b = vec![0u8; SIZE];
         assert!(Vault::is_blank(&b));
         v.to_bytes(&mut b).unwrap();
         assert!(!Vault::is_blank(&b));
         assert_eq!(Vault::from_bytes(&b), Ok(v));
         b[88] = 5;
         assert_eq!(Vault::from_bytes(&b), Err(VaultError::BadLayout));
-        assert_eq!(Vault::from_bytes(&[0u8; SIZE]), Err(VaultError::BadLayout));
+        assert_eq!(Vault::from_bytes(&vec![0u8; SIZE]), Err(VaultError::BadLayout));
     }
 }

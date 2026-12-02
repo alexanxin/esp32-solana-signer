@@ -15,16 +15,10 @@ crate-type = ["cdylib", "lib"]
 pinocchio = "0.12"
 pinocchio-log = "0.5"
 # Falcon-512 verify by Blueshift, built for Solana's virtual machine (no_std, no heap).
-solana-falcon512 = { version = "=0.2.1", optional = true }
-
-[features]
-# Falcon-512 verify. `cargo build-sbf --features falcon`; `cargo test --features falcon` runs
-# the host tests.
-falcon = ["dep:solana-falcon512"]
+solana-falcon512 = "=0.2.1"
 
 [[example]]
 name = "make_fixture"
-required-features = ["falcon"]
 
 [dev-dependencies]
 # Key generation and signing, for the host tests only (never in the program).

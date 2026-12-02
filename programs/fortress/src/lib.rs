@@ -12,8 +12,10 @@
 //! account this program owns: it holds the SOL and the rules' data. The client creates it
 //! (236 bytes, rent-exempt, owner = this program) and sets it up in the same transaction.
 //! Anyone can deposit with a normal SOL transfer to it.
-//!   2 InitVault     [vault (w), owner (signer)]           data: [2, rescue 32, daily limit u64 micro-USD]
-//!   3 Spend         [vault (w), owner (s), to (w), price]  data: [3, lamports u64]
+//!   2 InitVault     [vault (w), owner (signer), buffer]   data: [2, rescue 32, daily limit u64 micro-USD]
+//!                   the buffer holds the owner's Falcon-512 key
+//!   3 Spend         [vault (w), owner (s), to (w), price, buffer]  data: [3, lamports u64]
+//!                   the buffer holds a Falcon signature of Vault::spend_message (error 300 if not)
 //!                   within today's limit: sent now; over it: waits 7 days
 //!   4 RunPending    [vault (w), owner (s), to (w)]         data: [4]
 //!   5 CancelPending [vault (w), owner or rescue (s)]       data: [5]
@@ -23,22 +25,18 @@
 #![cfg_attr(target_os = "solana", no_std)]
 
 pub mod buffer;
-#[cfg(feature = "falcon")]
 pub mod falcon;
 pub mod price;
 pub mod vault;
 
 #[cfg(target_os = "solana")]
 mod program {
-    use crate::{buffer, price, vault};
-    #[cfg(feature = "falcon")]
-    use crate::falcon;
+    use crate::{buffer, falcon, price, vault};
     use pinocchio::{
         error::ProgramError,
         sysvars::{clock::Clock, rent::Rent, Sysvar},
         AccountView, Address, ProgramResult,
     };
-    #[cfg(feature = "falcon")]
     use pinocchio_log::log;
 
     // Solana programs run without Rust's standard library, so we pick the entry point, the
@@ -54,7 +52,6 @@ mod program {
     ) -> ProgramResult {
         match data.first() {
             Some(0) => write_buffer(program_id, accounts, &data[1..]),
-            #[cfg(feature = "falcon")]
             Some(1) => verify(program_id, accounts),
             Some(2..=8) => vault_ix(program_id, accounts, data),
             _ => Err(ProgramError::InvalidInstructionData),
@@ -95,6 +92,22 @@ mod program {
         Ok(())
     }
 
+    /// A signature buffer this program owns and the owner uploaded.
+    fn owner_buffer<'a>(
+        program_id: &Address,
+        buf: &'a AccountView,
+        owner: &vault::Key,
+    ) -> Result<pinocchio::account::Ref<'a, [u8]>, ProgramError> {
+        if !buf.owned_by(program_id) {
+            return Err(ProgramError::IncorrectProgramId);
+        }
+        let bytes = buf.try_borrow()?;
+        if bytes.len() != buffer::SIZE || bytes[buffer::UPLOADER..buffer::UPLOADER + 32] != owner[..] {
+            return Err(ProgramError::IllegalOwner);
+        }
+        Ok(bytes)
+    }
+
     fn u64_arg(d: &[u8]) -> Result<u64, ProgramError> {
         Ok(u64::from_le_bytes(d.get(0..8).ok_or(ProgramError::InvalidInstructionData)?.try_into().unwrap()))
     }
@@ -111,25 +124,48 @@ mod program {
         let now = Clock::get()?.unix_timestamp;
 
         if op == 2 {
-            // InitVault: only a blank account, and whoever signs becomes the owner.
+            // InitVault: only a blank account, and whoever signs becomes the owner. The owner's
+            // Falcon key comes from a signature buffer they uploaded (it is too big for the
+            // instruction itself), and is stored prepared.
+            let [buf, ..] = rest else {
+                return Err(ProgramError::NotEnoughAccountKeys);
+            };
             if args.len() != 40 || !vault::Vault::is_blank(&vault_acc.try_borrow()?) {
                 return Err(ProgramError::AccountAlreadyInitialized);
             }
             let rescue: vault::Key = args[0..32].try_into().unwrap();
             let v = vault::Vault::new(who, rescue, u64_arg(&args[32..])?, now);
-            return v.to_bytes(&mut vault_acc.try_borrow_mut()?).map_err(rule_error);
+            let bytes = owner_buffer(program_id, buf, &who)?;
+            let (falcon_key, _, _) = buffer::parts(&bytes).ok_or(ProgramError::InvalidAccountData)?;
+            let mut out = vault_acc.try_borrow_mut()?;
+            if !falcon::prepare(falcon_key, &mut out[vault::FALCON_KEY..vault::FALCON_KEY + vault::FALCON_KEY_LEN]) {
+                return Err(ProgramError::InvalidArgument);
+            }
+            return v.to_bytes(&mut out).map_err(rule_error);
         }
 
         let mut v = vault::Vault::from_bytes(&vault_acc.try_borrow()?).map_err(rule_error)?;
         match op {
             3 => {
-                let [to, price_acc, ..] = rest else {
+                let [to, price_acc, buf, ..] = rest else {
                     return Err(ProgramError::NotEnoughAccountKeys);
                 };
                 if !price_acc.owned_by(&Address::from(price::RECEIVER)) {
                     return Err(ProgramError::IllegalOwner);
                 }
                 let lamports = u64_arg(args)?;
+                // The quantum-safe half: the owner's Falcon key must have signed exactly this
+                // spend (vault, destination, amount, counter). Ed25519 is checked above.
+                if who == v.owner {
+                    let bytes = owner_buffer(program_id, buf, &who)?;
+                    let (_, sig, msg) = buffer::parts(&bytes).ok_or(ProgramError::InvalidAccountData)?;
+                    let want = vault::Vault::spend_message(&key(vault_acc), &key(to), lamports, v.spend_count);
+                    let stored = vault_acc.try_borrow()?;
+                    let falcon_key = &stored[vault::FALCON_KEY..vault::FALCON_KEY + vault::FALCON_KEY_LEN];
+                    if msg != want || !falcon::verify_prepared(falcon_key, sig, msg) {
+                        return Err(ProgramError::Custom(300));
+                    }
+                }
                 let usd = price::usd_micro(&price_acc.try_borrow()?, lamports, now)
                     .map_err(|e| ProgramError::Custom(200 + e as u32))?;
                 if v.spend(&who, key(to), lamports, usd, now).map_err(rule_error)? == vault::Decision::SendNow {
@@ -186,7 +222,6 @@ mod program {
         })
     }
 
-    #[cfg(feature = "falcon")]
     fn verify(program_id: &Address, accounts: &mut [AccountView]) -> ProgramResult {
         let [buf, ..] = accounts else {
             return Err(ProgramError::NotEnoughAccountKeys);
@@ -210,7 +245,7 @@ mod program {
     }
 }
 
-#[cfg(all(test, feature = "falcon"))]
+#[cfg(test)]
 mod tests {
     use super::{buffer, falcon};
 
