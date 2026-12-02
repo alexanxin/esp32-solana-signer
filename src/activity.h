@@ -52,17 +52,14 @@ int activityFromSignatures(JsonVariantConst result, const Activity& old, Activit
 
 // The batch request that asks getTransaction for every kPending item ("" when none).
 // Each question's "id" is the item's place in the list, so answers can come back in any order.
-// only >= 0: a plain (not batch) request for that one item, for RPCs that refuse batches.
-void activityDetailsBody(const Activity& a, char* out, size_t cap, int only = -1);
+void activityDetailsBody(const Activity& a, char* out, size_t cap);
 
 // Which parts of the batch answer to keep. A full getTransaction answer also has the program
 // logs, inner instructions, compute units...: often 5-10 KB each. The filter drops that while
 // the bytes arrive, so only balances, owners and simple transfers use RAM.
-// batch = false: the filter for one plain answer instead of an array of them.
-void activityDetailsFilter(JsonDocument& filter, bool batch = true);
+void activityDetailsFilter(JsonDocument& filter);
 
-// Applies the batch answer (an array of {"id":N,"result":{...}}), or one plain answer
-// {"id":N,"result":{...}}, for `owner` (your address).
+// Applies the batch answer (an array of {"id":N,"result":{...}}) for `owner` (your address).
 void activityApplyDetails(JsonVariantConst answer, const char* owner, Activity* a);
 
 // "now" / "5m ago" / "3h ago" / "2d ago" / "" (time unknown). now and t are unix times.

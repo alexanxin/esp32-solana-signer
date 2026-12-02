@@ -32,14 +32,3 @@ void bleTransportService();
 
 // True while a phone is connected (the Signer idle screen shows it).
 bool bleTransportConnected();
-
-// Pairing. The first time a phone connects, it and Sigly agree on a key, and both screens
-// show the same 6-digit code. You compare them and tap Pair on Sigly: a phone that never
-// got your OK can't send Sigly anything (the write characteristics need an encrypted,
-// authenticated link). A paired phone reconnects without asking again.
-// The C3 has no screen to show a code, so it pairs without one ("just works").
-
-// True while a phone waits for you to compare codes; *code is the 6-digit number.
-bool blePairingPending(uint32_t* code);
-// Your answer to the pending pairing: true = the codes match, pair.
-void blePairingAnswer(bool accept);

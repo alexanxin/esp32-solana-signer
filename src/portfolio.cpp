@@ -55,6 +55,30 @@ int twoDigits(double a) {
   return d < 2 ? 2 : (d > 12 ? 12 : d);
 }
 
+struct KnownToken {
+  const char* mint;
+  const char* symbol;
+};
+// Well-known mainnet tokens, so the list says "USDC" instead of "EPjF...". Anything else
+// shows its short mint: we'd rather show an honest address than a name a scammer picked.
+const KnownToken kKnown[] = {
+    {"So11111111111111111111111111111111111111112", "wSOL"},
+    {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "USDC"},
+    {"Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", "USDT"},
+    {"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "JUP"},
+    {"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "BONK"},
+    {"HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3", "PYTH"},
+    {"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", "JitoSOL"},
+    {"mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So", "mSOL"},
+    {"bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1", "bSOL"},
+    {"EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", "WIF"},
+    {"4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", "RAY"},
+    {"jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL", "JTO"},
+    {"7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs", "ETH"},
+    {"cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij", "BTC"},
+    {"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU", "USDC"},  // Circle's devnet USDC
+};
+
 // Circle's devnet USDC: no market knows it (devnet mints aren't the real ones), so it is
 // valued at $1, like the Tally app does. Everything else on devnet just shows its amount.
 const char* kDevnetUsdc = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
@@ -93,6 +117,12 @@ double gUsdPerEur = 0;
 
 }  // namespace
 
+const char* knownTokenSymbol(const char* mint) {
+  for (const KnownToken& k : kKnown) {
+    if (strcmp(k.mint, mint) == 0) return k.symbol;
+  }
+  return nullptr;
+}
 
 int watchChoiceCount() { return kChoiceCount; }
 const char* watchChoice(int i) { return i >= 0 && i < kChoiceCount ? kWatchChoices[i].symbol : ""; }
@@ -228,14 +258,6 @@ const Holding* portfolioFindWatch(const Portfolio& p, const char* mint) {
     if (sameMint(p.watch[i].mint, mint)) return &p.watch[i];
   }
   return nullptr;
-}
-
-double portfolioPriceOf(const Portfolio& p, const char* mint) {
-  const Holding* h = portfolioFindHeld(p, mint);
-  if (h != nullptr && h->priced) return h->usdPrice;
-  h = portfolioFindWatch(p, mint);  // not held, but maybe on the Market grid
-  if (h != nullptr && h->priced) return h->usdPrice;
-  return 0;
 }
 
 void pricePath(const Portfolio& p, char* out, size_t cap) {
@@ -387,89 +409,4 @@ void formatPercent(float pct, char* out, size_t cap, bool* up) {
     return;
   }
   snprintf(out, cap, "%s %.1f%%", *up ? "\xE2\x96\xB2" : "\xE2\x96\xBC", a);
-}
-
-void jupiterTokensFilter(JsonDocument& filter) {
-  filter.clear();
-  JsonObject one = filter.add<JsonObject>();
-  one["id"] = true;  // the mint
-  one["symbol"] = true;
-  one["decimals"] = true;
-  one["isVerified"] = true;
-}
-
-// Is `mint` one of the comma-separated `csv`?
-static bool inList(const char* csv, const char* mint) {
-  size_t n = strlen(mint);
-  if (csv == nullptr || n == 0) return false;
-  for (const char* p = strstr(csv, mint); p != nullptr; p = strstr(p + 1, mint)) {
-    bool startOk = p == csv || p[-1] == ',';
-    bool endOk = p[n] == '\0' || p[n] == ',';
-    if (startOk && endOk) return true;
-  }
-  return false;
-}
-
-int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap,
-                     const char* yours) {
-  for (JsonVariantConst t : answer.as<JsonArrayConst>()) {
-    bool mine = inList(yours, t["id"] | "");
-    if (!mine && !(t["isVerified"] | false)) continue;  // only what Jupiter checked
-    count = listedTokenAdd(list, count, cap, t["id"] | "", t["symbol"] | "", t["decimals"] | -1);
-  }
-  return count;
-}
-
-void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap) {
-  size_t n = 0;
-  out[0] = '\0';
-  for (int i = 0; i < p.count; i++) {
-    const char* mint = p.items[i].mint;
-    if (mint[0] == '\0' || knownTokenSymbol(mint) != nullptr) continue;
-    int w = snprintf(out + n, cap - n, "%s%s", n ? "," : "", mint);
-    if (w < 0 || n + w >= cap) break;
-    n += w;
-  }
-  out[n] = '\0';
-}
-
-void cleanXHandle(const char* typed, char* out, size_t cap) {
-  out[0] = '\0';
-  if (cap < 2) return;
-  const char* p = typed;
-  while (*p == ' ') p++;
-  const char* slash = strrchr(p, '/');  // a link: the handle is after the last '/'
-  if (slash != nullptr) p = slash + 1;
-  if (*p == '@') p++;
-  size_t n = 0;
-  while (n < 15 && n + 1 < cap &&
-         ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') ||
-          *p == '_')) {
-    out[n++] = *p++;
-  }
-  out[n] = '\0';
-  // Something else right after it ("A7ex!x", or 16+ characters): not a real handle.
-  bool endOk = *p == '\0' || *p == ' ' || *p == '?' || *p == '\r' || *p == '\n';
-  if (!endOk) out[0] = '\0';
-}
-
-void cleanMintList(const char* typed, char* out, size_t cap) {
-  static const char kB58[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  size_t n = 0;
-  int count = 0;
-  out[0] = '\0';
-  const char* p = typed;
-  while (*p != '\0' && count < 8) {
-    while (*p != '\0' && strchr(kB58, *p) == nullptr) p++;  // skip separators
-    const char* start = p;
-    while (*p != '\0' && strchr(kB58, *p) != nullptr) p++;
-    size_t len = (size_t)(p - start);
-    if (len < 32 || len > 44) continue;  // not an address
-    if (n + len + 2 > cap) break;
-    if (n > 0) out[n++] = ',';
-    memcpy(out + n, start, len);
-    n += len;
-    out[n] = '\0';
-    count++;
-  }
 }

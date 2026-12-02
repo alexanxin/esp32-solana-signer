@@ -69,37 +69,6 @@ static void build(Activity* a) {
   activityApplyDetails(doc.as<JsonVariantConst>(), kMe, a);
 }
 
-// For RPCs that refuse batch requests: one plain request and answer per transaction.
-void test_one_by_one_when_batch_is_refused() {
-  JsonDocument doc;
-  TEST_ASSERT_FALSE(deserializeJson(doc, kSigs));
-  Activity none = {}, a;
-  int pending = activityFromSignatures(doc["result"], none, &a);
-  TEST_ASSERT_TRUE(pending > 0);
-  int first = -1;
-  for (int i = 0; i < a.count && first < 0; i++) if (a.items[i].kind == TxKind::kPending) first = i;
-  char body[400];
-  activityDetailsBody(a, body, sizeof body, first);
-  TEST_ASSERT_EQUAL('{', body[0]);  // a plain request, not a [batch]
-  TEST_ASSERT_NOT_NULL(strstr(body, a.items[first].sig));
-  // The answer for that one, cut out of the batch answer.
-  JsonDocument all;
-  TEST_ASSERT_FALSE(deserializeJson(all, kDetails));
-  char one[2048] = "";
-  for (JsonVariantConst x : all.as<JsonArrayConst>()) {
-    if ((x["id"] | -1) == first) serializeJson(x, one, sizeof one);
-  }
-  TEST_ASSERT_TRUE(one[0] == '{');
-  JsonDocument filter;
-  activityDetailsFilter(filter, false);
-  TEST_ASSERT_FALSE(deserializeJson(doc, one, DeserializationOption::Filter(filter)));
-  activityApplyDetails(doc.as<JsonVariantConst>(), kMe, &a);
-  TEST_ASSERT_TRUE(a.items[first].kind != TxKind::kPending);
-  // A non-pending item gives no request.
-  activityDetailsBody(a, body, sizeof body, first);
-  TEST_ASSERT_EQUAL('\0', body[0]);
-}
-
 void test_signatures_start_pending_and_failed_is_known() {
   JsonDocument doc;
   TEST_ASSERT_FALSE(deserializeJson(doc, kSigs));
@@ -220,7 +189,6 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_signatures_start_pending_and_failed_is_known);
   RUN_TEST(test_details_body_asks_only_pending_ones);
-  RUN_TEST(test_one_by_one_when_batch_is_refused);
   RUN_TEST(test_sent_sol_leaves_fee_out_and_finds_recipient);
   RUN_TEST(test_received_token_finds_sender_wallet);
   RUN_TEST(test_swap_counts_rent_as_part_of_sol_out);

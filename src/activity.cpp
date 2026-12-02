@@ -221,18 +221,9 @@ int activityFromSignatures(JsonVariantConst result, const Activity& old, Activit
   return pending;
 }
 
-void activityDetailsBody(const Activity& a, char* out, size_t cap, int only) {
+void activityDetailsBody(const Activity& a, char* out, size_t cap) {
   size_t n = 0;
   out[0] = '\0';
-  if (only >= 0) {
-    if (only < a.count && a.items[only].kind == TxKind::kPending) {
-      snprintf(out, cap,
-               R"({"jsonrpc":"2.0","id":%d,"method":"getTransaction","params":["%s",)"
-               R"({"encoding":"jsonParsed","maxSupportedTransactionVersion":0}]})",
-               only, a.items[only].sig);
-    }
-    return;
-  }
   for (int i = 0; i < a.count; i++) {
     if (a.items[i].kind != TxKind::kPending) continue;
     int w = snprintf(out + n, cap - n,
@@ -245,10 +236,9 @@ void activityDetailsBody(const Activity& a, char* out, size_t cap, int only) {
   if (n > 0) snprintf(out + n, cap - n, "]");
 }
 
-void activityDetailsFilter(JsonDocument& filter, bool batch) {
+void activityDetailsFilter(JsonDocument& filter) {
   filter.clear();
-  // A batch filter is an array with one entry, which applies to every answer in it.
-  JsonObject one = batch ? filter.add<JsonObject>() : filter.to<JsonObject>();
+  JsonObject one = filter.add<JsonObject>();  // applies to every answer in the array
   one["id"] = true;
   one["error"] = true;
   JsonObject r = one["result"].to<JsonObject>();
@@ -275,12 +265,6 @@ void activityDetailsFilter(JsonDocument& filter, bool batch) {
 }
 
 void activityApplyDetails(JsonVariantConst answer, const char* owner, Activity* a) {
-  if (answer.is<JsonObjectConst>()) {  // one plain answer: treat it as a batch of one
-    JsonDocument wrap;
-    wrap.add(answer);
-    activityApplyDetails(wrap.as<JsonVariantConst>(), owner, a);
-    return;
-  }
   for (JsonVariantConst one : answer.as<JsonArrayConst>()) {
     int id = one["id"] | -1;
     if (id < 0 || id >= a->count || a->items[id].kind != TxKind::kPending) continue;
