@@ -42,7 +42,7 @@ function falcon(...args: string[]) {
 // Pyth's SOL/USD price account (the sponsored feed, same address on devnet and mainnet).
 const PYTH_SOL_USD = new PublicKey(process.env.PYTH ?? "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
 const RULES = ["Frozen", "NotOwner", "NotRescue", "NotCanary", "TooEarly", "TooManyCanaries",
-  "BadLayout", "NothingPending", "AlreadyPending", "RescueKeyUsed", "NoRescue", "BadDelay"];
+  "BadLayout", "NothingPending", "AlreadyPending", "RescueKeyUsed", "NoRescue", "BadDelay", "NotEmpty"];
 const PRICE = ["NotAPriceAccount", "NotFullyVerified", "WrongFeed", "Stale", "BadPrice"];
 
 // Write bytes into the buffer at `offset` (counted from byte 32, after the uploader).
@@ -51,6 +51,12 @@ const writeBuf = (buf: PublicKey, offset: number, bytes: Buffer) => new Transact
   keys: [{ pubkey: buf, isSigner: false, isWritable: true }, { pubkey: owner.publicKey, isSigner: true, isWritable: false }],
   data: Buffer.concat([Buffer.from([0, offset & 0xff, offset >> 8]), bytes]),
 });
+
+// The free devnet server allows only a few requests a second ("429 Too many requests"), so
+// wait a little before each transaction. With your own RPC (RPC=...), set PACE_MS=0.
+const PACE_MS = Number(process.env.PACE_MS ?? 1500);
+const pace = () => new Promise((r) => setTimeout(r, PACE_MS));
+const sendTx = async (tx: Transaction, signers: Signer[]) => { await pace(); return sendAndConfirmTransaction(conn, tx, signers); };
 
 const u64 = (n: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(n); return b; };
 const sol = (n: number) => BigInt(Math.round(n * LAMPORTS_PER_SOL));
@@ -67,7 +73,7 @@ function ix(op: number, keys: [PublicKey, boolean, boolean][], args: Buffer = Bu
 async function send(label: string, i: TransactionInstruction, signers: Signer[] = [], units = 200_000) {
   try {
     const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units })).add(i);
-    const sig = await sendAndConfirmTransaction(conn, tx, [owner, ...signers]);
+    const sig = await sendTx(tx, [owner, ...signers]);
     // How much compute this step used (the budget is 1.4 million per transaction).
     const got = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
     const cu = got?.meta?.computeUnitsConsumed;
@@ -94,11 +100,11 @@ async function main() {
   if (!existsSync(`${HERE}falcon.sk`)) falcon("keygen", HERE);
   const falconPk = readFileSync(`${HERE}falcon.pk`);
   const buf = Keypair.generate();
-  await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.createAccount({
+  await sendTx(new Transaction().add(SystemProgram.createAccount({
     fromPubkey: owner.publicKey, newAccountPubkey: buf.publicKey,
     lamports: await conn.getMinimumBalanceForRentExemption(BUFFER_SIZE), space: BUFFER_SIZE, programId,
   })), [owner, buf]);
-  await sendAndConfirmTransaction(conn, new Transaction().add(writeBuf(buf.publicKey, 2, falconPk)), [owner]);
+  await sendTx(new Transaction().add(writeBuf(buf.publicKey, 2, falconPk)), [owner]);
   console.log("ok      falcon key uploaded");
 
   // The paper rescue key: only its hash goes on-chain.
@@ -108,7 +114,7 @@ async function main() {
   // 1. Create the vault account (owned by the program) and set it up, in one transaction,
   //    so nobody can sneak in between and claim it.
   const rent = await conn.getMinimumBalanceForRentExemption(VAULT_SIZE);
-  await sendAndConfirmTransaction(conn, new Transaction().add(
+  await sendTx(new Transaction().add(
     SystemProgram.createAccount({ fromPubkey: owner.publicKey, newAccountPubkey: vault.publicKey,
       lamports: rent, space: VAULT_SIZE, programId }),
     ix(2, [[vault.publicKey, false, true], [owner.publicKey, true, false], [buf.publicKey, false, false]],
@@ -116,10 +122,25 @@ async function main() {
   ), [owner, vault]);
   console.log(`ok      create vault, $500/day, rescue to paper wallet after ${DELAY} s`);
 
+  // 1b. A vault you no longer need: once empty, closing it gives the rent deposit back.
+  const spare = Keypair.generate();
+  await sendTx(new Transaction().add(
+    SystemProgram.createAccount({ fromPubkey: owner.publicKey, newAccountPubkey: spare.publicKey,
+      lamports: rent, space: VAULT_SIZE, programId }),
+    ix(2, [[spare.publicKey, false, true], [owner.publicKey, true, false], [buf.publicKey, false, false]],
+      Buffer.concat([paper.publicKey.toBuffer(), rescueKey, u64(500_000_000n), u64(BigInt(DELAY))])),
+  ), [owner, spare]);
+  await falconUpload(Buffer.concat([Buffer.from("fortress-close"), spare.publicKey.toBuffer(),
+    owner.publicKey.toBuffer(), u64(0n), u64(0n)]));
+  await send(`close an empty spare vault (${rent / LAMPORTS_PER_SOL} SOL rent back)`, ix(11, [[spare.publicKey, false, true],
+    [owner.publicKey, true, true], [owner.publicKey, false, true], [buf.publicKey, false, false]]), [], 400_000);
+
   // 2. Deposit: a plain SOL transfer.
-  await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({
+  await sendTx(new Transaction().add(SystemProgram.transfer({
     fromPubkey: owner.publicKey, toPubkey: vault.publicKey, lamports: sol(1) })), [owner]);
   console.log("ok      deposit 1 SOL");
+  await send("close the vault while it holds SOL", ix(11, [[vault.publicKey, false, true],
+    [owner.publicKey, true, true], [owner.publicKey, false, true], [buf.publicKey, false, false]]));
 
   // A spend: sign (vault, to, lamports, counter) with Falcon, upload it, then spend.
   const message = (to: PublicKey, lamports: bigint, count: bigint) => Buffer.concat([
@@ -131,7 +152,7 @@ async function main() {
   async function falconUpload(msg: Buffer) {
     const sig = Buffer.from(falcon("sign", HERE, msg.toString("hex")), "hex");
     const len = Buffer.alloc(2); len.writeUInt16LE(msg.length);
-    await sendAndConfirmTransaction(conn, new Transaction()
+    await sendTx(new Transaction()
       .add(writeBuf(buf.publicKey, 0, len))
       .add(writeBuf(buf.publicKey, 2 + 897, Buffer.concat([sig, msg]))), [owner]);
   }
@@ -147,8 +168,8 @@ async function main() {
   async function uploadRescueSig() {
     const sig = Buffer.from(falcon("wots-sign", HERE, vault.publicKey.toBuffer().toString("hex"),
       paper.publicKey.toBuffer().toString("hex")), "hex");
-    await sendAndConfirmTransaction(conn, new Transaction().add(writeBuf(buf.publicKey, 2, sig.subarray(0, 544))), [owner]);
-    await sendAndConfirmTransaction(conn, new Transaction().add(writeBuf(buf.publicKey, 2 + 544, sig.subarray(544))), [owner]);
+    await sendTx(new Transaction().add(writeBuf(buf.publicKey, 2, sig.subarray(0, 544))), [owner]);
+    await sendTx(new Transaction().add(writeBuf(buf.publicKey, 2 + 544, sig.subarray(544))), [owner]);
   }
   const rescueIx = () => ix(6, [[vault.publicKey, false, true], [owner.publicKey, true, false],
     [paper.publicKey, false, true], [buf.publicKey, false, false]]);
@@ -180,14 +201,16 @@ async function main() {
   await send("reveal the canary secret: freeze", ix(8, [[v, false, true], [owner.publicKey, true, false]], canary));
   await spend("spend 0.01 SOL while frozen", sol(0.01));
   await uploadRescueSig();
-  await send("rescue with the new paper key (frozen: pays at once)", rescueIx(), [], 1_400_000);
+  await send("rescue with the new paper key (frozen: pays everything, closes the vault)", rescueIx(), [], 1_400_000);
+  await send("close the signature buffer (rent back)", ix(12, [[buf.publicKey, false, true],
+    [owner.publicKey, true, true], [owner.publicKey, false, true]]));
 
   const rescued = await conn.getBalance(paper.publicKey);
   console.log("paper wallet now holds", rescued / LAMPORTS_PER_SOL, "SOL");
 
   // After a rescue the money is a normal wallet's: its own key moves it. Here, back to you
   // (the paper wallet pays the 5,000-lamport fee), so test runs don't pile up.
-  await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({
+  await sendTx(new Transaction().add(SystemProgram.transfer({
     fromPubkey: paper.publicKey, toPubkey: owner.publicKey, lamports: rescued - 5000 })), [paper]);
   console.log("ok      swept", (rescued - 5000) / LAMPORTS_PER_SOL, "SOL back to your wallet");
 }
