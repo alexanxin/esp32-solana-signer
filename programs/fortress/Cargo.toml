@@ -19,8 +19,9 @@ pinocchio-log = "0.5"
 fn-dsa-vrfy = { version = "0.4", optional = true }
 
 [features]
-# Falcon-512 verify (milestone 1). Off by default: fn-dsa-vrfy needs more than Solana's 4 KB
-# stack frame, so it doesn't build for the chain yet. `cargo test --features falcon` runs it.
+# Falcon-512 verify (milestone 1). `cargo build-sbf --features falcon`. The build prints stack
+# warnings for fn-dsa's 1024 and Standard key types, which Fortress never calls; the 512 type
+# it uses fits in Solana's 4 KB frame. `cargo test --features falcon` runs the host tests.
 falcon = ["dep:fn-dsa-vrfy"]
 
 [[example]]

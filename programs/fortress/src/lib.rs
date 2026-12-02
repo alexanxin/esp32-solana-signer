@@ -42,8 +42,12 @@ mod program {
     use pinocchio_log::{log, logger::remaining_compute_units};
 
     // Solana programs run without Rust's standard library, so we pick the entry point, the
-    // memory allocator (none: the vault never allocates) and what happens on a panic ourselves.
+    // memory allocator and what happens on a panic ourselves.
     pinocchio::program_entrypoint!(process_instruction);
+    // Falcon decodes its 1 KB key onto the heap (Box); the vault alone never allocates.
+    #[cfg(feature = "falcon")]
+    pinocchio::default_allocator!();
+    #[cfg(not(feature = "falcon"))]
     pinocchio::no_allocator!();
     pinocchio::nostd_panic_handler!();
 
