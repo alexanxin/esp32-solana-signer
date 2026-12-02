@@ -9,7 +9,7 @@
 //! Money is counted in micro-dollars (1 USD = 1_000_000), so there are no fractions. The dollar
 //! value of a spend is worked out from a price feed by the instruction that calls `spend`.
 //!
-//! Account layout (all offsets in bytes, numbers little-endian):
+//! The vault account holds the SOL and this data (all offsets in bytes, numbers little-endian):
 //!   0..32     owner: the Sigly key that spends day to day
 //!   32..64    rescue: the paper-wallet key, the only place rescue can send to
 //!   64..72    daily limit, micro-USD
@@ -18,12 +18,17 @@
 //!   88        frozen: 1 after a canary signed
 //!   89        how many canaries are set (0..=3)
 //!   90..186   up to 3 canary keys
+//!   186       1 once set up (a fresh account is all zeros)
+//!   187       1 while a big withdrawal is waiting (one at a time)
+//!   188..220  where the waiting withdrawal goes
+//!   220..228  how many lamports
+//!   228..236  when it unlocks, unix seconds
 
 pub const DAY_SECS: i64 = 86_400;
 pub const DELAY_SECS: i64 = 7 * DAY_SECS;
 pub const USD: u64 = 1_000_000;
 pub const MAX_CANARIES: usize = 3;
-pub const SIZE: usize = 90 + 32 * MAX_CANARIES;
+pub const SIZE: usize = 236;
 
 pub type Key = [u8; 32];
 
@@ -37,6 +42,15 @@ pub struct Vault {
     pub frozen: bool,
     pub canaries: [Key; MAX_CANARIES],
     pub canary_count: u8,
+    pub pending: Option<Pending>,
+}
+
+/// A big withdrawal waiting out its 7 days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pending {
+    pub to: Key,
+    pub lamports: u64,
+    pub unlock_at: i64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -56,6 +70,8 @@ pub enum VaultError {
     TooEarly,
     TooManyCanaries,
     BadLayout,
+    NothingPending,
+    AlreadyPending,
 }
 
 impl Vault {
@@ -69,11 +85,13 @@ impl Vault {
             frozen: false,
             canaries: [[0; 32]; MAX_CANARIES],
             canary_count: 0,
+            pending: None,
         }
     }
 
-    /// Rules 1 and 2: decide whether a spend worth `usd` goes now or waits 7 days.
-    pub fn spend(&mut self, signer: &Key, usd: u64, now: i64) -> Result<Decision, VaultError> {
+    /// Rules 1 and 2: a spend of `lamports` (worth `usd`) to `to` goes now, or waits 7 days.
+    /// A waiting one is saved in `pending`; only one can wait at a time.
+    pub fn spend(&mut self, signer: &Key, to: Key, lamports: u64, usd: u64, now: i64) -> Result<Decision, VaultError> {
         if self.frozen {
             return Err(VaultError::Frozen);
         }
@@ -90,33 +108,44 @@ impl Vault {
                 self.spent_today_usd = total;
                 Ok(Decision::SendNow)
             }
-            _ => Ok(Decision::Wait { unlock_at: now + DELAY_SECS }),
+            _ => {
+                if self.pending.is_some() {
+                    return Err(VaultError::AlreadyPending);
+                }
+                let unlock_at = now + DELAY_SECS;
+                self.pending = Some(Pending { to, lamports, unlock_at });
+                Ok(Decision::Wait { unlock_at })
+            }
         }
     }
 
-    /// Rule 2, second half: a pending withdrawal may run once its time has come.
-    pub fn execute_pending(&self, signer: &Key, unlock_at: i64, now: i64) -> Result<(), VaultError> {
+    /// Rule 2, second half: the waiting withdrawal may run once its time has come.
+    /// Returns it (and clears it) so the caller can move the SOL.
+    pub fn execute_pending(&mut self, signer: &Key, now: i64) -> Result<Pending, VaultError> {
         if self.frozen {
             return Err(VaultError::Frozen);
         }
         if *signer != self.owner {
             return Err(VaultError::NotOwner);
         }
-        if now < unlock_at {
+        let p = self.pending.ok_or(VaultError::NothingPending)?;
+        if now < p.unlock_at {
             return Err(VaultError::TooEarly);
         }
-        Ok(())
+        self.pending = None;
+        Ok(p)
     }
 
     /// Owner or rescue may cancel a pending withdrawal (works even when frozen).
-    pub fn cancel_pending(&self, signer: &Key) -> Result<(), VaultError> {
-        if *signer == self.owner && !self.frozen {
-            return Ok(());
+    pub fn cancel_pending(&mut self, signer: &Key) -> Result<(), VaultError> {
+        let allowed = (*signer == self.owner && !self.frozen) || *signer == self.rescue;
+        if !allowed {
+            return Err(VaultError::NotOwner);
         }
-        if *signer == self.rescue {
-            return Ok(());
+        if self.pending.take().is_none() {
+            return Err(VaultError::NothingPending);
         }
-        Err(VaultError::NotOwner)
+        Ok(())
     }
 
     /// Rule 3: only the rescue key, and the money can only go to the rescue key.
@@ -168,11 +197,17 @@ impl Vault {
         for (i, c) in self.canaries.iter().enumerate() {
             out[90 + 32 * i..122 + 32 * i].copy_from_slice(c);
         }
+        out[186] = 1;
+        let p = self.pending.unwrap_or(Pending { to: [0; 32], lamports: 0, unlock_at: 0 });
+        out[187] = self.pending.is_some() as u8;
+        out[188..220].copy_from_slice(&p.to);
+        out[220..228].copy_from_slice(&p.lamports.to_le_bytes());
+        out[228..236].copy_from_slice(&p.unlock_at.to_le_bytes());
         Ok(())
     }
 
     pub fn from_bytes(b: &[u8]) -> Result<Self, VaultError> {
-        if b.len() != SIZE || b[88] > 1 || b[89] as usize > MAX_CANARIES {
+        if b.len() != SIZE || b[186] != 1 || b[88] > 1 || b[187] > 1 || b[89] as usize > MAX_CANARIES {
             return Err(VaultError::BadLayout);
         }
         let key = |at: usize| -> Key { b[at..at + 32].try_into().unwrap() };
@@ -186,7 +221,17 @@ impl Vault {
             frozen: b[88] == 1,
             canary_count: b[89],
             canaries: [key(90), key(122), key(154)],
+            pending: if b[187] == 1 {
+                Some(Pending { to: key(188), lamports: u64_at(220), unlock_at: u64_at(228) as i64 })
+            } else {
+                None
+            },
         })
+    }
+
+    /// True for a fresh, all-zero account that nobody has set up yet.
+    pub fn is_blank(b: &[u8]) -> bool {
+        b.len() == SIZE && b[186] == 0
     }
 }
 
@@ -198,7 +243,9 @@ mod tests {
     const RESCUE: Key = [2; 32];
     const THIEF: Key = [9; 32];
     const CANARY: Key = [7; 32];
+    const SHOP: Key = [5; 32];
     const T0: i64 = 1_800_000_000;
+    const L: u64 = 1_000; // lamports; the rules only look at the dollar value
 
     fn vault() -> Vault {
         Vault::new(OWNER, RESCUE, 500 * USD, T0)
@@ -207,40 +254,60 @@ mod tests {
     #[test]
     fn small_spends_go_now_until_the_limit() {
         let mut v = vault();
-        assert_eq!(v.spend(&OWNER, 300 * USD, T0), Ok(Decision::SendNow));
-        assert_eq!(v.spend(&OWNER, 200 * USD, T0 + 60), Ok(Decision::SendNow));
+        assert_eq!(v.spend(&OWNER, SHOP, L, 300 * USD, T0), Ok(Decision::SendNow));
+        assert_eq!(v.spend(&OWNER, SHOP, L, 200 * USD, T0 + 60), Ok(Decision::SendNow));
         // $500 used up: the next dollar waits a week.
-        assert_eq!(v.spend(&OWNER, USD, T0 + 120), Ok(Decision::Wait { unlock_at: T0 + 120 + DELAY_SECS }));
+        let unlock_at = T0 + 120 + DELAY_SECS;
+        assert_eq!(v.spend(&OWNER, SHOP, L, USD, T0 + 120), Ok(Decision::Wait { unlock_at }));
+        assert_eq!(v.pending, Some(Pending { to: SHOP, lamports: L, unlock_at }));
     }
 
     #[test]
     fn the_limit_resets_after_a_day() {
         let mut v = vault();
-        v.spend(&OWNER, 500 * USD, T0).unwrap();
-        assert_eq!(v.spend(&OWNER, 100 * USD, T0 + DAY_SECS), Ok(Decision::SendNow));
+        v.spend(&OWNER, SHOP, L, 500 * USD, T0).unwrap();
+        assert_eq!(v.spend(&OWNER, SHOP, L, 100 * USD, T0 + DAY_SECS), Ok(Decision::SendNow));
     }
 
     #[test]
     fn a_big_spend_waits_and_does_not_use_the_daily_limit() {
         let mut v = vault();
-        assert!(matches!(v.spend(&OWNER, 2_000 * USD, T0), Ok(Decision::Wait { .. })));
-        assert_eq!(v.spend(&OWNER, 500 * USD, T0), Ok(Decision::SendNow));
+        assert!(matches!(v.spend(&OWNER, SHOP, L, 2_000 * USD, T0), Ok(Decision::Wait { .. })));
+        assert_eq!(v.spend(&OWNER, SHOP, L, 500 * USD, T0), Ok(Decision::SendNow));
+    }
+
+    #[test]
+    fn only_one_withdrawal_waits_at_a_time() {
+        let mut v = vault();
+        v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
+        assert_eq!(v.spend(&OWNER, THIEF, L, 3_000 * USD, T0), Err(VaultError::AlreadyPending));
     }
 
     #[test]
     fn pending_runs_only_after_seven_days() {
-        let v = vault();
+        let mut v = vault();
+        v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
         let unlock = T0 + DELAY_SECS;
-        assert_eq!(v.execute_pending(&OWNER, unlock, unlock - 1), Err(VaultError::TooEarly));
-        assert_eq!(v.execute_pending(&OWNER, unlock, unlock), Ok(()));
-        assert_eq!(v.execute_pending(&THIEF, unlock, unlock), Err(VaultError::NotOwner));
+        assert_eq!(v.execute_pending(&OWNER, unlock - 1), Err(VaultError::TooEarly));
+        assert_eq!(v.execute_pending(&THIEF, unlock), Err(VaultError::NotOwner));
+        assert_eq!(v.execute_pending(&OWNER, unlock), Ok(Pending { to: SHOP, lamports: L, unlock_at: unlock }));
+        assert_eq!(v.execute_pending(&OWNER, unlock), Err(VaultError::NothingPending));
+    }
+
+    #[test]
+    fn owner_or_rescue_can_cancel() {
+        let mut v = vault();
+        v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
+        assert_eq!(v.cancel_pending(&THIEF), Err(VaultError::NotOwner));
+        assert_eq!(v.cancel_pending(&RESCUE), Ok(()));
+        assert_eq!(v.cancel_pending(&OWNER), Err(VaultError::NothingPending));
     }
 
     #[test]
     fn only_the_owner_spends() {
         let mut v = vault();
-        assert_eq!(v.spend(&THIEF, USD, T0), Err(VaultError::NotOwner));
-        assert_eq!(v.spend(&RESCUE, USD, T0), Err(VaultError::NotOwner));
+        assert_eq!(v.spend(&THIEF, SHOP, L, USD, T0), Err(VaultError::NotOwner));
+        assert_eq!(v.spend(&RESCUE, SHOP, L, USD, T0), Err(VaultError::NotOwner));
     }
 
     #[test]
@@ -254,10 +321,11 @@ mod tests {
     fn a_canary_freezes_everything_but_rescue() {
         let mut v = vault();
         v.add_canary(&OWNER, CANARY).unwrap();
+        v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
         assert_eq!(v.trip_canary(&THIEF), Err(VaultError::NotCanary));
         v.trip_canary(&CANARY).unwrap();
-        assert_eq!(v.spend(&OWNER, USD, T0), Err(VaultError::Frozen));
-        assert_eq!(v.execute_pending(&OWNER, T0, T0 + DELAY_SECS), Err(VaultError::Frozen));
+        assert_eq!(v.spend(&OWNER, SHOP, L, USD, T0), Err(VaultError::Frozen));
+        assert_eq!(v.execute_pending(&OWNER, T0 + DELAY_SECS), Err(VaultError::Frozen));
         assert_eq!(v.cancel_pending(&OWNER), Err(VaultError::NotOwner));
         assert_eq!(v.cancel_pending(&RESCUE), Ok(()));
         assert_eq!(v.rescue(&RESCUE), Ok(RESCUE));
@@ -276,11 +344,15 @@ mod tests {
     fn layout_round_trip() {
         let mut v = vault();
         v.add_canary(&OWNER, CANARY).unwrap();
-        v.spend(&OWNER, 42 * USD, T0).unwrap();
+        v.spend(&OWNER, SHOP, L, 42 * USD, T0).unwrap();
+        v.spend(&OWNER, SHOP, 77, 2_000 * USD, T0).unwrap();
         let mut b = [0u8; SIZE];
+        assert!(Vault::is_blank(&b));
         v.to_bytes(&mut b).unwrap();
+        assert!(!Vault::is_blank(&b));
         assert_eq!(Vault::from_bytes(&b), Ok(v));
         b[88] = 5;
         assert_eq!(Vault::from_bytes(&b), Err(VaultError::BadLayout));
+        assert_eq!(Vault::from_bytes(&[0u8; SIZE]), Err(VaultError::BadLayout));
     }
 }

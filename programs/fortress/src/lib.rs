@@ -8,18 +8,34 @@
 //!                  Logs the compute units the verification used. Fails if the signature
 //!                  is not valid, so a test transaction shows the result either way.
 //!
-//! This is a measuring tool, not the vault yet: the vault instructions (CreateVault,
-//! SpendNormal...) come in milestone 2 and reuse buffer.rs and falcon.rs as they are.
+//! Milestone 2, the vault (rules in vault.rs, dollar prices in price.rs). The vault is an
+//! account this program owns: it holds the SOL and the rules' data. The client creates it
+//! (236 bytes, rent-exempt, owner = this program) and sets it up in the same transaction.
+//! Anyone can deposit with a normal SOL transfer to it.
+//!   2 InitVault     [vault (w), owner (signer)]           data: [2, rescue 32, daily limit u64 micro-USD]
+//!   3 Spend         [vault (w), owner (s), to (w), price]  data: [3, lamports u64]
+//!                   within today's limit: sent now; over it: waits 7 days
+//!   4 RunPending    [vault (w), owner (s), to (w)]         data: [4]
+//!   5 CancelPending [vault (w), owner or rescue (s)]       data: [5]
+//!   6 Rescue        [vault (w), rescue (s, w)]             data: [6]   everything to rescue
+//!   7 AddCanary     [vault (w), owner (s)]                 data: [7, canary 32]
+//!   8 TripCanary    [vault (w), canary (s)]                data: [8]   freezes the vault
 #![cfg_attr(target_os = "solana", no_std)]
 
 pub mod buffer;
 pub mod falcon;
+pub mod price;
 pub mod vault;
 
 #[cfg(target_os = "solana")]
 mod program {
-    use crate::{buffer, falcon};
-    use pinocchio::{entrypoint, error::ProgramError, AccountView, Address, ProgramResult};
+    use crate::{buffer, falcon, price, vault};
+    use pinocchio::{
+        entrypoint,
+        error::ProgramError,
+        sysvars::{clock::Clock, rent::Rent, Sysvar},
+        AccountView, Address, ProgramResult,
+    };
     use pinocchio_log::{log, logger::remaining_compute_units};
 
     entrypoint!(process_instruction);
@@ -32,8 +48,112 @@ mod program {
         match data.first() {
             Some(0) => write_buffer(program_id, accounts, &data[1..]),
             Some(1) => verify(program_id, accounts),
+            Some(2..=8) => vault_ix(program_id, accounts, data),
             _ => Err(ProgramError::InvalidInstructionData),
         }
+    }
+
+    fn key(a: &AccountView) -> vault::Key {
+        a.address().as_ref().try_into().unwrap()
+    }
+
+    fn signer_key(a: &AccountView) -> Result<vault::Key, ProgramError> {
+        if !a.is_signer() {
+            return Err(ProgramError::MissingRequiredSignature);
+        }
+        Ok(key(a))
+    }
+
+    fn rule_error(e: vault::VaultError) -> ProgramError {
+        // Custom error numbers, so a failed transaction says which rule stopped it.
+        ProgramError::Custom(100 + e as u32)
+    }
+
+    /// The smallest balance that keeps the vault account alive (rent-exempt).
+    fn rent_floor() -> Result<u64, ProgramError> {
+        Rent::get()?.try_minimum_balance(vault::SIZE)
+    }
+
+    /// Move lamports out of the vault, never below what keeps it alive (rent-exempt).
+    fn pay(vault_acc: &mut AccountView, to: &mut AccountView, lamports: u64) -> ProgramResult {
+        let keep = rent_floor()?;
+        let left = vault_acc.lamports().checked_sub(lamports).ok_or(ProgramError::InsufficientFunds)?;
+        if left < keep {
+            return Err(ProgramError::InsufficientFunds);
+        }
+        let got = to.lamports().checked_add(lamports).ok_or(ProgramError::ArithmeticOverflow)?;
+        vault_acc.set_lamports(left);
+        to.set_lamports(got);
+        Ok(())
+    }
+
+    fn u64_arg(d: &[u8]) -> Result<u64, ProgramError> {
+        Ok(u64::from_le_bytes(d.get(0..8).ok_or(ProgramError::InvalidInstructionData)?.try_into().unwrap()))
+    }
+
+    fn vault_ix(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) -> ProgramResult {
+        let (op, args) = (data[0], &data[1..]);
+        let [vault_acc, signer, rest @ ..] = accounts else {
+            return Err(ProgramError::NotEnoughAccountKeys);
+        };
+        if !vault_acc.owned_by(program_id) || !vault_acc.is_writable() {
+            return Err(ProgramError::IncorrectProgramId);
+        }
+        let who = signer_key(signer)?;
+        let now = Clock::get()?.unix_timestamp;
+
+        if op == 2 {
+            // InitVault: only a blank account, and whoever signs becomes the owner.
+            if args.len() != 40 || !vault::Vault::is_blank(&vault_acc.try_borrow()?) {
+                return Err(ProgramError::AccountAlreadyInitialized);
+            }
+            let rescue: vault::Key = args[0..32].try_into().unwrap();
+            let v = vault::Vault::new(who, rescue, u64_arg(&args[32..])?, now);
+            return v.to_bytes(&mut vault_acc.try_borrow_mut()?).map_err(rule_error);
+        }
+
+        let mut v = vault::Vault::from_bytes(&vault_acc.try_borrow()?).map_err(rule_error)?;
+        match op {
+            3 => {
+                let [to, price_acc, ..] = rest else {
+                    return Err(ProgramError::NotEnoughAccountKeys);
+                };
+                if !price_acc.owned_by(&Address::from(price::RECEIVER)) {
+                    return Err(ProgramError::IllegalOwner);
+                }
+                let lamports = u64_arg(args)?;
+                let usd = price::usd_micro(&price_acc.try_borrow()?, lamports, now)
+                    .map_err(|e| ProgramError::Custom(200 + e as u32))?;
+                if v.spend(&who, key(to), lamports, usd, now).map_err(rule_error)? == vault::Decision::SendNow {
+                    pay(vault_acc, to, lamports)?;
+                }
+            }
+            4 => {
+                let [to, ..] = rest else {
+                    return Err(ProgramError::NotEnoughAccountKeys);
+                };
+                let p = v.execute_pending(&who, now).map_err(rule_error)?;
+                if key(to) != p.to {
+                    return Err(ProgramError::InvalidAccountData);
+                }
+                pay(vault_acc, to, p.lamports)?;
+            }
+            5 => v.cancel_pending(&who).map_err(rule_error)?,
+            6 => {
+                v.rescue(&who).map_err(rule_error)?;
+                let keep = rent_floor()?;
+                let all = vault_acc.lamports().saturating_sub(keep);
+                v.pending = None;
+                pay(vault_acc, signer, all)?;
+            }
+            7 => {
+                let canary: vault::Key = args.get(0..32).ok_or(ProgramError::InvalidInstructionData)?.try_into().unwrap();
+                v.add_canary(&who, canary).map_err(rule_error)?;
+            }
+            8 => v.trip_canary(&who).map_err(rule_error)?,
+            _ => return Err(ProgramError::InvalidInstructionData),
+        }
+        v.to_bytes(&mut vault_acc.try_borrow_mut()?).map_err(rule_error)
     }
 
     fn write_buffer(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) -> ProgramResult {
