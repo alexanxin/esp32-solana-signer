@@ -8,7 +8,6 @@
   <img src="docs/badges/network.svg" alt="Mainnet and devnet">
   <img src="docs/badges/board.svg" alt="ESP32 CYD">
   <img src="docs/badges/wallets.svg" alt="Phantom, Jupiter and Solflare">
-  <img src="docs/badges/licence.svg" alt="MIT">
 </p>
 
 **A Solana hardware wallet you can own for the price of a sandwich.**
@@ -186,4 +185,4 @@ secure chip).
 
 ## Licence
 
-MIT, see `LICENSE`. Not affiliated with Ledger, Phantom, Jupiter or Solflare.
+All rights reserved, see `LICENSE`. Not affiliated with Ledger, Phantom, Jupiter or Solflare.
