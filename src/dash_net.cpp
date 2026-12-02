@@ -18,10 +18,10 @@
 
 namespace {
 
-// Sigly is devnet-only for now, so balances come from devnet. Prices are always the real
-// (mainnet) ones: devnet SOL is valued at what SOL costs, to show how the screen will look.
-const char* kPublicRpc = "https://api.devnet.solana.com";
-const bool kMainnet = false;
+// Balances come from mainnet or devnet (Settings > Network). Prices are always the real
+// (mainnet) ones: on devnet, SOL is valued at what SOL costs, to show how the screen looks.
+const char* kPublicDevnet = "https://api.devnet.solana.com";
+const char* kPublicMainnet = "https://api.mainnet-beta.solana.com";
 const char* kPrices = "https://lite-api.jup.ag";  // Jupiter Price API, free, no key
 const char* kCharts = "https://api.geckoterminal.com";  // price history, free, no key
 const char* kTokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -319,7 +319,10 @@ bool fetchJson(const char* url, const char* body, JsonDocument& doc, JsonDocumen
   return false;
 }
 
-const char* rpcUrl() { return gSetup.rpcUrl[0] != '\0' ? gSetup.rpcUrl : kPublicRpc; }
+const char* rpcUrl() {
+  if (gSetup.devnet) return gSetup.rpcUrl[0] != '\0' ? gSetup.rpcUrl : kPublicDevnet;
+  return gSetup.rpcMain[0] != '\0' ? gSetup.rpcMain : kPublicMainnet;
+}
 
 bool rpcError(JsonDocument& doc, const char* what) {
   if (doc["error"].isNull()) return false;
@@ -344,11 +347,29 @@ int refreshActivity(Activity* act, Activity* next, char* body) {
     activityDetailsBody(*next, body, kActBodySize);
     JsonDocument filter;
     activityDetailsFilter(filter);
-    // If this fails, the new ones stay "pending" (shown with their time only) and are
-    // asked again next refresh.
-    if (fetchJson(rpcUrl(), body, doc, &filter)) {
+    // If this fails, the new ones stay "pending" (shown as "Checking...") and are asked
+    // again next refresh.
+    if (fetchJson(rpcUrl(), body, doc, &filter) && doc.is<JsonArrayConst>()) {
       activityApplyDetails(doc.as<JsonVariantConst>(), gAddress, next);
+    } else {
+      // Some RPCs (free plans, the public mainnet one when busy) refuse batch requests.
+      // Then ask one transaction at a time: slower, but the list fills in.
+      Serial.println("dash: batch getTransaction refused, asking one by one");
+      activityDetailsFilter(filter, false);
+      for (int i = 0; i < next->count; i++) {
+        activityDetailsBody(*next, body, kActBodySize, i);
+        if (body[0] == '\0') continue;  // not pending
+        if (!fetchJson(rpcUrl(), body, doc, &filter)) continue;
+        if (!doc["error"].isNull()) {
+          Serial.printf("dash: getTransaction %d error: %s\n", i, doc["error"]["message"] | "?");
+          continue;
+        }
+        activityApplyDetails(doc.as<JsonVariantConst>(), gAddress, next);
+      }
     }
+    int still = 0;
+    for (int i = 0; i < next->count; i++) still += next->items[i].kind == TxKind::kPending;
+    if (still > 0) Serial.printf("dash: %d transaction(s) still checking\n", still);
   }
   bool changed = memcmp(next, act, sizeof *act) != 0;
   *act = *next;
@@ -405,9 +426,43 @@ NetState refresh(Portfolio* p, const Portfolio* last, Activity* act, Activity* a
     state = NetState::kPriceError;
     if (last != nullptr) portfolioCarryPrices(*last, p);
   }
-  portfolioFinish(p, kMainnet, gSetup.hideUnder);
+  portfolioFinish(p, !gSetup.devnet, gSetup.hideUnder);
   closeConnection();  // idle until the next refresh: the server would drop it anyway
   return state;
+}
+
+// Jupiter's verified names for the tokens you hold and the most traded ones, saved for the
+// Signer (which is offline). Asked once an hour: names don't change often. `held` is room
+// for the held mints (kHeldSize), `list` for the new list, `saved` the one in flash.
+constexpr size_t kHeldSize = (kMaxHoldings + 8) * 45 + 64;
+constexpr uint32_t kTokenListEveryMs = 60 * 60 * 1000;
+void refreshTokenList(const Portfolio& p, char* held, ListedToken* list, ListedToken* saved,
+                      int* savedCount) {
+  JsonDocument filter, doc;
+  jupiterTokensFilter(filter);
+  int n = 0;
+  // Your own tokens (setup page) first, then the ones you hold that Sigly can't name.
+  int at = snprintf(held, kHeldSize, "%s/tokens/v2/search?query=%s", kPrices, gSetup.myMints);
+  if (gSetup.myMints[0] != '\0') held[at++] = ',';
+  portfolioUnnamedMints(p, held + at, kHeldSize - at);
+  if (held[at - 1] == ',' && held[at] == '\0') held[--at] = '\0';  // nothing held to add
+  if (held[at - 1] != '=' && fetchJson(held, nullptr, doc, &filter)) {
+    n = jupiterTokensAdd(doc.as<JsonVariantConst>(), list, n, kMaxListed, gSetup.myMints);
+  }
+  // The most traded tokens with real users (SOL and USDC included, but those are ours
+  // already), so a token you are about to buy has a name too.
+  snprintf(held, kHeldSize, "%s/tokens/v2/toporganicscore/24h?limit=40", kPrices);
+  bool topOk = fetchJson(held, nullptr, doc, &filter);
+  if (topOk) n = jupiterTokensAdd(doc.as<JsonVariantConst>(), list, n, kMaxListed);
+  closeConnection();
+  Serial.printf("dash: %d verified token names from Jupiter\n", n);
+  if (!topOk || n == 0) return;  // keep the saved list rather than a half one
+  bool same = n == *savedCount && memcmp(list, saved, sizeof(ListedToken) * n) == 0;
+  if (!same) {  // flash wears out: write only when something changed
+    dashSaveTokenList(list, n, unixNow());
+    memcpy(saved, list, sizeof(ListedToken) * n);
+    *savedCount = n;
+  }
 }
 
 void publishActivity(const Activity& a) {
@@ -480,6 +535,13 @@ void netTask(void*) {
   bool actFetched = false, actUnsaved = false;
   uint32_t actSaved = 0;
   Chart& chart = *new Chart();
+  char* held = new char[kHeldSize];
+  ListedToken* tokenList = new ListedToken[kMaxListed];
+  ListedToken* tokenSaved = new ListedToken[kMaxListed];
+  uint32_t tokenSavedAt = 0;
+  int tokenSavedCount = dashLoadTokenList(tokenSaved, kMaxListed, &tokenSavedAt);
+  uint32_t tokensAskedMs = 0;
+  bool tokensAsked = false;
   char* pool = new char[48];
   char* poolMint = new char[45];
   pool[0] = poolMint[0] = '\0';
@@ -527,6 +589,11 @@ void netTask(void*) {
         dashSaveActivity(act, at);
         actSaved = at;
         actUnsaved = false;
+      }
+      if (!tokensAsked || millis() - tokensAskedMs >= kTokenListEveryMs) {
+        tokensAsked = true;
+        tokensAskedMs = millis();
+        refreshTokenList(p, held, tokenList, tokenSaved, &tokenSavedCount);
       }
     }
     gState = result;
@@ -619,11 +686,24 @@ void sendForm() {
     page += z.label;
     page += "</option>";
   }
-  page += F("</select><label for=rpc>Your own Solana RPC <small>(optional)</small></label>"
+  page += F("</select><label for=net>Network</label><select id=net name=net>"
+            "<option value=0");
+  page += gSetup.devnet ? F(">") : F(" selected>");
+  page += F("Mainnet (real money)</option><option value=1");
+  page += gSetup.devnet ? F(" selected>") : F(">");
+  page += F("Devnet (test money)</option></select>"
+            "<small>Which balances the Dashboard shows. Signing works on both: your wallet "
+            "picks the network.</small>"
+            "<label for=rpcm>Your own mainnet RPC <small>(optional)</small></label>"
+            "<input id=rpcm name=rpcm type=url maxlength=127 "
+            "placeholder='empty = free public RPC' value='");
+  page += html(gSetup.rpcMain);
+  page += F("'><label for=rpc>Your own devnet RPC <small>(optional)</small></label>"
             "<input id=rpc name=rpc type=url maxlength=127 "
             "placeholder='empty = free public RPC' value='");
   page += html(gSetup.rpcUrl);
-  page += F("'><small>For example a Helius or Triton URL, if the public one is slow.</small>"
+  page += F("'><small>For example a Helius or Triton URL, if the public one is slow. "
+            "Helius: the same key works on mainnet.helius-rpc.com and devnet.helius-rpc.com.</small>"
             "<h2>Dashboard</h2>"
             "<label>Market coins <small>(in this order)</small></label>");
   // Six drop-downs, one per place on the Market grid: picking the coin for each place is
@@ -683,18 +763,36 @@ void sendForm() {
   choice("acct", "Show account", gSetup.account, kAcct, kAcctL, 3);
   page += F("<small>The same accounts Phantom and Jupiter show. Unlock the Signer once after "
             "updating, so Sigly knows the addresses of accounts 2 and 3.</small>"
+            "<label for=mym>Your own tokens <small>(optional, up to 8)</small></label>"
+            "<textarea id=mym name=mym rows=3 style='width:100%;box-sizing:border-box;"
+            "padding:12px;border-radius:10px;border:0;background:#181D25;color:#EEF1F5;"
+            "font-size:14px' placeholder='Mint addresses, one per line'>");
+  for (const char* c = gSetup.myMints; *c; c++) page += *c == ',' ? '\n' : *c;
+  page += F("</textarea><small>Sigly's Signer can then name these tokens on the sign screen "
+            "(the name comes from Jupiter, even for tokens Jupiter hasn't verified).</small>"
+            "<label for=xh>Your X handle <small>(optional)</small></label>"
+            "<input id=xh name=xh maxlength=40 placeholder='@yourname' value='");
+  page += gSetup.xHandle;  // cleaned when saved: only letters, digits and _
+  page += F("'><small>Adds an X button next to the gear: it shows your handle and a QR code "
+            "people can scan to follow you.</small>");
+  static const int kJup[] = {0, 1};
+  static const char* const kJupL[] = {"Off", "On"};
+  choice("jup", "Jupiter Companion badge", gSetup.companion ? 1 : 0, kJup, kJupL, 2);
+  page += F("<small>Jupiter's logo and \"Companion\" in the top-left corner, for events.</small>"
             "<button>Save and restart</button></form>");
   gWeb->send(200, "text/html", page);
 }
 
 void handleSave() {
   String ssid = gWeb->arg("ssid"), pass = gWeb->arg("pass"), tz = gWeb->arg("tz"),
-         rpc = gWeb->arg("rpc");
+         rpc = gWeb->arg("rpc"), rpcm = gWeb->arg("rpcm");
   ssid.trim();
   rpc.trim();
-  bool rpcOk = rpc.length() == 0 || rpc.startsWith("https://");
+  rpcm.trim();
+  bool rpcOk = (rpc.length() == 0 || rpc.startsWith("https://")) &&
+               (rpcm.length() == 0 || rpcm.startsWith("https://"));
   if (ssid.length() == 0 || ssid.length() > 32 || pass.length() > 63 || tz.length() >= 48 ||
-      rpc.length() >= 128 || !rpcOk) {
+      rpc.length() >= 128 || rpcm.length() >= 128 || !rpcOk) {
     gWeb->send(400, "text/plain",
                rpcOk ? "Please check the fields and try again."
                      : "The RPC address must start with https://");
@@ -707,6 +805,10 @@ void handleSave() {
   }
   snprintf(gSetup.tz, sizeof gSetup.tz, "%s", tz.c_str());
   snprintf(gSetup.rpcUrl, sizeof gSetup.rpcUrl, "%s", rpc.c_str());
+  snprintf(gSetup.rpcMain, sizeof gSetup.rpcMain, "%s", rpcm.c_str());
+  bool devnet = gWeb->arg("net") == "1";
+  if (devnet != gSetup.devnet) dashForgetCache();  // those balances were the other network's
+  gSetup.devnet = devnet;
   // The Dashboard settings. Each value is checked: a form can be sent with anything in it.
   String watch;
   for (int slot = 0; slot < kWatchCount; slot++) {
@@ -724,6 +826,9 @@ void handleSave() {
   if (acct < 1 || acct > kDashAccounts) acct = 1;
   if (acct != gSetup.account) dashForgetCache();  // those numbers were another account's
   gSetup.account = acct;
+  cleanMintList(gWeb->arg("mym").c_str(), gSetup.myMints, sizeof gSetup.myMints);
+  cleanXHandle(gWeb->arg("xh").c_str(), gSetup.xHandle, sizeof gSetup.xHandle);
+  gSetup.companion = gWeb->arg("jup") == "1";
   dashSaveSetup(gSetup);
   gWeb->send(200, "text/html",
              "<!doctype html><meta name=viewport content='width=device-width'>"
