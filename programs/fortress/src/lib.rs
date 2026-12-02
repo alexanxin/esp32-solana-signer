@@ -39,7 +39,7 @@ mod program {
         AccountView, Address, ProgramResult,
     };
     #[cfg(feature = "falcon")]
-    use pinocchio_log::{log, logger::remaining_compute_units};
+    use pinocchio_log::log;
 
     // Solana programs run without Rust's standard library, so we pick the entry point, the
     // memory allocator and what happens on a panic ourselves.
@@ -196,10 +196,12 @@ mod program {
         }
         let bytes = buf.try_borrow()?;
         let (pubkey, sig, msg) = buffer::parts(&bytes).ok_or(ProgramError::InvalidAccountData)?;
-        let before = remaining_compute_units();
+        // Devnet doesn't offer the newer "remaining compute units" call yet, so log the meter
+        // before and after ("consumption: N units remaining"); the difference is the cost.
+        unsafe { pinocchio::syscalls::sol_log_compute_units_() };
         let ok = falcon::verify(pubkey, sig, msg);
-        let used = before - remaining_compute_units();
-        log!("fortress: falcon-512 verify used {} CU, valid={}", used, ok as u8);
+        unsafe { pinocchio::syscalls::sol_log_compute_units_() };
+        log!("fortress: falcon-512 valid={}", ok as u8);
         if ok {
             Ok(())
         } else {
