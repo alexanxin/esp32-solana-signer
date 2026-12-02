@@ -67,8 +67,11 @@ function ix(op: number, keys: [PublicKey, boolean, boolean][], args: Buffer = Bu
 async function send(label: string, i: TransactionInstruction, signers: Signer[] = [], units = 200_000) {
   try {
     const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units })).add(i);
-    await sendAndConfirmTransaction(conn, tx, [owner, ...signers]);
-    console.log(`ok      ${label}`);
+    const sig = await sendAndConfirmTransaction(conn, tx, [owner, ...signers]);
+    // How much compute this step used (the budget is 1.4 million per transaction).
+    const got = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    const cu = got?.meta?.computeUnitsConsumed;
+    console.log(`ok      ${label}${cu ? `  [${cu.toLocaleString()} CU]` : ""}`);
   } catch (e: any) {
     const m = /custom program error: 0x([0-9a-f]+)/.exec(String(e?.message ?? e));
     const n = m ? parseInt(m[1], 16) : -1;
