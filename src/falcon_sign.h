@@ -31,6 +31,16 @@ bool falconSign(const uint8_t secretKey[kFalconSecretKeySize], const uint8_t* me
 bool falconVerify(const uint8_t publicKey[kFalconPublicKeySize], const uint8_t* message,
                   size_t len, const uint8_t* signature, size_t usedLen);
 
+// The wallet's own Falcon key (from the unlocked seed; false when locked). On the board the
+// work runs in a helper task with a 56 KB stack, and these wait for it (~2 s to sign: the key
+// is grown again each time, so it never sits in memory between requests).
+bool falconWalletPublicKey(uint8_t publicKey[kFalconPublicKeySize]);
+bool falconWalletSign(const uint8_t* message, size_t len, uint8_t signature[kFalconSignatureSize]);
+
+// Called about every 10 ms while the board does Falcon maths (key ~1.7 s, signature ~0.4 s),
+// from the same task that asked. The CYD uses it to spin the ring. Optional.
+void setFalconWaitHook(void (*hook)());
+
 #ifdef FALCON_SELFTEST
 // Board check, only in builds with -D FALCON_SELFTEST: makes a throwaway key from a test seed,
 // signs and checks once in a task with a big stack, and prints the times and stack left.

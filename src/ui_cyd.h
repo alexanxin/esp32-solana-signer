@@ -18,6 +18,10 @@ void uiService();                      // call often from loop(): draws and read
 // press-and-hold (approve), Reject, or 30 s (refuse). Returns true = sign.
 // Afterwards a receipt stays up until Done, BOOT, 60 s, or the next request.
 bool uiApprove(const uint8_t* message, size_t len);
+// A Fortress vault request (vault_msg.h), Falcon-signed after you approve. Same press and hold.
+bool uiApproveVault(const uint8_t* message, size_t len);
+void uiVaultSigned(bool ok);  // the Falcon signature is ready (or failed): open the receipt
+void uiFalconTick();          // called while Falcon works: keeps the "Signing" ring turning
 
 // Called right after signing: puts the signature (the transaction id) on the receipt.
 void uiShowSignature(const uint8_t signature[64]);

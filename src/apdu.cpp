@@ -2,7 +2,9 @@
 
 #include <string.h>
 
+#include "falcon_sign.h"
 #include "keys.h"
+#include "vault_msg.h"
 
 namespace {
 
@@ -76,6 +78,8 @@ uint32_t gSignPath[5];
 size_t gSignPathLen = 0;
 bool gCollecting = false;
 ApprovalFn gApprove = nullptr;
+ApprovalFn gVaultApprove = nullptr;
+VaultSignedFn gVaultSigned = nullptr;  // optional: the CYD opens its receipt
 SignedFn gSigned = nullptr;
 
 size_t sign(uint8_t p2, const uint8_t* data, size_t dataLen, uint8_t* out) {
@@ -116,7 +120,32 @@ size_t sign(uint8_t p2, const uint8_t* data, size_t dataLen, uint8_t* out) {
   return putSw(out, 64, SW_OK);
 }
 
+// E0 40: the Falcon public key. ~1.7 s on the board (the key is grown from the seed).
+size_t falconPublicKey(uint8_t* out, size_t outCap) {
+  if (outCap < kFalconPublicKeySize + 2) return putSw(out, 0, SW_WRONG_LENGTH);
+  if (!falconWalletPublicKey(out)) return putSw(out, 0, SW_USER_REFUSED);
+  return putSw(out, kFalconPublicKeySize, SW_OK);
+}
+
+// E0 41: a vault request, in one piece (94 bytes fit one command). Only that exact shape is
+// ever Falcon-signed, so this key can't be tricked into signing anything else.
+size_t falconSignVault(const uint8_t* data, size_t dataLen, uint8_t* out, size_t outCap) {
+  if (outCap < kFalconSignatureSize + 2) return putSw(out, 0, SW_WRONG_LENGTH);
+  VaultRequest req;
+  if (!parseVaultMessage(data, dataLen, &req)) return putSw(out, 0, SW_INVALID_MESSAGE);
+  if (gVaultApprove == nullptr || !gVaultApprove(data, dataLen)) {
+    return putSw(out, 0, SW_USER_REFUSED);
+  }
+  bool ok = falconWalletSign(data, dataLen, out);
+  if (gVaultSigned) gVaultSigned(ok);
+  if (!ok) return putSw(out, 0, SW_USER_REFUSED);
+  return putSw(out, kFalconSignatureSize, SW_OK);
+}
+
 }  // namespace
+
+void setVaultApprovalCallback(ApprovalFn fn) { gVaultApprove = fn; }
+void setVaultSignedCallback(VaultSignedFn fn) { gVaultSigned = fn; }
 
 void setApprovalCallback(ApprovalFn fn) { gApprove = fn; }
 void setSignedCallback(SignedFn fn) { gSigned = fn; }
@@ -170,7 +199,7 @@ size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) 
   if (cla != 0xe0) return putSw(out, 0, SW_UNKNOWN_CLA);
 
   // No seed loaded = no keys. Say "not ready" (0x6985) instead of using zeros.
-  if ((ins == 0x05 || ins == 0x06 || ins == 0x07) && !hasSeed()) {
+  if ((ins == 0x05 || ins == 0x06 || ins == 0x07 || ins == 0x40 || ins == 0x41) && !hasSeed()) {
     return putSw(out, 0, SW_USER_REFUSED);
   }
 
@@ -183,6 +212,10 @@ size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) 
     case 0x07:  // sign off-chain message
       if (outCap < 66) return putSw(out, 0, SW_WRONG_LENGTH);
       return sign(apdu[3], data, dataLen, out);
+    case 0x40:
+      return falconPublicKey(out, outCap);
+    case 0x41:
+      return falconSignVault(data, dataLen, out, outCap);
     default:
       return putSw(out, 0, SW_UNKNOWN_INS);
   }

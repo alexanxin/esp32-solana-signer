@@ -19,6 +19,7 @@ import {
   TransactionInstruction, sendAndConfirmTransaction, type Signer,
 } from "@solana/web3.js";
 import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,47 @@ function falcon(...args: string[]) {
   return execFileSync("cargo", ["run", "-q", "--release", "--example", "falcon_tool", "--", ...args],
     { cwd: `${HERE}..`, encoding: "utf8" }).trim();
 }
+// SIGNER=sigly: the Falcon key and signatures come from Sigly over Bluetooth instead. The demo
+// serves a small page (sigly.html) at http://127.0.0.1:8787; open it in Chrome, press Connect,
+// and approve each request on Sigly (unlocked, Signer mode). The page speaks the same Ledger
+// Bluetooth protocol as Phantom, plus Sigly's two Falcon commands:
+//   E0 40  -> the Falcon public key        E0 41 + 94-byte request -> the Falcon signature
+const SIGLY = process.env.SIGNER === "sigly";
+function startBridge() {
+  const page = readFileSync(`${HERE}sigly.html`);
+  const queue: { id: number; what: string; apdu: string }[] = [];
+  const waiting = new Map<number, (out: string) => void>();
+  createServer((req, res) => {
+    if (req.url === "/") { res.writeHead(200, { "content-type": "text/html" }); res.end(page); return; }
+    if (req.url === "/next") {
+      const job = queue.shift();
+      if (!job) { res.writeHead(204); res.end(); return; }
+      res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(job)); return;
+    }
+    if (req.url === "/done" && req.method === "POST") {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => { const { id, out } = JSON.parse(body); waiting.get(id)?.(out); waiting.delete(id); res.end(); });
+      return;
+    }
+    res.writeHead(404); res.end();
+  }).listen(8787, "127.0.0.1");
+  console.log("sigly   open http://127.0.0.1:8787 in Chrome and press Connect");
+  let next = 1;
+  return (what: string, apdu: Buffer) => new Promise<Buffer>((resolve, reject) => {
+    const id = next++;
+    queue.push({ id, what, apdu: apdu.toString("hex") });
+    waiting.set(id, (out) => {
+      const b = Buffer.from(out, "hex");
+      const sw = b.subarray(-2).toString("hex");
+      if (sw === "9000") resolve(b.subarray(0, -2));
+      else reject(new Error(`Sigly answered ${sw}${sw === "6985" ? " (refused or locked)" : ""}`));
+    });
+  });
+}
+const sigly = SIGLY ? startBridge() : null;
+const siglyApdu = (ins: number, data: Buffer) => Buffer.concat([Buffer.from([0xe0, ins, 0, 0, data.length]), data]);
+
 // Pyth's SOL/USD price account (the sponsored feed, same address on devnet and mainnet).
 const PYTH_SOL_USD = new PublicKey(process.env.PYTH ?? "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
 const RULES = ["Frozen", "NotOwner", "NotRescue", "NotCanary", "TooEarly", "TooManyCanaries",
@@ -97,8 +139,13 @@ async function main() {
   console.log("paper  ", paper.publicKey.toBase58(), "(rescue)");
 
   // 0. Your Falcon key (made once), and a buffer account that carries it and the signatures.
-  if (!existsSync(`${HERE}falcon.sk`)) falcon("keygen", HERE);
-  const falconPk = readFileSync(`${HERE}falcon.pk`);
+  let falconPk: Buffer;
+  if (sigly) {
+    falconPk = await sigly("the Falcon public key (no approval needed)", siglyApdu(0x40, Buffer.alloc(0)));
+  } else {
+    if (!existsSync(`${HERE}falcon.sk`)) falcon("keygen", HERE);
+    falconPk = readFileSync(`${HERE}falcon.pk`);
+  }
   const buf = Keypair.generate();
   await sendTx(new Transaction().add(SystemProgram.createAccount({
     fromPubkey: owner.publicKey, newAccountPubkey: buf.publicKey,
@@ -150,14 +197,21 @@ async function main() {
     [shop, false, true], [PYTH_SOL_USD, false, false], [buf.publicKey, false, false]], u64(lamports));
   // Falcon-sign `msg` (Sigly's job) and put signature + message in the buffer.
   async function falconUpload(msg: Buffer) {
-    const sig = Buffer.from(falcon("sign", HERE, msg.toString("hex")), "hex");
+    const sig = sigly
+      ? await sigly(`a Falcon signature for "${msg.subarray(0, 14)}"`, siglyApdu(0x41, msg))
+      : Buffer.from(falcon("sign", HERE, msg.toString("hex")), "hex");
     const len = Buffer.alloc(2); len.writeUInt16LE(msg.length);
     await sendTx(new Transaction()
       .add(writeBuf(buf.publicKey, 0, len))
       .add(writeBuf(buf.publicKey, 2 + 897, Buffer.concat([sig, msg]))), [owner]);
   }
   async function spend(label: string, lamports: bigint, signedLamports = lamports) {
-    await falconUpload(message(shop, signedLamports, await count()));
+    try {
+      await falconUpload(message(shop, signedLamports, await count()));
+    } catch (e: any) {
+      console.log(`refused ${label}  (${e.message})`);  // e.g. rejected on Sigly
+      return;
+    }
     await send(label, spendIx(lamports), [], 400_000);
   }
   // Owner actions on the rescue, Falcon-signed like a spend: 9 stop, 10 new rescue key.
@@ -215,4 +269,4 @@ async function main() {
   console.log("ok      swept", (rescued - 5000) / LAMPORTS_PER_SOL, "SOL back to your wallet");
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });
