@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <esp_system.h>
 #include <lvgl.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -15,6 +16,7 @@
 #include "dash_net.h"
 #include "dash_store.h"
 #include "heatmap.h"
+#include "icons/avatar.h"
 #include "icons/token_icons.h"
 #include "mode.h"
 #include "portfolio.h"
@@ -23,11 +25,12 @@
 
 namespace {
 
-enum Screen { kScrNone, kScrHome, kScrActivity, kScrMarket, kScrHeatmap, kScrToken, kScrReceive, kScrSettings, kScrSetup, kScrNoAddress };
+enum Screen { kScrNone, kScrHome, kScrActivity, kScrMarket, kScrHeatmap, kScrToken, kScrReceive, kScrSettings, kScrSetup, kScrNoAddress, kScrProfile };
 Screen gShown = kScrNone;
 Screen gNav = kScrNone;  // set by buttons, acted on in dashUiService (never delete inside an event)
 bool gSendTapped = false;
 bool gSetupTapped = false;
+bool gNetworkTapped = false;
 bool gRetryTapped = false;
 
 char gAddress[45] = "";
@@ -75,8 +78,20 @@ void updateClock() {
   }
 }
 
+// Jupiter's logo + "Companion" top left, when switched on on the setup page (off by default:
+// the logo is Jupiter's trademark). The logo says whose; the short word leaves room for the
+// X button next to the gear.
+// Behind a build switch until Jupiter says yes to their logo on it.
+void companionBadge(lv_obj_t* scr) {
+  lv_obj_t* logo = lv_image_create(scr);
+  lv_image_set_src(logo, tokenIcon("JUP"));  // the 24 px token icon at full size: crisp
+  lv_obj_set_pos(logo, 6, 2);  // x, y in pixels from the top-left corner
+  text(scr, "Companion", &inter_12_bold, kText, 35, 5);
+}
+
 void statusBar(lv_obj_t* scr) {
-  devnetBadge(scr);
+  if (gSetup.devnet) devnetBadge(scr);  // mainnet is the normal case: no tag
+  else if (gSetup.companion) companionBadge(scr);
   gClock = text(scr, "", &inter_12, kMuted, 0, 0);
   lv_obj_align(gClock, LV_ALIGN_TOP_RIGHT, -10, 5);
   gWifi = text(scr, LV_SYMBOL_WIFI, &inter_12, kMuted, 0, 0);
@@ -215,9 +230,43 @@ void settingsGear(lv_obj_t* scr) {
   lv_obj_add_event_cb(b, [](lv_event_t*) { gNav = kScrSettings; }, LV_EVENT_CLICKED, nullptr);
 }
 
+// The X logo, drawn with two lines like the real one: a thick stroke from top left to
+// bottom right, crossed by a thin one. (No font has it, and an image would cost more flash.)
+void xLogo(lv_obj_t* parent, lv_color_t colour) {
+  static lv_point_precise_t thick[] = {{0, 0}, {11, 12}};
+  static lv_point_precise_t thin[] = {{1, 12}, {10, 0}};
+  lv_obj_t* box = lv_obj_create(parent);
+  lv_obj_remove_style_all(box);
+  lv_obj_set_size(box, 12, 13);
+  lv_obj_center(box);
+  lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);  // taps go to the button around it
+  for (int i = 0; i < 2; i++) {
+    lv_obj_t* l = lv_line_create(box);
+    lv_line_set_points(l, i == 0 ? thick : thin, 2);
+    lv_obj_set_style_line_width(l, i == 0 ? 3 : 1, 0);
+    lv_obj_set_style_line_color(l, colour, 0);
+    lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
+  }
+}
+
+// The X button left of the gear: opens your profile page. Only when the setup page has a
+// handle.
+void profileButton(lv_obj_t* scr) {
+  if (gSetup.xHandle[0] == '\0') return;
+  lv_obj_t* b = lv_button_create(scr);
+  lv_obj_set_size(b, 30, 28);
+  lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -102, -2);
+  lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_pad_all(b, 0, 0);
+  xLogo(b, kMuted);
+  lv_obj_add_event_cb(b, [](lv_event_t*) { gNav = kScrProfile; }, LV_EVENT_CLICKED, nullptr);
+}
+
 void showHome() {
   lv_obj_t* scr = newDashScreen(kScrHome);
   statusBar(scr);
+  profileButton(scr);
   settingsGear(scr);
   char who[40];
   snprintf(who, sizeof who, "Net worth \xC2\xB7 Account %u", gSetup.account);
@@ -878,26 +927,56 @@ void showReceive() {
   loadAndDropOld(scr);
 }
 
+// Your X profile, for meeting people (a conference): your picture, @handle, and a QR code
+// that opens x.com/<handle> on their phone. The picture is optional: only builds made with
+// scripts/make_avatar.py have one; the others show your first letter in a circle.
+void showProfile() {
+  lv_obj_t* scr = newDashScreen(kScrProfile);
+  backHeader(scr, "Follow me on X", onBackHome);
+  const lv_image_dsc_t* pic = profileAvatar();
+  if (pic != nullptr) {
+    lv_obj_t* img = lv_image_create(scr);
+    lv_image_set_src(img, pic);  // already round (see make_avatar.py)
+    lv_obj_align(img, LV_ALIGN_TOP_MID, 0, 46);
+  } else {
+    lv_obj_t* circle = box(scr, 0, 46, 80, 80, kLime, LV_RADIUS_CIRCLE);
+    lv_obj_align(circle, LV_ALIGN_TOP_MID, 0, 46);
+    char first[2] = {(char)toupper((unsigned char)gSetup.xHandle[0]), '\0'};
+    lv_obj_center(text(circle, first, &inter_28_bold, kGround, 0, 0));
+  }
+  char at[20];
+  snprintf(at, sizeof at, "@%s", gSetup.xHandle);
+  lv_obj_t* name = text(scr, at, &inter_16_semibold, kText, 0, 0);
+  lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 132);
+
+  char url[40];
+  snprintf(url, sizeof url, "https://x.com/%s", gSetup.xHandle);
+  lv_obj_t* frame = box(scr, 0, 0, 124, 124, kText, 8);  // light frame = the QR's quiet zone
+  lv_obj_align(frame, LV_ALIGN_TOP_MID, 0, 160);
+  lv_obj_t* qr = lv_qrcode_create(frame);
+  lv_qrcode_set_size(qr, 108);
+  lv_qrcode_set_dark_color(qr, kGround);
+  lv_qrcode_set_light_color(qr, kText);
+  lv_qrcode_update(qr, url, strlen(url));
+  lv_obj_center(qr);
+  lv_obj_t* hint = text(scr, "Scan with your phone camera", &inter_12, kMuted, 0, 0);
+  lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 294);
+  loadAndDropOld(scr);
+}
+
 void onSetupAgain(lv_event_t*) { gSetupTapped = true; }
+void onNetwork(lv_event_t*) { gNetworkTapped = true; }
+
 
 void showSettings() {
   lv_obj_t* scr = newDashScreen(kScrSettings);
   backHeader(scr, "Settings", onBackHome);
-  settingsRow(scr, 48, "Network", "Devnet");
-  // The Wi-Fi row is a button: it opens the setup network again.
-  lv_obj_t* wifi = lv_button_create(scr);
-  lv_obj_set_pos(wifi, 8, 94);
-  lv_obj_set_size(wifi, 224, 44);
-  lv_obj_set_style_bg_color(wifi, kCard, 0);
-  lv_obj_set_style_radius(wifi, 8, 0);
-  lv_obj_set_style_shadow_width(wifi, 0, 0);
-  lv_obj_set_style_pad_all(wifi, 0, 0);
-  lv_obj_add_event_cb(wifi, onSetupAgain, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* l = text(wifi, "Wi-Fi and data", &inter_12_bold, kText, 0, 0);
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
-  lv_obj_t* v = text(wifi, "Set up again " LV_SYMBOL_RIGHT, &inter_12, kMuted, 0, 0);
-  lv_obj_align(v, LV_ALIGN_RIGHT_MID, -10, 0);
-  settingsRow(scr, 140, "Balances from", gSetup.rpcUrl[0] ? "Your RPC" : "Public Solana RPC");
+  // Tapping Network switches mainnet <-> devnet (and restarts, like the other big changes).
+  tapRow(scr, 48, "Network", gSetup.devnet ? "Devnet " LV_SYMBOL_RIGHT : "Mainnet " LV_SYMBOL_RIGHT, onNetwork);
+  // The Wi-Fi row opens the setup network again.
+  tapRow(scr, 94, "Wi-Fi and data", "Set up again " LV_SYMBOL_RIGHT, onSetupAgain);
+  bool ownRpc = (gSetup.devnet ? gSetup.rpcUrl : gSetup.rpcMain)[0] != '\0';
+  settingsRow(scr, 140, "Balances from", ownRpc ? "Your RPC" : "Public Solana RPC");
   brightnessRow(scr, 186);
   ledRow(scr, 264);  // (the "Prices: ..." note moved to each token's detail screen)
   loadAndDropOld(scr);
@@ -944,7 +1023,7 @@ void showNoAddress() {
   lv_obj_t* b = text(scr,
                      "The Dashboard shows the address the Signer saves when you unlock it. "
                      "Tap Send, enter your PIN, and Sigly comes back here by itself after "
-                     "2 minutes (or press BOOT).",
+                     "the auto-lock time (or press BOOT).",
                      &inter_12, kMuted, 0, 0, 200);
   lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 128);
@@ -1002,6 +1081,7 @@ void go(Screen s) {
     case kScrSettings: showSettings(); break;
     case kScrSetup: showSetup(); break;
     case kScrNoAddress: showNoAddress(); break;
+    case kScrProfile: showProfile(); break;
     default: break;
   }
 }
@@ -1064,6 +1144,15 @@ void dashUiService() {
     // screen. The old settings stay until the form is saved, so a restart without saving
     // brings the Dashboard back as it was.
     dashRequestSetup();
+    restartInto(SiglyMode::kDashboard);
+  }
+  if (gNetworkTapped) {
+    gNetworkTapped = false;
+    // The cached balances and Activity belong to the old network: forget them, then
+    // restart so the refresh task starts clean on the new one.
+    gSetup.devnet = !gSetup.devnet;
+    dashSaveSetup(gSetup);
+    dashForgetCache();
     restartInto(SiglyMode::kDashboard);
   }
   if (gRetryTapped) {

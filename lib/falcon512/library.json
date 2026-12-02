@@ -1,0 +1,6 @@
+{
+  "name": "falcon512",
+  "version": "0.1.0",
+  "license": "MIT",
+  "build": { "flags": ["-O2"] }
+}

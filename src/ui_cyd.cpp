@@ -5,11 +5,14 @@
 
 #include "ui_cyd.h"
 
+#include <Preferences.h>  // the auto-lock time, in flash
+
 #include <Arduino.h>
 #include <esp_random.h>  // esp_random(): shuffles the PIN keys
 #include <lvgl.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "backlight.h"
 #include "bip39.h"
@@ -21,6 +24,7 @@
 #include "log.h"
 #include "mode.h"
 #include "pin_vault.h"
+#include "portfolio.h"
 #include "rgb_led.h"
 #include "seed_store.h"
 #include "tx_decode.h"
@@ -212,9 +216,120 @@ int redFlagLine(lv_obj_t* scr, int y, const char* s) {
   return y + (h > 0 && h < 60 ? h : 16) + 4;
 }
 
+// "≈ $12.50 · 28 Nov 14:02": what this send is worth at the prices the Dashboard saved
+// last (the Signer has no internet). The date says how old those prices are. Empty when
+// there is no saved price for this token. Display only: nothing here decides anything.
+void valueLine(const TxSummary& tx, char* out, size_t cap) {
+  out[0] = '\0';
+  if (tx.kind == TxSummary::kUnknown) return;
+  Portfolio* p = new Portfolio();  // ~2.5 KB, only for this moment
+  uint32_t fetchedAt = 0;
+  if (dashLoadPortfolio(p, &fetchedAt)) {
+    moneySetEurRate(p->usdPerEur);
+    double amount, price;
+    if (tx.kind == TxSummary::kSolTransfer) {
+      amount = tx.lamports / 1e9;
+      price = portfolioPriceOf(*p, kWrappedSolMint);
+    } else if (tx.kind == TxSummary::kSwap) {
+      double scale = 1;
+      for (int i = 0; i < tx.swapInDecimals; i++) scale *= 10;
+      amount = tx.swapInAmount / scale;
+      price = portfolioPriceOf(*p, tx.swapInMint);
+    } else {
+      char mint[45];
+      base58Encode(tx.mint, mint);
+      double scale = 1;
+      for (int i = 0; i < tx.decimals; i++) scale *= 10;
+      amount = tx.tokenAmount / scale;
+      price = portfolioPriceOf(*p, mint);
+    }
+    if (price > 0 && fetchedAt > 0) {
+      char money[24], when[16];
+      formatMoney(amount * price, money, sizeof money);
+      time_t t = fetchedAt;
+      struct tm local;
+      localtime_r(&t, &local);
+      strftime(when, sizeof when, "%d %b %H:%M", &local);
+      snprintf(out, cap, "\xE2\x89\x88 %s \xC2\xB7 %s", money, when);
+    }
+  }
+  delete p;
+}
+
+// "1.5%" / "3%" / "0.14%" from basis points (100 bps = 1%).
+void bpsText(uint16_t bps, char* out, size_t cap) {
+  if (bps % 100 == 0) snprintf(out, cap, "%u%%", bps / 100);
+  else if (bps % 10 == 0) snprintf(out, cap, "%u.%u%%", bps / 100, (bps % 100) / 10);
+  else snprintf(out, cap, "%u.%02u%%", bps / 100, bps % 100);
+}
+
+// A Jupiter swap Sigly could read (see "Reading a Jupiter swap" in tx_decode.cpp):
+//   Swap via Jupiter
+//   3.41231 JUP                      <- exactly what leaves your wallet
+//   ≈ $1.40 · 28 Nov 22:10
+//   [ You get at least  0.011075 SOL ]  <- the swap fails on-chain if it would be less
+//   [ quoted 0.01143369 · slippage 3% · app fee 0.14% ]
+//   (!) Also pays 0.00148844 SOL to gasT...RpnB   <- amber, only when there is one
+// Returns the y for the fee line.
+int showSwapBody(lv_obj_t* scr, const TxSummary& tx) {
+  char buf[96], amount[24], line[64];
+  snprintf(buf, sizeof buf, "Swap via %s", tx.swapEngine);
+  text(scr, buf, &inter_12, kMuted, 16, 30);
+  // A token name is Jupiter's word, not Sigly's own list: say so, top left (free since the
+  // Signer lost its DEVNET tag).
+  if (tx.namesListed) text(scr, "Name from Jupiter's list", &inter_12, kAmber, 16, 6);
+  txAmountText(tx, buf, sizeof buf);
+  bool longAmount = strlen(buf) > 12;
+  text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
+  int y = 86;
+  valueLine(tx, line, sizeof line);
+  if (line[0] != '\0') {
+    text(scr, line, &inter_12, kMuted, 16, 82);
+    y = 104;
+  }
+
+  lv_obj_t* card = box(scr, 16, y, 208, 74, kCard, 8);
+  // Exact out with no app fee: you get exactly the amount. Otherwise "at least".
+  bool exact = tx.exactOut && tx.platformFeeBps == 0;
+  text(card, exact ? "You get" : "You get at least", &inter_12, kMuted, 10, 8);
+  formatUnits(tx.swapOutMin, tx.swapOutDecimals, amount);
+  snprintf(buf, sizeof buf, "%s %s", amount, tx.swapOutSymbol);
+  text(card, buf, &inter_16_semibold, kLime, 10, 26);
+  char slip[12], fee[12];
+  bpsText(tx.slippageBps, slip, sizeof slip);
+  if (tx.platformFeeBps > 0) {  // the app's cut, top right of the card
+    bpsText(tx.platformFeeBps, fee, sizeof fee);
+    snprintf(buf, sizeof buf, "app fee %s", fee);
+    lv_obj_t* f = text(card, buf, &inter_12, kMuted, 0, 8);
+    lv_obj_align(f, LV_ALIGN_TOP_RIGHT, -10, 8);
+  }
+  if (tx.exactOut) {  // the guess is about what you give: "quoted 3.41 JUP"
+    formatUnits(tx.swapInQuoted, tx.swapInDecimals, amount);
+    snprintf(buf, sizeof buf, "quoted %s %s \xC2\xB7 slip %s", amount, tx.swapInSymbol, slip);
+  } else {
+    formatUnits(tx.swapOutQuoted, tx.swapOutDecimals, amount);
+    snprintf(buf, sizeof buf, "quoted %s \xC2\xB7 slip %s", amount, slip);
+  }
+  text(card, buf, &inter_12, kMuted, 10, 50, 190);
+  y += 74 + 8;
+
+  if (tx.extraLamports > 0) {  // SOL that leaves your wallet besides the swap: say to whom
+    char sol[24], addr[45];
+    formatSol(tx.extraLamports, sol);
+    base58Encode(tx.extraTo, addr);
+    size_t len = strlen(addr);
+    snprintf(buf, sizeof buf, "Also pays %s SOL to %.4s...%s", sol, addr, addr + len - 4);
+    text(scr, LV_SYMBOL_WARNING, &inter_12, kAmber, 16, y + 1);
+    lv_obj_t* l = text(scr, buf, &inter_12, kAmber, 34, y, 190);
+    lv_obj_update_layout(l);
+    int h = lv_obj_get_height(l);
+    y += (h > 0 && h < 60 ? h : 16) + 6;
+  }
+  return y;
+}
+
 void showSignScreen(const TxSummary& tx) {
   lv_obj_t* scr = newScreen();
-  devnetBadge(scr);
   gCountdown = text(scr, "0:30", &inter_12, kMuted, 196, 6);
 
   char buf[96];
@@ -223,19 +338,53 @@ void showSignScreen(const TxSummary& tx) {
   bool blocked = !known && !blindSigningAllowed();
 
   int feeY = 214;  // where the fee line goes; a transfer's card is short, so it moves up
-  if (known) {
-    char amount[24], addr[45], grouped[64];
-    formatSol(tx.lamports, amount);
+  bool swap = tx.kind == TxSummary::kSwap;
+  if (swap) {
+    feeY = showSwapBody(scr, tx);
+    gHoldMs = kHoldKnownMs;
+  } else if (known) {
+    char addr[45], grouped[64];
     text(scr, "Send", &inter_12, kMuted, 16, 30);
-    snprintf(buf, sizeof buf, "%s SOL", amount);
-    text(scr, buf, &inter_28_bold, kText, 16, 46, 208);
+    // "12.5 USDC". A token we don't know by name: just the amount here, and an amber line
+    // under it with its address, so a fake "USDC" can never pass for the real one.
+    char symbol[24];
+    bool named = true, listed = false;
+    if (tx.kind == TxSummary::kTokenTransfer) {
+      named = txTokenSymbol(tx, symbol, sizeof symbol, &listed);
+      if (named) txAmountText(tx, buf, sizeof buf);
+      else formatUnits(tx.tokenAmount, tx.decimals, buf);
+    } else {
+      txAmountText(tx, buf, sizeof buf);
+    }
+    // The big font fits about 12 letters; a longer amount gets the smaller one.
+    bool longAmount = strlen(buf) > 12;
+    text(scr, buf, longAmount ? &inter_16_semibold : &inter_28_bold, kText, 16, longAmount ? 54 : 46, 208);
+    int cardY = 86;
+    char line[64];
+    if (!named) {
+      snprintf(line, sizeof line, "Unknown token %s", symbol);
+      text(scr, line, &inter_12, kAmber, 16, 82);
+      cardY = 104;
+    } else if (listed) {  // the name is Jupiter's word, not Sigly's own list
+      text(scr, "Name from Jupiter's verified list", &inter_12, kAmber, 16, 82);
+      cardY = 104;
+    } else {
+      valueLine(tx, line, sizeof line);
+      if (line[0] != '\0') {
+        text(scr, line, &inter_12, kMuted, 16, 82);
+        cardY = 104;
+      }
+    }
 
     // Full address in groups of 4, first and last 4 letters in bold lime: those are what
     // wallets show (C77J...No8s), the groups in between are for a careful check.
-    lv_obj_t* card = box(scr, 16, 86, 208, 0, kCard, 8);
+    lv_obj_t* card = box(scr, 16, cardY, 208, 0, kCard, 8);
     lv_obj_set_height(card, LV_SIZE_CONTENT);  // grow to fit the address (2 lines, sometimes 3)
     lv_obj_set_style_pad_bottom(card, 10, 0);
-    text(card, "To \xC2\xB7 check every group", &inter_12, kMuted, 10, 8);
+    // A token send to an account whose owner the transaction doesn't name: say so honestly.
+    bool tokenAccount = tx.kind == TxSummary::kTokenTransfer && tx.toIsTokenAccount;
+    text(card, tokenAccount ? "To token account \xC2\xB7 check groups" : "To \xC2\xB7 check every group",
+         &inter_12, kMuted, 10, 8);
     base58Encode(tx.to, addr);
     groupAddress(addr, grouped, sizeof grouped);
     size_t len = strlen(addr);
@@ -276,11 +425,22 @@ void showSignScreen(const TxSummary& tx) {
       addSpan(msg, "Not a Solana transaction. ", &inter_12_bold, tone);
       addSpan(msg, "Reject it.", &inter_12, kText);
     } else if (blocked) {
-      addSpan(msg, "Blocked: can't read this. ", &inter_12_bold, tone);
+      if (tx.swapEngine != nullptr) {
+        snprintf(buf, sizeof buf, "Blocked: a swap via %s. ", tx.swapEngine);
+        addSpan(msg, buf, &inter_12_bold, tone);
+      } else {
+        addSpan(msg, "Blocked: can't read this. ", &inter_12_bold, tone);
+      }
       addSpan(msg, "Allow Unknown transactions in Settings to sign.", &inter_12, kText);
     } else if (tx.risks) {
       addSpan(msg, "Red flags. ", &inter_12_bold, tone);
       addSpan(msg, "Reject unless you know exactly why.", &inter_12, kText);
+    } else if (tx.swapEngine != nullptr) {
+      // We know WHO does the swap, not WHAT it swaps: say exactly that, invent no numbers.
+      snprintf(buf, sizeof buf, "Swap via %s. ", tx.swapEngine);
+      addSpan(msg, buf, &inter_12_bold, tone);
+      addSpan(msg, "Sigly can't read the tokens or amounts: check them in your wallet first.",
+              &inter_12, kText);
     } else {
       addSpan(msg, "Can't read this one. ", &inter_12_bold, tone);
       addSpan(msg, "Only sign if you just started it in your wallet.", &inter_12, kText);
@@ -328,7 +488,9 @@ void showSignScreen(const TxSummary& tx) {
     gHoldMs = kHoldUnknownMs;
   }
 
-  if (known) {
+  if (known && swap && tx.feePaidByOther && !(tx.risks & kRiskHighFee)) {
+    text(scr, "Network fee  paid by the app", &inter_12, kMuted, 16, feeY);
+  } else if (known) {
     char fee[24];
     formatSol(tx.feeLamports, fee);
     if (tx.risks & kRiskHighFee) {
@@ -373,14 +535,19 @@ void showSignScreen(const TxSummary& tx) {
 
   gAccent = known ? kLime : kAmber;
   char summary[64];
-  if (known) {
-    char amount[24], addr[45];
-    formatSol(tx.lamports, amount);
+  if (swap) {
+    char amount[40];
+    txAmountText(tx, amount, sizeof amount);
+    snprintf(summary, sizeof summary, "Swap %s for %s", amount, tx.swapOutSymbol);
+  } else if (known) {
+    char amount[40], addr[45];
+    txAmountText(tx, amount, sizeof amount);
     base58Encode(tx.to, addr);
     size_t len = strlen(addr);
-    snprintf(summary, sizeof summary, "%s SOL to %.4s...%s", amount, addr, addr + len - 4);
+    snprintf(summary, sizeof summary, "%s to %.4s...%s", amount, addr, addr + len - 4);
   } else {
-    snprintf(summary, sizeof summary, "Transaction Sigly can't read");
+    if (tx.swapEngine != nullptr) snprintf(summary, sizeof summary, "Swap via %s", tx.swapEngine);
+    else snprintf(summary, sizeof summary, "Transaction Sigly can't read");
   }
   buildOverlay(scr, summary);
 
@@ -388,6 +555,89 @@ void showSignScreen(const TxSummary& tx) {
   gTopBar = box(scr, 0, 0, 0, 3, gAccent, 0);
 
   lv_screen_load(scr);
+}
+
+// ---- Pairing a phone -----------------------------------------------------------------------
+// The first time a phone connects, both screens show the same 6-digit code. If someone
+// else's phone tried, its code would differ (or you didn't start anything): Reject.
+
+void leaveIdle();
+void showIdle(const char* deviceName);
+
+bool gPairOpen = false;
+volatile int gPairTap = 0;  // 1 = Pair, 2 = Reject (set by the buttons, read in uiService)
+void onPairYes(lv_event_t*) { gPairTap = 1; }
+void onPairNo(lv_event_t*) { gPairTap = 2; }
+
+lv_obj_t* pill(lv_obj_t* scr, int x, int w, const char* label, bool filled, lv_event_cb_t cb) {
+  lv_obj_t* b = lv_button_create(scr);
+  lv_obj_set_pos(b, x, 256);
+  lv_obj_set_size(b, w, 52);
+  lv_obj_set_style_pad_all(b, 0, 0);
+  lv_obj_set_style_radius(b, 26, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  if (filled) {
+    lv_obj_set_style_bg_color(b, kLime, 0);
+  } else {
+    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(0x3A4250), 0);
+    lv_obj_set_style_border_width(b, 2, 0);
+  }
+  lv_obj_center(text(b, label, filled ? &inter_16_semibold : &inter_12, filled ? kGround : kText, 0, 0));
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
+  return b;
+}
+
+void showPair(uint32_t code) {
+  leaveIdle();
+  lv_obj_t* old = lv_screen_active();
+  lv_obj_t* scr = newScreen();
+  lv_obj_t* t = text(scr, "Pair this phone?", &inter_16_semibold, kText, 0, 0);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 40);
+  lv_obj_t* sub = text(scr, "Your phone shows a code too. Pair only if both are the same.",
+                       &inter_12, kMuted, 0, 0, 208);
+  lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, 66);
+
+  char digits[12];
+  snprintf(digits, sizeof digits, "%03u-%03u", (unsigned)(code / 1000), (unsigned)(code % 1000));
+  lv_obj_t* card = box(scr, 16, 112, 208, 72, kCard, 8);
+  lv_obj_center(text(card, digits, &inter_28_bold, kLime, 0, 0));
+
+  lv_obj_t* hint = text(scr, "Didn't just connect a phone? Reject.", &inter_12, kMuted, 0, 0, 208);
+  lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 200);
+
+  pill(scr, 12, 104, "Reject", false, onPairNo);
+  pill(scr, 124, 104, "Pair", true, onPairYes);
+  gPairTap = 0;
+  gPairOpen = true;
+  lv_screen_load(scr);
+  if (old != nullptr) lv_obj_delete(old);
+}
+
+// Called every loop: shows the pairing question, passes your answer on, and closes the
+// screen if the phone gives up. Only from the idle screen (unlocked, nothing else going on):
+// anywhere else, e.g. the PIN screen, the pairing is refused and the phone can try again.
+void servicePairing() {
+  uint32_t code = 0;
+  bool pending = blePairingPending(&code);
+  if (pending && !gPairOpen) {
+    if (gIdleOpen) {
+      showPair(code);
+    } else {
+      Serial.println("pairing: refused, Sigly isn't on its idle screen (unlock it first)");
+      blePairingAnswer(false);
+    }
+    return;
+  }
+  if (!gPairOpen) return;
+  if (gPairTap != 0 || !pending) {
+    if (gPairTap != 0) blePairingAnswer(gPairTap == 1);
+    gPairTap = 0;
+    gPairOpen = false;
+    showIdle(gDeviceName);
+  }
 }
 
 void onMyAddress(lv_event_t*) { gNav = kNavReceive; }
@@ -406,7 +656,6 @@ void showIdle(const char* deviceName) {
   gSigLabel = nullptr;  // that label is about to be deleted with its screen
   gResultOpen = false;
   lv_obj_t* scr = newScreen();
-  devnetBadge(scr);
   lv_obj_t* bt = text(scr, LV_SYMBOL_BLUETOOTH, &inter_12, kMuted, 0, 0);
   lv_obj_align(bt, LV_ALIGN_TOP_RIGHT, -52, 6);
   lv_obj_t* who = text(scr, "Signer", &inter_12, kMuted, 0, 0);
@@ -513,12 +762,43 @@ void blindSigningRow(lv_obj_t* scr, int y) {
   lv_obj_add_event_cb(sw, onBlindSwitch, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 
+lv_obj_t* lockRowValue = nullptr;
+// How long without a touch: 1, 2 (the default), 5 or 10 minutes, set in Settings.
+uint8_t gLockMinutes = 0;  // 0 = not read from flash yet
+uint8_t lockMinutes() {
+  if (gLockMinutes == 0) {
+    Preferences prefs;
+    prefs.begin("ui", true);  // the same folder as brightness and "Unknown transactions"
+    gLockMinutes = prefs.getUChar("lockmin", 2);
+    prefs.end();
+    if (gLockMinutes != 1 && gLockMinutes != 5 && gLockMinutes != 10) gLockMinutes = 2;
+  }
+  return gLockMinutes;
+}
+void showLockValue() {
+  char buf[24];
+  snprintf(buf, sizeof buf, "after %u min " LV_SYMBOL_RIGHT, lockMinutes());
+  lv_label_set_text(lockRowValue, buf);
+}
+void onLockTap(lv_event_t*) {
+  uint8_t m = lockMinutes();
+  gLockMinutes = m == 1 ? 2 : m == 2 ? 5 : m == 5 ? 10 : 1;
+  Preferences prefs;
+  prefs.begin("ui", false);
+  prefs.putUChar("lockmin", gLockMinutes);
+  prefs.end();
+  showLockValue();
+}
+
 void showSettings() {
   leaveIdle();
   lv_obj_t* scr = newScreen();
   backHeader(scr, "Settings", onBack);
   settingsRow(scr, 48, "Device name", gDeviceName);
-  settingsRow(scr, 94, "Network", "Devnet");
+  // Auto-lock: each tap picks the next time (1 -> 2 -> 5 -> 10 -> 1 min). The network row
+  // that was here went: the wallet picks the network (README "Networks").
+  lockRowValue = tapRow(scr, 94, "Auto-lock", "", onLockTap);
+  showLockValue();
   settingsRow(scr, 140, "Backup", hasRecoveryWords() ? "24 words" : "None yet");
   blindSigningRow(scr, 186);
   brightnessRow(scr, 236);
@@ -549,7 +829,7 @@ void showResult(Decision d, bool timedOut) {
   gSigLabel = nullptr;
   bool ok = d == kApproved;
   const char* title = ok ? "Signed" : timedOut ? "Timed out" : "Rejected";
-  const char* body = ok        ? "Your wallet is sending it now. Watch it confirm in Phantom."
+  const char* body = ok        ? "Your wallet is sending it now. Check for confirmation there."
                      : timedOut ? "No answer in 30 s, so nothing was signed."
                                 : "Nothing was signed. Your wallet shows it as cancelled.";
   lv_color_t color = ok ? kLime : timedOut ? kMuted : kOrange;
@@ -565,20 +845,32 @@ void showResult(Decision d, bool timedOut) {
   if (ok && gLastTx.valid) {  // the receipt: what you just signed
     char buf[48], val[48], addr[45];
     lv_obj_t* card = box(scr, 16, 150, 208, 100, kCard, 8);
-    if (gLastTx.kind == TxSummary::kSolTransfer) {
-      formatSol(gLastTx.lamports, buf);
-      snprintf(val, sizeof val, "%s SOL", buf);
+    if (gLastTx.kind == TxSummary::kSwap) {
+      txAmountText(gLastTx, val, sizeof val);
+      receiptRow(card, 8, "Swapped", val, kText);
+      char amount[24];
+      formatUnits(gLastTx.swapOutMin, gLastTx.swapOutDecimals, amount);
+      snprintf(val, sizeof val, "min %s %s", amount, gLastTx.swapOutSymbol);
+      receiptRow(card, 30, "For", val, kLime);
+    } else if (gLastTx.kind != TxSummary::kUnknown) {
+      txAmountText(gLastTx, val, sizeof val);
       receiptRow(card, 8, "Sent", val, kText);
       base58Encode(gLastTx.to, addr);
       shortB58(addr, val, sizeof val);
       receiptRow(card, 30, "To", val, kLime);
     } else {
-      receiptRow(card, 8, "Signed", "unreadable transaction", kAmber);
+      if (gLastTx.swapEngine != nullptr) {
+        snprintf(val, sizeof val, "swap via %s", gLastTx.swapEngine);
+        receiptRow(card, 8, "Signed", val, kAmber);
+      } else {
+        receiptRow(card, 8, "Signed", "unreadable transaction", kAmber);
+      }
       snprintf(val, sizeof val, "%u", (unsigned)gLastTx.programCount);
       receiptRow(card, 30, "Programs", val, kText);
     }
     formatSol(gLastTx.feeLamports, buf);
     snprintf(val, sizeof val, "%s SOL", buf);
+    if (gLastTx.kind == TxSummary::kSwap && gLastTx.feePaidByOther) snprintf(val, sizeof val, "paid by the app");
     receiptRow(card, 52, "Fee", val, kText);
     gSigLabel = receiptRow(card, 74, "Signature", "...", kText);  // filled in by uiShowSignature
   }
@@ -695,7 +987,6 @@ void showPin(PinMode mode, const char* hint = nullptr, lv_color_t hintColor = kM
   lv_obj_t* scr = newScreen();
   lv_screen_load(scr);
   if (old != nullptr && old != scr) lv_obj_delete(old);
-  devnetBadge(scr);
   const char* title = mode == kPinEnter ? "Enter PIN" : mode == kPinChoose ? "Choose a PIN"
                                                                            : "Repeat PIN";
   lv_obj_t* t = text(scr, title, &inter_16_semibold, kText, 0, 0);
@@ -926,7 +1217,6 @@ lv_obj_t* setupScreen() {
   lv_obj_t* scr = newScreen();
   lv_screen_load(scr);
   if (old != nullptr && old != scr) lv_obj_delete(old);
-  devnetBadge(scr);
   return scr;
 }
 
@@ -1447,14 +1737,14 @@ void handleSetupAction() {
 //
 // Unlocked, the seed sits in RAM. Locking wipes it there (the vault in flash stays) and
 // restarts the board into the Dashboard, so the Signer is only ever up while you use it.
-// Two ways: 2 minutes without a touch, or BOOT on the idle screens. The PIN screen does
+// Two ways: no touch for the auto-lock time (Settings: 1, 2, 5 or 10 min, 2 by default),
+// or BOOT on the idle screens. The PIN screen does
 // the same, so a Signer nobody unlocks goes back too. Only touches count: a connected phone
 // does NOT keep Sigly unlocked (like a Ledger).
 //
 // Not while the first wallet is being set up (no vault yet): the Dashboard has nothing to
 // show then, and the words screens wait as long as you need.
 
-constexpr uint32_t kAutoLockMs = 120000;
 bool gBootWasDown = true;  // true at start: a BOOT held while powering on doesn't count
 
 void lockNow(const char* why) {
@@ -1480,8 +1770,8 @@ void checkLock() {
   // Choosing or repeating a new PIN (after restoring words) waits as long as you need.
   if (gPinMode == kPinChoose || gPinMode == kPinRepeat) return;
   // lv_display_get_inactive_time(): ms since the last touch (LVGL tracks it for us).
-  if (lv_display_get_inactive_time(nullptr) >= kAutoLockMs) {
-    lockNow("2 minutes without a touch");
+  if (lv_display_get_inactive_time(nullptr) >= lockMinutes() * 60000u) {
+    lockNow("no touch for the auto-lock time");
   } else if (pressed && !gResultOpen) {  // on the receipt, BOOT means "close" instead
     lockNow("BOOT pressed");
   }
@@ -1495,6 +1785,20 @@ void uiBegin(const char* deviceName) {
   gDeviceName = deviceName;
   Serial.println("ui: lv_init");
   kitBegin();  // screen, touch, backlight, LVGL
+  // Time zone and currency from the Dashboard's setup, for the "≈ $" line on the sign screen.
+  DashSetup* setup = new DashSetup();
+  dashLoadSetup(setup);
+  setenv("TZ", setup->tz, 1);
+  tzset();
+  moneySetEuro(setup->euro);
+  memset(setup, 0, sizeof *setup);  // it holds the Wi-Fi password: wipe before freeing
+  delete setup;
+  // Jupiter's verified token names the Dashboard saved: more swaps and sends get a name.
+  ListedToken* listed = new ListedToken[kMaxListed];  // kept for as long as Sigly runs
+  uint32_t listedAt = 0;
+  int listedCount = dashLoadTokenList(listed, kMaxListed, &listedAt);
+  knownTokensSetListed(listed, listedCount);
+  Serial.printf("ui: %d token names from Jupiter's list\n", listedCount);
   lv_log_register_print_cb(lvglLog);  // LVGL warnings and errors go to the serial monitor
   // The logo signs itself in (~3.6 s). Its finished boot screen stays up until
   // uiStartLocked() loads the PIN screen, so there is no other screen in between.
@@ -1538,6 +1842,7 @@ void uiService() {
     if (go == kNavSettings) showSettings();
   }
   if (gPinSubmit) handlePinSubmit();
+  servicePairing();
   if (gSetupAction != kActNone) handleSetupAction();
   checkLock();
   updateConnectionPill();
