@@ -16,7 +16,16 @@ pinocchio = "0.12"
 pinocchio-log = "0.5"
 # FN-DSA (the standard name for Falcon) by Thomas Pornin: pure Rust, no_std, and verification
 # uses no floating point, which Solana programs don't have. Verify-only crate, small binary.
-fn-dsa-vrfy = "0.4"
+fn-dsa-vrfy = { version = "0.4", optional = true }
+
+[features]
+# Falcon-512 verify (milestone 1). Off by default: fn-dsa-vrfy needs more than Solana's 4 KB
+# stack frame, so it doesn't build for the chain yet. `cargo test --features falcon` runs it.
+falcon = ["dep:fn-dsa-vrfy"]
+
+[[example]]
+name = "make_fixture"
+required-features = ["falcon"]
 
 [dev-dependencies]
 # Key generation and signing, for the host tests only (never in the program).

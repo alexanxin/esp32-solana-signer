@@ -23,22 +23,29 @@
 #![cfg_attr(target_os = "solana", no_std)]
 
 pub mod buffer;
+#[cfg(feature = "falcon")]
 pub mod falcon;
 pub mod price;
 pub mod vault;
 
 #[cfg(target_os = "solana")]
 mod program {
-    use crate::{buffer, falcon, price, vault};
+    use crate::{buffer, price, vault};
+    #[cfg(feature = "falcon")]
+    use crate::falcon;
     use pinocchio::{
-        entrypoint,
         error::ProgramError,
         sysvars::{clock::Clock, rent::Rent, Sysvar},
         AccountView, Address, ProgramResult,
     };
+    #[cfg(feature = "falcon")]
     use pinocchio_log::{log, logger::remaining_compute_units};
 
-    entrypoint!(process_instruction);
+    // Solana programs run without Rust's standard library, so we pick the entry point, the
+    // memory allocator (none: the vault never allocates) and what happens on a panic ourselves.
+    pinocchio::program_entrypoint!(process_instruction);
+    pinocchio::no_allocator!();
+    pinocchio::nostd_panic_handler!();
 
     pub fn process_instruction(
         program_id: &Address,
@@ -47,6 +54,7 @@ mod program {
     ) -> ProgramResult {
         match data.first() {
             Some(0) => write_buffer(program_id, accounts, &data[1..]),
+            #[cfg(feature = "falcon")]
             Some(1) => verify(program_id, accounts),
             Some(2..=8) => vault_ix(program_id, accounts, data),
             _ => Err(ProgramError::InvalidInstructionData),
@@ -178,6 +186,7 @@ mod program {
         })
     }
 
+    #[cfg(feature = "falcon")]
     fn verify(program_id: &Address, accounts: &mut [AccountView]) -> ProgramResult {
         let [buf, ..] = accounts else {
             return Err(ProgramError::NotEnoughAccountKeys);
@@ -199,7 +208,7 @@ mod program {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "falcon"))]
 mod tests {
     use super::{buffer, falcon};
     use fn_dsa::{
