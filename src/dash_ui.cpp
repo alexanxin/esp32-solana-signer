@@ -1063,21 +1063,33 @@ void showAlarm() {
   lv_obj_t* scr = newDashScreen(kScrAlarm);
   lv_obj_set_style_bg_color(scr, lv_color_hex(0x3A0D0D), 0);
   statusBar(scr);
-  lv_obj_t* t = text(scr, LV_SYMBOL_WARNING " Canary drained", &inter_16_semibold, kRed, 0, 0);
+  // A frozen vault comes first: it is about you (someone found one of your hidden secrets),
+  // a drained canary is about everyone (the math may be broken).
+  bool vault = gCanary.vaultFrozen;
+  lv_obj_t* t = text(scr, vault ? LV_SYMBOL_WARNING " Vault frozen" : LV_SYMBOL_WARNING " Canary drained",
+                     &inter_16_semibold, kRed, 0, 0);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 40);
   char msg[300];
-  snprintf(msg, sizeof msg,
-           "%u of your %u canary accounts lost their money. Nobody should be able to spend "
-           "from a canary, so this can mean the math protecting Solana keys was broken.\n\n"
-           "Check the news, and move savings you can't afford to lose.",
-           (unsigned)gCanary.drained, (unsigned)gCanary.watched);
+  if (vault) {
+    snprintf(msg, sizeof msg,
+             "One of your vault's canary secrets was revealed, so the vault froze itself: "
+             "nothing can be spent from it now.\n\n"
+             "Someone found where you hid it. Use your paper rescue key to move the money "
+             "to your backup.");
+  } else {
+    snprintf(msg, sizeof msg,
+             "%u of your %u canary accounts lost their money. Nobody should be able to spend "
+             "from a canary, so this can mean the math protecting Solana keys was broken.\n\n"
+             "Check the news, and move savings you can't afford to lose.",
+             (unsigned)gCanary.drained, (unsigned)gCanary.watched);
+  }
   lv_obj_t* b = text(scr, msg, &inter_12, kText, 0, 0, 216);
   lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 70);
   char shortAddr[24];
   snprintf(shortAddr, sizeof shortAddr, "%.4s...%s", gCanary.first,
            strlen(gCanary.first) > 4 ? gCanary.first + strlen(gCanary.first) - 4 : "");
   char line[40];
-  snprintf(line, sizeof line, "Canary %s", shortAddr);
+  snprintf(line, sizeof line, "%s %s", vault ? "Vault" : "Canary", shortAddr);
   text(scr, line, &inter_12_bold, kMuted, 12, 206);
   pillButton(scr, 12, 236, 140, 40, "I've seen it",
              [](lv_event_t*) { gCanaryAckTapped = true; });
@@ -1097,7 +1109,7 @@ void showStartingSigner() {
 // The status light's steady look on the Dashboard: lime if your portfolio is up over 24 h,
 // orange if down, dark while there's no dollar value to compare.
 void updateLedLook() {
-  ledSetAlarm(gCanary.drained > 0);  // red on top of everything below
+  ledSetAlarm(gCanary.alarm());  // red on top of everything below
   if (!gHavePf || !gPf.anyPriced || gPf.totalUsd24hAgo <= 0) {
     ledSetLook(LedMode::kOff, {0, 0, 0});
     return;
@@ -1208,7 +1220,7 @@ void dashUiService() {
   if (gNav != kScrNone) {
     Screen s = gNav;
     gNav = kScrNone;
-    go(gCanary.drained > 0 && !gPortalOpen ? kScrAlarm : s);  // no way around the alarm
+    go(gCanary.alarm() && !gPortalOpen ? kScrAlarm : s);  // no way around the alarm
   }
 
   // The canary alarm. Not over the setup screen: you may be adding the canaries right then.
@@ -1223,12 +1235,13 @@ void dashUiService() {
     gCanaryAckTapped = false;
     dashNetAckCanary();
     gCanary.drained = 0;  // the task confirms with its next summary
+    gCanary.vaultFrozen = false;
     updateLedLook();
   }
-  if (gCanary.drained > 0 && gShown != kScrAlarm && !gPortalOpen) {
+  if (gCanary.alarm() && gShown != kScrAlarm && !gPortalOpen) {
     Serial.println("dash: showing the canary alarm");
     showAlarm();
-  } else if (gCanary.drained == 0 && gShown == kScrAlarm) {
+  } else if (!gCanary.alarm() && gShown == kScrAlarm) {
     // Back where you were; the crash screen has no Screen of its own (kScrNone).
     if (gBeforeAlarm == kScrNone) showCrashed();
     else go(gBeforeAlarm);

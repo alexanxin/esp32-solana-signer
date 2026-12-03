@@ -43,11 +43,13 @@ uint32_t dashNetTakeActivity(uint32_t seenVersion, Activity* out);
 void dashNetRequestChart(const char* mint, ChartRange range);
 uint32_t dashNetTakeChart(uint32_t seenVersion, Chart* out);
 
-// The canary alarm (canary.h): a short summary for the screen. drained > 0 = alarm.
+// The canary alarm (canary.h): a short summary for the screen. alarm() = show it.
 struct CanaryAlarmInfo {
-  uint8_t watched;  // canaries on the list
-  uint8_t drained;  // of those, tripped and not yet acknowledged
-  char first[45];   // the first tripped one's address ("" if none)
+  uint8_t watched;   // canaries on the list
+  uint8_t drained;   // of those, tripped and not yet acknowledged
+  bool vaultFrozen;  // your Fortress vault was frozen (not yet acknowledged)
+  char first[45];    // the vault if frozen, else the first tripped canary ("" if none)
+  bool alarm() const { return drained > 0 || vaultFrozen; }
 };
 uint32_t dashNetTakeCanary(uint32_t seenVersion, CanaryAlarmInfo* out);
 // The summary from flash, for the first screen after a start (before any refresh).
