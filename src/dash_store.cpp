@@ -33,6 +33,10 @@ bool cacheReady() {
     Serial.printf("dash: no cache partition (%s), using the small NVS\n", esp_err_to_name(err));
     return false;
   }
+  // Opening the folder for writing once creates it, so the read-only opens that follow don't
+  // log "nvs_open failed: NOT_FOUND" on the first start.
+  Preferences fresh;
+  if (fresh.begin(kFolder, false, kCachePart)) fresh.end();
   // Free the small drawer from the copies older firmware left there.
   Preferences old;
   if (old.begin(kFolder, false)) {
