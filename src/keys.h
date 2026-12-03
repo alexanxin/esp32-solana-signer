@@ -23,5 +23,9 @@ void publicKeyFromPrivate(const uint8_t privateKey[32], uint8_t publicKey[32]);
 void signMessage(const uint8_t privateKey[32], const uint8_t* message, size_t len,
                  uint8_t signature[64]);
 
+// The wallet's Falcon-512 key pair (quantum-safe), grown from the same seed. False when
+// locked. Needs ~20 KB of stack: on the board, call it through falcon_sign.h.
+bool deriveFalconKeys(uint8_t publicKey[897], uint8_t secretKey[1281]);
+
 // Overwrites secret bytes with zeros so they don't linger in RAM.
 void wipe(void* secret, size_t len);

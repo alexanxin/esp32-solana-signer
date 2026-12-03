@@ -156,6 +156,8 @@ void backHeader(lv_obj_t* scr, const char* title, lv_event_cb_t onBack) {
   lv_obj_align(t, LV_ALIGN_TOP_LEFT, 52, 12);
 }
 
+// The Dashboard's top-left "DEVNET" tag, shown while it reads devnet balances. The Signer
+// has none: a transaction doesn't say which network it is for (see README "Networks").
 void devnetBadge(lv_obj_t* scr) {
   lv_obj_t* badge = box(scr, 10, 4, 58, 16, kLime, 4);
   lv_obj_t* label = text(badge, "DEVNET", &inter_12_bold, kGround, 0, 0);
@@ -164,9 +166,14 @@ void devnetBadge(lv_obj_t* scr) {
 
 // "C77JeUzT4mWd..." -> "C77J eUzT 4mWd ..." so a human can compare group by group.
 void groupAddress(const char* addr, char* out, size_t outCap) {
+  // Groups of 4, but the last group is ALWAYS the last 4 letters (the ones wallets show, like
+  // ...No8s). Addresses are 32 to 44 letters, so when the length isn't a multiple of 4 the
+  // short group lands just before the last one: "... ypS8 J4j 9wLs", never "J4j9 wLs".
+  size_t len = strlen(addr);
+  size_t last = len > 4 ? len - 4 : 0;  // where the last group starts
   size_t n = 0;
   for (size_t i = 0; addr[i] != '\0' && n + 2 < outCap; i++) {
-    if (i > 0 && i % 4 == 0) out[n++] = ' ';
+    if (i > 0 && ((i % 4 == 0 && i < last) || i == last)) out[n++] = ' ';
     out[n++] = addr[i];
   }
   out[n] = '\0';
@@ -188,6 +195,24 @@ void loadAndDropOld(lv_obj_t* scr) {
 }
 
 // ---- Rows and blocks more than one screen uses --------------------------------------------
+
+// A Settings row that is a button: label on the left, value on the right. Returns the value
+// label.
+lv_obj_t* tapRow(lv_obj_t* scr, int y, const char* label, const char* value, lv_event_cb_t cb) {
+  lv_obj_t* row = lv_button_create(scr);
+  lv_obj_set_pos(row, 8, y);
+  lv_obj_set_size(row, 224, 44);
+  lv_obj_set_style_bg_color(row, kCard, 0);
+  lv_obj_set_style_radius(row, 8, 0);
+  lv_obj_set_style_shadow_width(row, 0, 0);
+  lv_obj_set_style_pad_all(row, 0, 0);
+  lv_obj_add_event_cb(row, cb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* l = text(row, label, &inter_12_bold, kText, 0, 0);
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
+  lv_obj_t* v = text(row, value, &inter_12, kMuted, 0, 0);
+  lv_obj_align(v, LV_ALIGN_RIGHT_MID, -10, 0);
+  return v;  // the value label, to change it in place
+}
 
 void settingsRow(lv_obj_t* scr, int y, const char* label, const char* value) {
   lv_obj_t* row = box(scr, 8, y, 224, 44, kCard, 8);
@@ -286,8 +311,7 @@ void addressBlock(lv_obj_t* scr, const char* addr, int top, int qrSize) {
 
   char grouped[64];
   groupAddress(addr, grouped, sizeof grouped);
-  size_t len = strlen(addr);
-  size_t lastStart = (len - 4) + (len - 4) / 4;
+  size_t lastStart = strlen(grouped) - 4;  // the last group is always exactly 4 letters
   char head[5], mid[64];
   snprintf(head, sizeof head, "%.4s", grouped);
   snprintf(mid, sizeof mid, "%.*s", (int)(lastStart - 4), grouped + 4);

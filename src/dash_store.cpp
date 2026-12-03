@@ -72,12 +72,27 @@ bool dashLoadSetup(DashSetup* out) {
   prefs.getString("ssid", out->ssid, sizeof out->ssid);
   prefs.getString("pass", out->pass, sizeof out->pass);
   prefs.getString("tz", out->tz, sizeof out->tz);
-  prefs.getString("rpc", out->rpcUrl, sizeof out->rpcUrl);
+  prefs.getString("rpc", out->rpcUrl, sizeof out->rpcUrl);  // the key from before mainnet
+  if (prefs.isKey("rpcm")) {
+    prefs.getString("rpcm", out->rpcMain, sizeof out->rpcMain);
+  } else {
+    // Set up before mainnet existed: a Helius devnet URL's key works on mainnet too, so
+    // start with that (the setup page shows it and you can change it).
+    const char* kDevHelius = "https://devnet.helius-rpc.com";
+    size_t n = strlen(kDevHelius);
+    if (strncmp(out->rpcUrl, kDevHelius, n) == 0) {
+      snprintf(out->rpcMain, sizeof out->rpcMain, "https://mainnet.helius-rpc.com%s", out->rpcUrl + n);
+    }
+  }
+  out->devnet = prefs.getBool("devnet", true);  // Sigly was devnet-only before this setting
   if (prefs.isKey("watch")) prefs.getString("watch", out->watch, sizeof out->watch);
   out->euro = prefs.getBool("euro", false);
   out->hideUnder = prefs.getUChar("hide", 0);
   out->refreshMin = prefs.getUChar("every", 2);
   out->account = prefs.getUChar("acct", 1);
+  if (prefs.isKey("mym")) prefs.getString("mym", out->myMints, sizeof out->myMints);
+  if (prefs.isKey("xh")) prefs.getString("xh", out->xHandle, sizeof out->xHandle);
+  out->companion = prefs.getBool("jup", false);
   prefs.end();
   if (out->refreshMin != 1 && out->refreshMin != 5) out->refreshMin = 2;
   if (out->account < 1 || out->account > kDashAccounts) out->account = 1;
@@ -92,11 +107,16 @@ void dashSaveSetup(const DashSetup& s) {
   prefs.putString("pass", s.pass);
   prefs.putString("tz", s.tz);
   prefs.putString("rpc", s.rpcUrl);
+  prefs.putString("rpcm", s.rpcMain);
+  prefs.putBool("devnet", s.devnet);
   prefs.putString("watch", s.watch);
   prefs.putBool("euro", s.euro);
   prefs.putUChar("hide", s.hideUnder);
   prefs.putUChar("every", s.refreshMin);
   prefs.putUChar("acct", s.account);
+  prefs.putString("mym", s.myMints);
+  prefs.putString("xh", s.xHandle);
+  prefs.putBool("jup", s.companion);
   prefs.end();
 }
 
@@ -193,5 +213,27 @@ void dashSaveCanaries(const CanaryState& s) {
   prefs.putBytes("canary", saved, sizeof *saved);
   prefs.end();
   delete saved;
+}
+
+int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt) {
+  Preferences prefs;
+  prefs.begin(kFolder, true);
+  size_t n = prefs.isKey("tl") ? prefs.getBytes("tl", out, sizeof(ListedToken) * cap) : 0;
+  *savedAt = prefs.getUInt("tlat", 0);
+  prefs.end();
+  int count = (int)(n / sizeof(ListedToken));
+  for (int i = 0; i < count; i++) {  // never trust flash to hold an ending zero
+    out[i].mint[sizeof out[i].mint - 1] = '\0';
+    out[i].symbol[sizeof out[i].symbol - 1] = '\0';
+  }
+  return count;
+}
+
+void dashSaveTokenList(const ListedToken* list, int count, uint32_t savedAt) {
+  Preferences prefs;
+  prefs.begin(kFolder, false);
+  prefs.putBytes("tl", list, sizeof(ListedToken) * count);
+  prefs.putUInt("tlat", savedAt);
+  prefs.end();
 }
 #endif  // BLEND_CYD

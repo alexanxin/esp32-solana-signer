@@ -1,0 +1,41 @@
+# Fortress: the on-chain vault program (see the plan's "Prototype spec").
+# Milestone 1 only: verify a Falcon-512 signature inside a Solana program and measure
+# what it costs in compute units. Build: cargo build-sbf   Host tests: cargo test
+[package]
+name = "fortress"
+version = "0.1.0"
+edition = "2021"
+license-file = "../../LICENSE"
+publish = false
+
+[lib]
+# cdylib only, so the release build gets link-time optimisation (cheaper to run). The
+# examples include the source files they need directly.
+crate-type = ["cdylib"]
+
+[dependencies]
+pinocchio = "0.12"
+pinocchio-log = "0.5"
+# Falcon-512 verify by Blueshift, built for Solana's virtual machine (no_std, no heap).
+solana-falcon512 = { path = "vendor/solana-falcon512" }
+# SHA-256 for the Winternitz rescue key: Solana's built-in hash on-chain, the sha2 crate on the computer.
+solana-sha256-hasher = { version = "3.1", features = ["sha2"] }
+
+[[example]]
+name = "make_fixture"
+
+[dev-dependencies]
+# Key generation and signing, for the host tests only (never in the program).
+pqcrypto-falcon = "0.4"
+pqcrypto-traits = "0.3"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+[patch.crates-io]
+solana-shake = { path = "vendor/solana-shake" }

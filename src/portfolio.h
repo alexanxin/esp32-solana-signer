@@ -1,4 +1,5 @@
 #pragma once
+#include "known_tokens.h"  // knownTokenSymbol
 // What the Dashboard shows: your tokens, what they are worth, and how that changed in 24 h.
 // Plain C++ (no Arduino, no Wi-Fi) so it is tested on the computer: pio test -e native.
 //
@@ -96,6 +97,24 @@ void portfolioCarryPrices(const Portfolio& old, Portfolio* p);
 // hideUnderUsd (SOL always stays), sorts, and adds up the totals.
 void portfolioFinish(Portfolio* p, bool hideUnpriced, double hideUnderUsd = 0);
 
+// ---- Jupiter's verified token names (for the Signer, see known_tokens.h) -----------------
+// Which parts of a Jupiter Tokens API answer to keep (each token comes with ~2 KB of stats).
+void jupiterTokensFilter(JsonDocument& filter);
+// Adds the verified tokens of one answer (a JSON array) to `list`. Returns the new count.
+// `yours` ("mint1,mint2", or nullptr): tokens you added yourself on the setup page, taken
+// even when Jupiter hasn't verified them (you vouch for them). The name rules still apply.
+int jupiterTokensAdd(JsonVariantConst answer, ListedToken* list, int count, int cap,
+                     const char* yours = nullptr);
+// Cleans what was typed on the setup page into "mint1,mint2" (up to 8 addresses; spaces,
+// new lines or commas between them; anything that isn't an address is dropped).
+void cleanMintList(const char* typed, char* out, size_t cap);
+// Cleans an X (Twitter) handle typed on the setup page: "@A7exSOL", "A7exSOL" or a profile
+// link "https://x.com/A7exSOL" all give "A7exSOL". X allows letters, digits and _, at most 15.
+// Anything else gives "" (no handle: the Dashboard then shows no profile page).
+void cleanXHandle(const char* typed, char* out, size_t cap);
+// The mints of the tokens you hold that Sigly has no name for, "mint1,mint2,...".
+void portfolioUnnamedMints(const Portfolio& p, char* out, size_t cap);
+
 // ---- Finding one token (the detail screen) ----------------------------------------------
 
 // Your holding of `mint`, or nullptr if you hold none. SOL can be asked for as "" or as
@@ -103,11 +122,13 @@ void portfolioFinish(Portfolio* p, bool hideUnpriced, double hideUnderUsd = 0);
 const Holding* portfolioFindHeld(const Portfolio& p, const char* mint);
 // The Market watchlist's entry for `mint` (same SOL rule), or nullptr.
 const Holding* portfolioFindWatch(const Portfolio& p, const char* mint);
+// The last known dollar price of `mint` (held or on the watchlist), 0 if there is none.
+// The Signer uses it for the "≈ $" line: it has no internet, so it reads the prices the
+// Dashboard saved. Display only: the Signer never decides anything from a price.
+double portfolioPriceOf(const Portfolio& p, const char* mint);
 
 // ---- Text for the screen -----------------------------------------------------------------
 
-// Symbol for a well-known mainnet mint ("USDC"), or nullptr.
-const char* knownTokenSymbol(const char* mint);
 // $1,284.50 / $12,840 (no cents from $10,000) / $0.42 / $0.000019. Takes dollars; shows
 // euros instead (€1,190.30) after moneySetEuro(true), once the rate is known.
 void formatMoney(double usd, char* out, size_t cap);
