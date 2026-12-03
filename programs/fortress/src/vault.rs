@@ -4,7 +4,10 @@
 //!   1. Daily limit: up to `daily_limit_usd` a day goes out right away.
 //!   2. 7-day delay: anything bigger waits 7 days, and can be cancelled while it waits.
 //!   3. Rescue: a one-time Winternitz key (quantum-safe, on paper in a drawer) can move
-//!      everything to the rescue address set at setup, and nowhere else. It is slow on purpose:
+//!      everything to your backup vault (a second Fortress vault, linked at setup), and nowhere
+//!      else. The backup must be a vault, not a plain wallet: a plain wallet is protected only
+//!      by Ed25519, which a quantum computer could break, and the thief would wait at the end
+//!      of the rescue to sweep it. It is slow on purpose:
 //!      it waits `rescue_delay` (7 days in real use), and the owner can stop it meanwhile. Once a
 //!      canary has frozen the vault, rescue is instant.
 //!   4. Canaries: tripwire secrets. Each is a random 32-byte secret; the vault stores only its
@@ -17,7 +20,7 @@
 //!
 //! The vault account holds the SOL and this data (all offsets in bytes, numbers little-endian):
 //!   0..32     owner: the Sigly key that spends day to day
-//!   32..64    rescue: the address rescue sends to (a backup wallet or vault you control)
+//!   32..64    rescue: the backup vault that rescue sends to (another Fortress vault)
 //!   64..72    daily limit, micro-USD
 //!   72..80    spent so far today, micro-USD
 //!   80..88    when "today" started, unix seconds
@@ -36,12 +39,19 @@
 //!   1300..1308 rescue delay, seconds
 //!   1308..1316 when a started rescue may finish, unix seconds (0 = no rescue started)
 //!   1316      1 once the rescue key has signed (it is one-time)
+//!   1317..1320 unused
+//!   1320..1328 the slot this vault was set up in (its "birth certificate", never changes)
+//!   1328..1336 the backup vault's birth slot, read when it was linked (0 = not linked yet).
+//!             If the backup is ever closed and someone makes a new account at the same
+//!             address, the new one has a different birth slot, so rescue refuses it.
 
 pub const DAY_SECS: i64 = 86_400;
 pub const DELAY_SECS: i64 = 7 * DAY_SECS;
 pub const USD: u64 = 1_000_000;
 pub const MAX_CANARIES: usize = 3;
-pub const SIZE: usize = 1320;
+pub const SIZE: usize = 1336;
+/// Where a vault's birth slot sits (read from the backup vault at link and rescue time).
+pub const BORN_SLOT: usize = 1320;
 pub const FALCON_KEY: usize = 244;
 pub const FALCON_KEY_LEN: usize = 1024;
 /// The words the owner's Falcon key signs for a spend (see `spend_message`).
@@ -52,6 +62,12 @@ pub const STOP_RESCUE_TAG: &[u8; 14] = b"fortress-cnclr";
 pub const NEW_RESCUE_KEY_TAG: &[u8; 14] = b"fortress-rskey";
 /// Tag for the owner closing an empty vault (rent goes to `to`).
 pub const CLOSE_TAG: &[u8; 14] = b"fortress-close";
+/// Owner cancels the waiting withdrawal (Falcon-signed; names its destination and amount).
+pub const CANCEL_TAG: &[u8; 14] = b"fortress-cancl";
+/// Owner adds a canary (Falcon-signed; the canary hash goes where the destination would).
+pub const CANARY_TAG: &[u8; 14] = b"fortress-canry";
+/// Owner links a backup vault for rescue (Falcon-signed; the backup's address is the target).
+pub const LINK_TAG: &[u8; 14] = b"fortress-rlink";
 /// Shortest rescue delay allowed (devnet demos); real vaults use 7 days.
 pub const MIN_RESCUE_DELAY: i64 = 10;
 pub const SPEND_MSG_LEN: usize = 14 + 32 + 32 + 8 + 8;
@@ -74,6 +90,8 @@ pub struct Vault {
     pub rescue_delay: i64,
     pub rescue_at: i64,
     pub rescue_key_used: bool,
+    pub born_slot: u64,
+    pub rescue_born_slot: u64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -115,6 +133,7 @@ pub enum VaultError {
     NoRescue,
     BadDelay,
     NotEmpty,
+    RescueRunning,
 }
 
 impl Vault {
@@ -138,6 +157,8 @@ impl Vault {
             rescue_delay,
             rescue_at: 0,
             rescue_key_used: false,
+            born_slot: 0,
+            rescue_born_slot: 0,
         }
     }
 
@@ -196,6 +217,7 @@ impl Vault {
         if self.pending.take().is_none() {
             return Err(VaultError::NothingPending);
         }
+        self.spend_count += 1;
         Ok(())
     }
 
@@ -284,7 +306,30 @@ impl Vault {
         }
         self.canaries[n] = canary;
         self.canary_count += 1;
+        self.spend_count += 1;
         Ok(())
+    }
+
+    /// The owner (Ed25519 + Falcon) links a backup vault: from now on rescue sends there.
+    /// `born_slot` is the backup's birth slot, read from its account by the caller. Not while a
+    /// rescue is running: that one must land where the paper key said.
+    pub fn link_rescue(&mut self, signer: &Key, backup: Key, born_slot: u64) -> Result<(), VaultError> {
+        self.owner_acts(signer)?;
+        if self.rescue_at != 0 {
+            return Err(VaultError::RescueRunning);
+        }
+        if born_slot == 0 {
+            return Err(VaultError::NotRescue);
+        }
+        self.rescue = backup;
+        self.rescue_born_slot = born_slot;
+        self.spend_count += 1;
+        Ok(())
+    }
+
+    /// Is this account (its address and its birth slot) the backup vault that was linked?
+    pub fn is_linked_backup(&self, address: &Key, born_slot: u64) -> bool {
+        self.rescue_born_slot != 0 && *address == self.rescue && born_slot == self.rescue_born_slot
     }
 
     /// Rule 4: someone revealed a canary secret, so your decoys were found. Freeze.
@@ -322,6 +367,8 @@ impl Vault {
         out[1300..1308].copy_from_slice(&self.rescue_delay.to_le_bytes());
         out[1308..1316].copy_from_slice(&self.rescue_at.to_le_bytes());
         out[1316] = self.rescue_key_used as u8;
+        out[1320..1328].copy_from_slice(&self.born_slot.to_le_bytes());
+        out[1328..1336].copy_from_slice(&self.rescue_born_slot.to_le_bytes());
         Ok(())
     }
 
@@ -350,6 +397,8 @@ impl Vault {
             rescue_delay: u64_at(1300) as i64,
             rescue_at: u64_at(1308) as i64,
             rescue_key_used: b[1316] == 1,
+            born_slot: u64_at(1320),
+            rescue_born_slot: u64_at(1328),
         })
     }
 
@@ -359,7 +408,8 @@ impl Vault {
         Self::signed_message(SPEND_TAG, vault, to, lamports, count)
     }
 
-    /// The same shape for the owner's other Falcon-signed actions (stop rescue, new rescue key).
+    /// The same shape for the owner's other Falcon-signed actions: stop rescue, new rescue key,
+    /// cancel, add canary, link a backup vault, close.
     pub fn signed_message(tag: &[u8; 14], vault: &Key, to: &Key, lamports: u64, count: u64) -> [u8; SPEND_MSG_LEN] {
         let mut m = [0u8; SPEND_MSG_LEN];
         m[0..14].copy_from_slice(tag);
@@ -447,7 +497,34 @@ mod tests {
         v.spend(&OWNER, SHOP, L, 2_000 * USD, T0).unwrap();
         assert_eq!(v.cancel_pending(&THIEF), Err(VaultError::NotOwner));
         assert_eq!(v.cancel_pending(&OWNER), Ok(()));
+        assert_eq!(v.spend_count, 2); // the cancel moved the counter too: no replaying it
         assert_eq!(v.cancel_pending(&OWNER), Err(VaultError::NothingPending));
+    }
+
+    #[test]
+    fn adding_a_canary_moves_the_counter() {
+        let mut v = vault();
+        assert_eq!(v.add_canary(&THIEF, [3; 32]), Err(VaultError::NotOwner));
+        v.add_canary(&OWNER, [3; 32]).unwrap();
+        assert_eq!(v.spend_count, 1);
+    }
+
+    #[test]
+    fn rescue_goes_only_to_the_linked_backup_vault() {
+        let mut v = vault();
+        const BACKUP: Key = [4; 32];
+        assert!(!v.is_linked_backup(&RESCUE, 0)); // never linked: no rescue target at all
+        assert_eq!(v.link_rescue(&THIEF, BACKUP, 77), Err(VaultError::NotOwner));
+        assert_eq!(v.link_rescue(&OWNER, BACKUP, 0), Err(VaultError::NotRescue));
+        v.link_rescue(&OWNER, BACKUP, 77).unwrap();
+        assert_eq!((v.rescue, v.spend_count), (BACKUP, 1));
+        assert!(v.is_linked_backup(&BACKUP, 77));
+        // Same address, but a new account born later (the old backup was closed and remade).
+        assert!(!v.is_linked_backup(&BACKUP, 78));
+        assert!(!v.is_linked_backup(&THIEF, 77));
+        // No moving the target while a rescue runs.
+        v.start_rescue(T0).unwrap();
+        assert_eq!(v.link_rescue(&OWNER, THIEF, 90), Err(VaultError::RescueRunning));
     }
 
     #[test]
@@ -537,6 +614,8 @@ mod tests {
         v.spend(&OWNER, SHOP, L, 42 * USD, T0).unwrap();
         v.spend(&OWNER, SHOP, 77, 2_000 * USD, T0).unwrap();
         v.set_rescue_key(&OWNER, [6; 32]).unwrap();
+        v.born_slot = 12;
+        v.link_rescue(&OWNER, [4; 32], 34).unwrap();
         v.start_rescue(T0).unwrap();
         let mut b = vec![0u8; SIZE];
         assert!(Vault::is_blank(&b));

@@ -10,28 +10,40 @@
 //!
 //! Milestone 2, the vault (rules in vault.rs, dollar prices in price.rs). The vault is an
 //! account this program owns: it holds the SOL and the rules' data. The client creates it
-//! (236 bytes, rent-exempt, owner = this program) and sets it up in the same transaction.
+//! (vault::SIZE bytes, rent-exempt, owner = this program) and sets it up in the same transaction.
 //! Anyone can deposit with a normal SOL transfer to it.
-//!   2 InitVault     [vault (w), owner (signer), buffer]
-//!                   data: [2, rescue address 32, rescue key hash 32, daily limit u64 micro-USD,
+//!   2 InitVault     [vault (w), owner (signer), buffer, (backup vault)]
+//!                   data: [2, backup vault address 32, rescue key hash 32, daily limit u64 micro-USD,
 //!                          rescue delay i64 seconds]   the buffer holds the owner's Falcon-512 key
+//!                   If the backup vault already exists, pass it and it is linked now; if not
+//!                   (two vaults that back each other up), link it later with op 13.
 //!   3 Spend         [vault (w), owner (s), to (w), price, buffer]  data: [3, lamports u64]
 //!                   the buffer holds a Falcon signature of Vault::spend_message (error 300 if not)
 //!                   within today's limit: sent now; over it: waits 7 days
 //!   4 RunPending    [vault (w), owner (s), to (w)]         data: [4]
-//!   5 CancelPending [vault (w), owner (s)]                 data: [5]
-//!   6 Rescue        [vault (w), anyone (s), rescue address (w), buffer]   data: [6]
+//!   5 CancelPending [vault (w), owner (s), buffer]         data: [5]   Falcon-signed
+//!   6 Rescue        [vault (w), anyone (s), backup vault (w), buffer]   data: [6]
+//!                   only into the linked backup vault (same address AND same birth slot)
 //!                   first call: the buffer holds the 1,088-byte Winternitz signature (from
 //!                   byte 34). Starts the slow clock, or pays at once if frozen.
-//!                   later call: once the delay has passed, pays everything to the rescue address
-//!   7 AddCanary     [vault (w), owner (s)]                 data: [7, canary_hash(secret) 32]
+//!                   later call: once the delay has passed, pays everything to the backup vault
+//!   7 AddCanary     [vault (w), owner (s), buffer]         data: [7, canary_hash(secret) 32]
+//!                   Falcon-signed
 //!   8 TripCanary    [vault (w), anyone (s)]                data: [8, canary secret 32]   freezes
 //!   9 StopRescue    [vault (w), owner (s), buffer]         data: [9]   Falcon-signed
 //!  10 SetRescueKey  [vault (w), owner (s), buffer]         data: [10, new key hash 32]   Falcon-signed
 //!  11 CloseVault    [vault (w), owner (s), to (w), buffer] data: [11]   empty vault only,
 //!                   Falcon-signed; the rent deposit goes to `to`
 //!  12 CloseBuffer   [buffer (w), uploader (s), to (w)]     data: [12]   rent back to `to`
-//! A rescue also closes the vault: everything, rent included, goes to the rescue address.
+//!  13 LinkRescue    [vault (w), owner (s), backup vault, buffer]   data: [13]   Falcon-signed
+//!                   rescue will go to this backup vault from now on (not while one runs)
+//! A rescue also closes the vault: everything, rent included, goes to the backup vault.
+//!
+//! Why Falcon on (almost) every owner action: Solana checks the owner's Ed25519 signature on
+//! every transaction, but a big enough quantum computer could forge Ed25519. So the program
+//! asks for a second, quantum-safe signature (Falcon, made on Sigly) before it changes anything
+//! that matters. Left on Ed25519 only: RunPending (it can only pay a withdrawal Falcon already
+//! approved, to the address Falcon approved, after its 7 days) and the buffer chores.
 #![cfg_attr(target_os = "solana", no_std)]
 
 pub mod buffer;
@@ -64,7 +76,7 @@ mod program {
         match data.first() {
             Some(0) => write_buffer(program_id, accounts, &data[1..]),
             Some(1) => verify(program_id, accounts),
-            Some(2..=11) => vault_ix(program_id, accounts, data),
+            Some(2..=11) | Some(13) => vault_ix(program_id, accounts, data),
             Some(12) => close_buffer(program_id, accounts),
             _ => Err(ProgramError::InvalidInstructionData),
         }
@@ -175,6 +187,20 @@ mod program {
         Ok(())
     }
 
+    /// A live Fortress vault's birth slot, or 0 for anything else (a plain wallet, an empty
+    /// address, an account of another program, a vault not set up yet).
+    fn born_slot_of(program_id: &Address, acc: &AccountView) -> u64 {
+        if !acc.owned_by(program_id) {
+            return 0;
+        }
+        match acc.try_borrow() {
+            Ok(b) if b.len() == vault::SIZE && b[186] == 1 => {
+                u64::from_le_bytes(b[vault::BORN_SLOT..vault::BORN_SLOT + 8].try_into().unwrap())
+            }
+            _ => 0,
+        }
+    }
+
     fn u64_arg(d: &[u8]) -> Result<u64, ProgramError> {
         Ok(u64::from_le_bytes(d.get(0..8).ok_or(ProgramError::InvalidInstructionData)?.try_into().unwrap()))
     }
@@ -189,13 +215,14 @@ mod program {
             return Err(ProgramError::IncorrectProgramId);
         }
         let who = signer_key(signer)?;
-        let now = Clock::get()?.unix_timestamp;
+        let clock = Clock::get()?;
+        let now = clock.unix_timestamp;
 
         if op == 2 {
             // InitVault: only a blank account, and whoever signs becomes the owner. The owner's
             // Falcon key comes from a signature buffer they uploaded (it is too big for the
             // instruction itself), and is stored prepared.
-            let [buf, ..] = rest else {
+            let [buf, maybe_backup @ ..] = rest else {
                 return Err(ProgramError::NotEnoughAccountKeys);
             };
             if args.len() != 80 || !vault::Vault::is_blank(&vault_acc.try_borrow()?) {
@@ -207,7 +234,16 @@ mod program {
             if delay < vault::MIN_RESCUE_DELAY {
                 return Err(rule_error(vault::VaultError::BadDelay));
             }
-            let v = vault::Vault::with_rescue_key(who, rescue, rescue_key, delay, u64_arg(&args[64..])?, now);
+            let mut v = vault::Vault::with_rescue_key(who, rescue, rescue_key, delay, u64_arg(&args[64..])?, now);
+            v.born_slot = clock.slot;
+            if let [backup, ..] = maybe_backup {
+                // The backup vault exists already: link it now (it can't be this vault).
+                let born = born_slot_of(program_id, backup);
+                if key(backup) != rescue || born == 0 || key(backup) == key(vault_acc) {
+                    return Err(rule_error(vault::VaultError::NotRescue));
+                }
+                v.rescue_born_slot = born;
+            }
             let bytes = owner_buffer(program_id, buf, &who)?;
             let (falcon_key, _, _) = buffer::parts(&bytes).ok_or(ProgramError::InvalidAccountData)?;
             let mut out = vault_acc.try_borrow_mut()?;
@@ -249,15 +285,28 @@ mod program {
                 }
                 pay(vault_acc, to, p.lamports)?;
             }
-            5 => v.cancel_pending(&who).map_err(rule_error)?,
+            5 => {
+                // Falcon names what is cancelled (where it was going, how much), so a forged
+                // Ed25519 signature alone can't cancel your withdrawals.
+                let [buf, ..] = rest else {
+                    return Err(ProgramError::NotEnoughAccountKeys);
+                };
+                let p = v.pending.ok_or(rule_error(vault::VaultError::NothingPending))?;
+                let want = vault::Vault::signed_message(vault::CANCEL_TAG, &key(vault_acc), &p.to, p.lamports, v.spend_count);
+                falcon_ok(program_id, vault_acc, buf, &who, &want)?;
+                v.cancel_pending(&who).map_err(rule_error)?;
+            }
             6 => {
                 // Anyone may send this (the paper key holder pays the fee), but money only
                 // ever goes to the rescue address fixed at setup.
                 let [dest, buf, ..] = rest else {
                     return Err(ProgramError::NotEnoughAccountKeys);
                 };
-                if key(dest) != v.rescue {
-                    return Err(ProgramError::InvalidAccountData);
+                // Only the backup vault that was linked: same address and same birth slot. A
+                // plain wallet, or a new account someone made at the address of a closed
+                // backup, is refused.
+                if !v.is_linked_backup(&key(dest), born_slot_of(program_id, dest)) {
+                    return Err(rule_error(vault::VaultError::NotRescue));
                 }
                 let pay_now = if v.rescue_at == 0 {
                     winternitz_ok(program_id, buf, &v, &key(vault_acc))?;
@@ -272,7 +321,14 @@ mod program {
                 }
             }
             7 => {
+                // Falcon too: otherwise a forged Ed25519 signature could fill the 3 slots, or add
+                // a canary only the thief knows and trip it to freeze your vault.
+                let [buf, ..] = rest else {
+                    return Err(ProgramError::NotEnoughAccountKeys);
+                };
                 let canary: vault::Key = args.get(0..32).ok_or(ProgramError::InvalidInstructionData)?.try_into().unwrap();
+                let want = vault::Vault::signed_message(vault::CANARY_TAG, &key(vault_acc), &canary, 0, v.spend_count);
+                falcon_ok(program_id, vault_acc, buf, &who, &want)?;
                 v.add_canary(&who, canary).map_err(rule_error)?;
             }
             8 => {
@@ -305,6 +361,18 @@ mod program {
                 let want = vault::Vault::signed_message(vault::CLOSE_TAG, &key(vault_acc), &key(to), 0, v.spend_count);
                 falcon_ok(program_id, vault_acc, buf, &who, &want)?;
                 return close(vault_acc, to);
+            }
+            13 => {
+                let [backup, buf, ..] = rest else {
+                    return Err(ProgramError::NotEnoughAccountKeys);
+                };
+                let born = born_slot_of(program_id, backup);
+                if born == 0 || key(backup) == key(vault_acc) {
+                    return Err(rule_error(vault::VaultError::NotRescue));
+                }
+                let want = vault::Vault::signed_message(vault::LINK_TAG, &key(vault_acc), &key(backup), 0, v.spend_count);
+                falcon_ok(program_id, vault_acc, buf, &who, &want)?;
+                v.link_rescue(&who, key(backup), born).map_err(rule_error)?;
             }
             _ => return Err(ProgramError::InvalidInstructionData),
         }
