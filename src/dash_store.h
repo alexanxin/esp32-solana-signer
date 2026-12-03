@@ -60,6 +60,7 @@ void dashSaveActivity(const Activity& a, uint32_t fetchedAt);
 // The canary alarm's list and what it has seen (see canary.h). Kept apart from DashSetup:
 // the baselines change on their own (a top-up, a drain), not only on the setup page, and
 // they must survive a restart, or a canary drained while Sigly was off would look normal.
-// Returns false (and count 0) if no list was ever saved.
+// Returns false (and nothing watched) if no list was ever saved. The addresses are kept as
+// text, so a firmware update that changes CanaryState never switches the alarm off.
 bool dashLoadCanaries(CanaryState* s);
 void dashSaveCanaries(const CanaryState& s);

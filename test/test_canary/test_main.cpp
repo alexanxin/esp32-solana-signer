@@ -154,6 +154,104 @@ void test_bad_network() {
   TEST_ASSERT_EQUAL(0ULL, s.baseline[0][0]);
 }
 
+// ---- The Fortress vault ----------------------------------------------------------------
+
+static const char* kVault = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+
+// The 99 bytes we ask for (vault offsets 88..186), as base64: frozen at [0], set up at [98].
+static void vaultSlice(bool frozen, bool setUp, char out[140]) {
+  uint8_t b[99] = {0};
+  b[0] = frozen;
+  b[98] = setUp;
+  static const char* k = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  int n = 0;
+  for (int i = 0; i < 99; i += 3) {
+    uint32_t v = b[i] << 16 | b[i + 1] << 8 | b[i + 2];
+    for (int j = 3; j >= 0; j--) out[n++] = k[v >> (6 * j) & 63];
+  }
+  out[n] = '\0';
+}
+
+// One canary (kA, 1 SOL) plus the vault, as getMultipleAccounts answers.
+static int feedVault(CanaryState* s, const char* owner, bool frozen, bool setUp) {
+  char slice[140], json[600];
+  vaultSlice(frozen, setUp, slice);
+  snprintf(json, sizeof json,
+           R"({"context":{"slot":1},"value":[{"lamports":1000000000,"owner":"11111111111111111111111111111111","data":["","base64"]},)"
+           R"({"lamports":5000000,"owner":"%s","data":["%s","base64"]}]})",
+           owner, slice);
+  JsonDocument doc;
+  deserializeJson(doc, json);
+  return canaryApply(doc.as<JsonVariantConst>(), 0, s);
+}
+
+static CanaryState withVault() {
+  CanaryState s;
+  TEST_ASSERT_TRUE(canaryParseList(kA, &s));
+  TEST_ASSERT_TRUE(canaryParseVault(kVault, &s));
+  return s;
+}
+
+void test_vault_field() {
+  CanaryState s = withVault();
+  TEST_ASSERT_EQUAL_STRING(kVault, s.vault);
+  TEST_ASSERT_FALSE(canaryParseVault("nope", &s));
+  TEST_ASSERT_FALSE(canaryParseVault("11111111111111111111111111111112 11111111111111111111111111111113", &s));
+  TEST_ASSERT_EQUAL_STRING(kVault, s.vault);  // a bad entry changes nothing
+  TEST_ASSERT_TRUE(canaryParseVault("  ", &s));
+  TEST_ASSERT_EQUAL_STRING("", s.vault);
+}
+
+void test_vault_body() {
+  CanaryState s = withVault();
+  char body[600];
+  TEST_ASSERT_TRUE(canaryBody(s, body, sizeof body) > 0);
+  TEST_ASSERT_NOT_NULL(strstr(body, kVault));
+  TEST_ASSERT_NOT_NULL(strstr(body, R"("offset":88,"length":99)"));
+  CanaryState plain = two();  // no vault: no data asked at all
+  canaryBody(plain, body, sizeof body);
+  TEST_ASSERT_NOT_NULL(strstr(body, R"("length":0)"));
+}
+
+void test_vault_open_then_frozen() {
+  CanaryState s = withVault();
+  TEST_ASSERT_EQUAL(0, feedVault(&s, kFortressProgram, false, true));
+  TEST_ASSERT_EQUAL(1, s.vaultSeen);
+  TEST_ASSERT_FALSE(canaryAlarm(s));
+  TEST_ASSERT_EQUAL(1, feedVault(&s, kFortressProgram, true, true));
+  TEST_ASSERT_TRUE(canaryAlarm(s));
+  TEST_ASSERT_EQUAL(0, canaryDrainedCount(s));  // no canary drained: it's the vault
+  TEST_ASSERT_EQUAL(0, feedVault(&s, kFortressProgram, true, true));  // not "new" again
+  canaryAcknowledge(&s);
+  TEST_ASSERT_FALSE(canaryAlarm(s));
+  TEST_ASSERT_EQUAL(0, feedVault(&s, kFortressProgram, true, true));  // stays frozen: quiet
+  TEST_ASSERT_FALSE(canaryAlarm(s));
+}
+
+void test_vault_imposters_never_ring() {
+  CanaryState s = withVault();
+  // Not the Fortress program's account, or not set up: "frozen" byte means nothing.
+  TEST_ASSERT_EQUAL(0, feedVault(&s, "11111111111111111111111111111111", true, true));
+  TEST_ASSERT_EQUAL(0, s.vaultSeen);
+  TEST_ASSERT_EQUAL(0, feedVault(&s, kFortressProgram, true, false));
+  TEST_ASSERT_FALSE(canaryAlarm(s));
+  // The vault missing from the answer = bad answer, nothing changes.
+  JsonDocument doc;
+  deserializeJson(doc, R"({"value":[{"lamports":1000000000}]})");
+  TEST_ASSERT_EQUAL(-1, canaryApply(doc.as<JsonVariantConst>(), 0, &s));
+}
+
+void test_new_vault_starts_fresh() {
+  CanaryState s = withVault();
+  feedVault(&s, kFortressProgram, true, true);
+  canaryAcknowledge(&s);
+  TEST_ASSERT_TRUE(s.vaultAcked);
+  TEST_ASSERT_TRUE(canaryParseVault(kVault, &s));  // same address: still acknowledged
+  TEST_ASSERT_TRUE(s.vaultAcked);
+  TEST_ASSERT_TRUE(canaryParseVault(kB, &s));      // another vault: watched from scratch
+  TEST_ASSERT_FALSE(s.vaultAcked);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_addresses);
@@ -168,5 +266,10 @@ int main() {
   RUN_TEST(test_network_switch_is_not_a_drain);
   RUN_TEST(test_drain_while_on_other_network);
   RUN_TEST(test_bad_network);
+  RUN_TEST(test_vault_field);
+  RUN_TEST(test_vault_body);
+  RUN_TEST(test_vault_open_then_frozen);
+  RUN_TEST(test_vault_imposters_never_ring);
+  RUN_TEST(test_new_vault_starts_fresh);
   return UNITY_END();
 }

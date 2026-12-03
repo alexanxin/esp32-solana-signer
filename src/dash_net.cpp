@@ -386,7 +386,9 @@ void summarise(const CanaryState& s, CanaryAlarmInfo* out) {
   memset(out, 0, sizeof *out);
   out->watched = s.count;
   out->drained = (uint8_t)canaryDrainedCount(s);
-  for (int i = 0; i < s.count; i++) {
+  out->vaultFrozen = s.vaultFrozen;
+  if (s.vaultFrozen) snprintf(out->first, sizeof out->first, "%s", s.vault);
+  for (int i = 0; i < s.count && !s.vaultFrozen; i++) {
     if (s.drained[i]) {
       snprintf(out->first, sizeof out->first, "%s", s.addr[i]);
       break;
@@ -406,12 +408,13 @@ void publishCanary() {
 // alarm can't trip on a network error, only on a balance the RPC actually reported.
 void refreshCanaries(char* buf) {
   CanaryState& c = *gCanary;
-  if (c.count == 0 || canaryBody(c, buf, kActBodySize) == 0) return;
+  if ((c.count == 0 && c.vault[0] == '\0') || canaryBody(c, buf, kActBodySize) == 0) return;
   JsonDocument doc;
   if (!fetchJson(rpcUrl(), buf, doc, nullptr) || rpcError(doc, "getMultipleAccounts")) return;
   int net = gSetup.devnet ? 1 : 0;
   uint64_t before[kCanaryNets][kCanaryMax];
   memcpy(before, c.baseline, sizeof before);
+  uint8_t vaultBefore = c.vaultSeen;
   int tripped = canaryApply(doc["result"], net, &c);
   if (tripped < 0) {
     Serial.println("dash: canaries: unexpected answer, ignored");
@@ -422,8 +425,14 @@ void refreshCanaries(char* buf) {
                   (unsigned long long)c.lamports[net][i], (unsigned long long)c.baseline[net][i],
                   c.drained[i] ? " DRAINED" : "");
   }
-  if (tripped > 0) Serial.printf("dash: !!! CANARY ALARM: %d canary account(s) drained\n", tripped);
-  if (tripped > 0 || memcmp(before, c.baseline, sizeof before) != 0) dashSaveCanaries(c);
+  if (c.vault[0] != '\0') {
+    static const char* const kSeen[] = {"not found (or not a Fortress vault)", "open", "FROZEN"};
+    Serial.printf("dash: vault %.6s... %s\n", c.vault, kSeen[c.vaultSeen < 3 ? c.vaultSeen : 0]);
+  }
+  if (tripped > 0) Serial.printf("dash: !!! CANARY ALARM: %d new\n", tripped);
+  if (tripped > 0 || memcmp(before, c.baseline, sizeof before) != 0 || vaultBefore != c.vaultSeen) {
+    dashSaveCanaries(c);
+  }
   publishCanary();
 }
 
@@ -857,6 +866,17 @@ void sendForm() {
   }
   page += F("</textarea><small>Accounts nobody should ever spend from. If one loses its money, "
             "the light turns red and the screen warns you. Empty = alarm off.</small>"
+            "<label for=vault>Your Fortress vault <small>(optional)</small></label>"
+            "<input id=vault name=vault maxlength=44 autocomplete=off spellcheck=false "
+            "style='font:13px monospace' value='");
+  {
+    CanaryState* c = new CanaryState();
+    dashLoadCanaries(c);
+    page += html(c->vault);
+    delete c;
+  }
+  page += F("'><small>The vault's address. If it is ever frozen (someone revealed one of its "
+            "canary secrets), the alarm goes off: time to use your paper rescue key.</small>"
             "<button>Save and restart</button></form>");
   gWeb->send(200, "text/html", page);
 }
@@ -882,6 +902,11 @@ void handleSave() {
     delete fresh;
     gWeb->send(400, "text/plain",
                "Canary addresses: up to 4 Solana addresses, one per line. Please check them.");
+    return;
+  }
+  if (!canaryParseVault(gWeb->arg("vault").c_str(), fresh)) {
+    delete fresh;
+    gWeb->send(400, "text/plain", "Fortress vault: one Solana address, or leave it empty.");
     return;
   }
   bool sameNetwork = ssid == gSetup.ssid;
@@ -925,6 +950,11 @@ void handleSave() {
       }
       fresh->drained[i] = old->drained[j];
     }
+  }
+  if (fresh->vault[0] != '\0' && strcmp(fresh->vault, old->vault) == 0) {
+    fresh->vaultSeen = old->vaultSeen;
+    fresh->vaultFrozen = old->vaultFrozen;
+    fresh->vaultAcked = old->vaultAcked;
   }
   dashSaveCanaries(*fresh);
   delete old;

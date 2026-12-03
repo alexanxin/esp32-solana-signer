@@ -233,8 +233,20 @@ void dashSaveActivity(const Activity& a, uint32_t fetchedAt) {
   delete saved;
 }
 
-// ~300 bytes, on the heap for the moment (DRAM is nearly full).
+// Two parts, like a form and a notebook. The addresses you typed (the form) are saved as
+// plain text in the small drawer: text never changes shape, so no firmware update can lose
+// them. What Sigly has seen of them (the notebook: balances, trips) is a block of bytes in
+// the cache drawer. If an update changed that block's shape, only the notebook starts over.
+// The block is ~400 bytes, on the heap for the moment (DRAM is nearly full).
 bool dashLoadCanaries(CanaryState* s) {
+  char list[kCanaryMax * 46] = "";
+  char vault[46] = "";
+  Preferences form;
+  if (form.begin(kFolder, true)) {
+    if (form.isKey("cnl")) form.getString("cnl", list, sizeof list);
+    if (form.isKey("cnv")) form.getString("cnv", vault, sizeof vault);
+    form.end();
+  }
   SavedCanaries* saved = new SavedCanaries();
   Preferences prefs;
   openCache(prefs, true);
@@ -242,15 +254,45 @@ bool dashLoadCanaries(CanaryState* s) {
   prefs.end();
   bool ok = n == sizeof *saved && saved->size == sizeof(CanaryState) &&
             saved->s.count <= kCanaryMax;
-  if (ok) *s = saved->s;
-  else memset(s, 0, sizeof *s);
+  if (ok) {
+    saved->s.vault[sizeof saved->s.vault - 1] = '\0';  // never trust flash to hold an ending zero
+    for (int i = 0; i < kCanaryMax; i++) saved->s.addr[i][44] = '\0';
+    char savedList[kCanaryMax * 46];
+    canaryListText(saved->s, savedList, sizeof savedList);
+    ok = strcmp(savedList, list) == 0 && strcmp(saved->s.vault, vault) == 0;
+  }
+  if (ok) {
+    *s = saved->s;
+  } else {
+    // No notebook (or an old one): start one from the form. Baselines fill in on the next
+    // refresh. A form that doesn't read back (it can't: it was checked when saved) = off.
+    memset(s, 0, sizeof *s);
+    if (!canaryParseList(list, s) || !canaryParseVault(vault, s)) memset(s, 0, sizeof *s);
+    if (s->count > 0 || s->vault[0] != '\0') {
+      Serial.printf("dash: canary memory restarted for %u canaries%s\n", (unsigned)s->count,
+                    s->vault[0] != '\0' ? " + vault" : "");
+    }
+  }
   delete saved;
-  return ok;
+  return s->count > 0 || s->vault[0] != '\0';
 }
 
-// Written only when something lasting changes (a new list, a higher baseline, a trip, an
-// acknowledgement), never on a quiet refresh: flash wears out.
+// The notebook is written only when something lasting changes (a new list, a higher
+// baseline, a trip, an acknowledgement), never on a quiet refresh: flash wears out. The form
+// only when the addresses changed.
 void dashSaveCanaries(const CanaryState& s) {
+  char list[kCanaryMax * 46];
+  canaryListText(s, list, sizeof list);
+  char oldList[kCanaryMax * 46] = "";
+  char oldVault[46] = "";
+  Preferences form;
+  if (form.begin(kFolder, false)) {
+    if (form.isKey("cnl")) form.getString("cnl", oldList, sizeof oldList);
+    if (form.isKey("cnv")) form.getString("cnv", oldVault, sizeof oldVault);
+    if (strcmp(oldList, list) != 0) form.putString("cnl", list);
+    if (strcmp(oldVault, s.vault) != 0) form.putString("cnv", s.vault);
+    form.end();
+  }
   SavedCanaries* saved = new SavedCanaries();
   saved->size = sizeof(CanaryState);
   saved->s = s;
