@@ -166,9 +166,14 @@ void devnetBadge(lv_obj_t* scr) {
 
 // "C77JeUzT4mWd..." -> "C77J eUzT 4mWd ..." so a human can compare group by group.
 void groupAddress(const char* addr, char* out, size_t outCap) {
+  // Groups of 4, but the last group is ALWAYS the last 4 letters (the ones wallets show, like
+  // ...No8s). Addresses are 32 to 44 letters, so when the length isn't a multiple of 4 the
+  // short group lands just before the last one: "... ypS8 J4j 9wLs", never "J4j9 wLs".
+  size_t len = strlen(addr);
+  size_t last = len > 4 ? len - 4 : 0;  // where the last group starts
   size_t n = 0;
   for (size_t i = 0; addr[i] != '\0' && n + 2 < outCap; i++) {
-    if (i > 0 && i % 4 == 0) out[n++] = ' ';
+    if (i > 0 && ((i % 4 == 0 && i < last) || i == last)) out[n++] = ' ';
     out[n++] = addr[i];
   }
   out[n] = '\0';
@@ -306,8 +311,7 @@ void addressBlock(lv_obj_t* scr, const char* addr, int top, int qrSize) {
 
   char grouped[64];
   groupAddress(addr, grouped, sizeof grouped);
-  size_t len = strlen(addr);
-  size_t lastStart = (len - 4) + (len - 4) / 4;
+  size_t lastStart = strlen(grouped) - 4;  // the last group is always exactly 4 letters
   char head[5], mid[64];
   snprintf(head, sizeof head, "%.4s", grouped);
   snprintf(mid, sizeof mid, "%.*s", (int)(lastStart - 4), grouped + 4);
