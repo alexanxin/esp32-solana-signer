@@ -409,16 +409,17 @@ void refreshCanaries(char* buf) {
   if (c.count == 0 || canaryBody(c, buf, kActBodySize) == 0) return;
   JsonDocument doc;
   if (!fetchJson(rpcUrl(), buf, doc, nullptr) || rpcError(doc, "getMultipleAccounts")) return;
-  uint64_t before[kCanaryMax];
+  int net = gSetup.devnet ? 1 : 0;
+  uint64_t before[kCanaryNets][kCanaryMax];
   memcpy(before, c.baseline, sizeof before);
-  int tripped = canaryApply(doc["result"], &c);
+  int tripped = canaryApply(doc["result"], net, &c);
   if (tripped < 0) {
     Serial.println("dash: canaries: unexpected answer, ignored");
     return;
   }
   for (int i = 0; i < c.count; i++) {
     Serial.printf("dash: canary %.6s... %llu lamports (most seen %llu)%s\n", c.addr[i],
-                  (unsigned long long)c.lamports[i], (unsigned long long)c.baseline[i],
+                  (unsigned long long)c.lamports[net][i], (unsigned long long)c.baseline[net][i],
                   c.drained[i] ? " DRAINED" : "");
   }
   if (tripped > 0) Serial.printf("dash: !!! CANARY ALARM: %d canary account(s) drained\n", tripped);
@@ -918,8 +919,10 @@ void handleSave() {
   for (int i = 0; i < fresh->count; i++) {
     for (int j = 0; j < old->count; j++) {
       if (strcmp(fresh->addr[i], old->addr[j]) != 0) continue;
-      fresh->baseline[i] = old->baseline[j];
-      fresh->lamports[i] = old->lamports[j];
+      for (int n = 0; n < kCanaryNets; n++) {
+        fresh->baseline[n][i] = old->baseline[n][j];
+        fresh->lamports[n][i] = old->lamports[n][j];
+      }
       fresh->drained[i] = old->drained[j];
     }
   }

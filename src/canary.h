@@ -16,12 +16,17 @@
 
 constexpr int kCanaryMax = 4;  // what the setup page accepts (one RPC call, a few bytes each)
 
+// Mainnet and devnet are two separate worlds: the same address can hold money on one and
+// nothing on the other. So each network keeps its own memory ([0] mainnet, [1] devnet), and
+// switching networks in Settings never looks like a drain.
+constexpr int kCanaryNets = 2;
+
 struct CanaryState {
-  uint8_t count;                    // how many canaries are watched (0 = alarm off)
-  char addr[kCanaryMax][45];        // base58 addresses
-  uint64_t baseline[kCanaryMax];    // the most lamports ever seen (0 = not seen yet)
-  uint64_t lamports[kCanaryMax];    // the latest balance
-  bool drained[kCanaryMax];         // tripped; stays tripped until you acknowledge it
+  uint8_t count;                                // how many canaries are watched (0 = off)
+  char addr[kCanaryMax][45];                    // base58 addresses
+  uint64_t baseline[kCanaryNets][kCanaryMax];   // the most lamports ever seen (0 = not yet)
+  uint64_t lamports[kCanaryNets][kCanaryMax];   // the latest balance
+  bool drained[kCanaryMax];  // tripped (on either network); stays until you acknowledge it
 };
 
 // Is `s` shaped like a Solana address (32-44 base58 characters)? Only the shape: a typo
@@ -40,11 +45,12 @@ void canaryListText(const CanaryState& s, char* out, size_t cap);
 // Returns the length written, 0 if it didn't fit.
 size_t canaryBody(const CanaryState& s, char* out, size_t cap);
 
-// Applies the answer's "result" ({"context":..,"value":[{..}|null, ...]}): records each
-// balance, raises baselines (a top-up is fine), trips canaries that look drained.
+// Applies the answer's "result" ({"context":..,"value":[{..}|null, ...]}) from network
+// `net` (0 mainnet, 1 devnet): records each balance, raises that network's baselines (a
+// top-up is fine), trips canaries that look drained.
 // Returns how many canaries tripped in THIS answer (0 = none new), or -1 if the answer
 // doesn't have the expected shape (nothing changed then).
-int canaryApply(JsonVariantConst result, CanaryState* s);
+int canaryApply(JsonVariantConst result, int net, CanaryState* s);
 
 // The rule for "drained", given the most ever seen and the balance now.
 bool canaryIsDrained(uint64_t baseline, uint64_t now);

@@ -78,17 +78,19 @@ bool canaryIsDrained(uint64_t baseline, uint64_t now) {
   return now < baseline / 2;
 }
 
-int canaryApply(JsonVariantConst result, CanaryState* s) {
+int canaryApply(JsonVariantConst result, int net, CanaryState* s) {
   JsonArrayConst value = result["value"];
-  if (value.isNull() || value.size() != s->count) return -1;
+  if (net < 0 || net >= kCanaryNets || value.isNull() || value.size() != s->count) return -1;
+  uint64_t* baseline = s->baseline[net];
+  uint64_t* lamports = s->lamports[net];
   int tripped = 0;
   for (int i = 0; i < s->count; i++) {
     JsonVariantConst acct = value[i];
     // null = the account doesn't exist (never funded, or emptied and closed): 0 lamports.
     uint64_t now = acct.isNull() ? 0 : acct["lamports"].as<uint64_t>();
-    s->lamports[i] = now;
-    if (now > s->baseline[i]) s->baseline[i] = now;  // first sighting or a top-up
-    if (!s->drained[i] && canaryIsDrained(s->baseline[i], now)) {
+    lamports[i] = now;
+    if (now > baseline[i]) baseline[i] = now;  // first sighting or a top-up
+    if (!s->drained[i] && canaryIsDrained(baseline[i], now)) {
       s->drained[i] = true;
       tripped++;
     }
@@ -112,6 +114,11 @@ void canaryAcknowledge(CanaryState* s) {
   for (int i = 0; i < s->count; i++) {
     if (!s->drained[i]) continue;
     s->drained[i] = false;
-    s->baseline[i] = s->lamports[i];
+    // Accept the new balance on whichever network showed the drop.
+    for (int n = 0; n < kCanaryNets; n++) {
+      if (canaryIsDrained(s->baseline[n][i], s->lamports[n][i])) {
+        s->baseline[n][i] = s->lamports[n][i];
+      }
+    }
   }
 }

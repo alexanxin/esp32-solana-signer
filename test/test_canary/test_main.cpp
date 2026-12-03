@@ -19,7 +19,7 @@ static CanaryState two() {
 }
 
 // Feeds a getMultipleAccounts "result" with these balances (-1 = null, no account).
-static int feed(CanaryState* s, long long a, long long b) {
+static int feed(CanaryState* s, long long a, long long b, int net = 0) {
   char json[200];
   char va[40], vb[40];
   if (a < 0) snprintf(va, sizeof va, "null"); else snprintf(va, sizeof va, "{\"lamports\":%lld}", a);
@@ -27,7 +27,7 @@ static int feed(CanaryState* s, long long a, long long b) {
   snprintf(json, sizeof json, "{\"context\":{\"slot\":1},\"value\":[%s,%s]}", va, vb);
   JsonDocument doc;
   deserializeJson(doc, json);
-  return canaryApply(doc.as<JsonVariantConst>(), s);
+  return canaryApply(doc.as<JsonVariantConst>(), net, s);
 }
 
 void test_addresses() {
@@ -91,7 +91,7 @@ void test_quiet_then_drained() {
   TEST_ASSERT_EQUAL(0, feed(&s, 1200000, 5000000));
   TEST_ASSERT_FALSE(canaryAlarm(s));
   TEST_ASSERT_EQUAL(0, feed(&s, 1200000, 6000000));  // a top-up raises the baseline
-  TEST_ASSERT_EQUAL(6000000ULL, s.baseline[1]);
+  TEST_ASSERT_EQUAL(6000000ULL, s.baseline[0][1]);
   TEST_ASSERT_EQUAL(1, feed(&s, 1200000, -1));       // B emptied and closed
   TEST_ASSERT_TRUE(canaryAlarm(s));
   TEST_ASSERT_TRUE(s.drained[1]);
@@ -120,9 +120,38 @@ void test_bad_answer() {
   CanaryState s = two();
   JsonDocument doc;
   deserializeJson(doc, R"({"value":[{"lamports":5}]})");  // one value for two canaries
-  TEST_ASSERT_EQUAL(-1, canaryApply(doc.as<JsonVariantConst>(), &s));
+  TEST_ASSERT_EQUAL(-1, canaryApply(doc.as<JsonVariantConst>(), 0, &s));
   deserializeJson(doc, R"({"oops":1})");
-  TEST_ASSERT_EQUAL(-1, canaryApply(doc.as<JsonVariantConst>(), &s));
+  TEST_ASSERT_EQUAL(-1, canaryApply(doc.as<JsonVariantConst>(), 0, &s));
+}
+
+// Settings > Network switches between mainnet and devnet. A canary funded on mainnet is
+// empty on devnet: that must not look like a drain, in either direction.
+void test_network_switch_is_not_a_drain() {
+  CanaryState s = two();
+  TEST_ASSERT_EQUAL(0, feed(&s, 1200000, 5000000, 0));  // mainnet: both funded
+  TEST_ASSERT_EQUAL(0, feed(&s, -1, -1, 1));            // devnet: nothing there
+  TEST_ASSERT_FALSE(canaryAlarm(s));
+  TEST_ASSERT_EQUAL(0, feed(&s, 1200000, 5000000, 0));  // back on mainnet: still quiet
+  TEST_ASSERT_EQUAL(1, feed(&s, 1200000, 0, 0));        // a real drain still trips
+}
+
+// A drain that happened while you looked at devnet is caught when you switch back.
+void test_drain_while_on_other_network() {
+  CanaryState s = two();
+  feed(&s, 1200000, 5000000, 0);
+  feed(&s, -1, -1, 1);
+  TEST_ASSERT_EQUAL(1, feed(&s, 0, 5000000, 0));
+  canaryAcknowledge(&s);
+  TEST_ASSERT_FALSE(canaryAlarm(s));
+  TEST_ASSERT_EQUAL(0ULL, s.baseline[0][0]);  // accepted at its new (empty) balance
+}
+
+// The bad-answer and wrong-network checks happen before anything changes.
+void test_bad_network() {
+  CanaryState s = two();
+  TEST_ASSERT_EQUAL(-1, feed(&s, 1200000, 5000000, 2));
+  TEST_ASSERT_EQUAL(0ULL, s.baseline[0][0]);
 }
 
 int main() {
@@ -136,5 +165,8 @@ int main() {
   RUN_TEST(test_unfunded_canary_never_trips);
   RUN_TEST(test_acknowledge);
   RUN_TEST(test_bad_answer);
+  RUN_TEST(test_network_switch_is_not_a_drain);
+  RUN_TEST(test_drain_while_on_other_network);
+  RUN_TEST(test_bad_network);
   return UNITY_END();
 }
