@@ -48,3 +48,4 @@ constexpr Rgb kLedPhone = {0, 40, 255};     // Signer: a phone is connected (blu
 constexpr Rgb kLedAsk = {255, 120, 0};      // Signer: waiting for your approval (amber)
 constexpr Rgb kLedSigned = {40, 255, 0};    // blink: approved and signed
 constexpr Rgb kLedRejected = {255, 0, 0};   // blink: rejected or timed out
+constexpr Rgb kLedAlarm = {255, 0, 0};      // Dashboard: a canary was drained (solid, any level)

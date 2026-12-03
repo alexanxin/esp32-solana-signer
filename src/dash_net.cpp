@@ -13,6 +13,7 @@
 #include <time.h>
 
 #include "activity.h"
+#include "canary.h"
 #include "cert_bundle.h"
 #include "dash_store.h"
 
@@ -49,6 +50,11 @@ Chart* gChartAsk = nullptr;     // what the screen wants (mint + range); on the 
 volatile bool gChartWanted = false;
 Chart* gSharedChart = nullptr;  // the latest answer
 uint32_t gSharedChartVersion = 0;
+// The canary alarm. The task owns the full state (on the heap); the screen gets a summary.
+CanaryState* gCanary = nullptr;
+CanaryAlarmInfo gSharedCanary;
+uint32_t gSharedCanaryVersion = 0;
+volatile bool gCanaryAck = false;  // the screen's "I've seen it", done by the task
 
 uint32_t unixNow() {
   time_t t = time(nullptr);
@@ -376,6 +382,69 @@ int refreshActivity(Activity* act, Activity* next, char* body) {
   return changed ? 1 : 0;
 }
 
+void summarise(const CanaryState& s, CanaryAlarmInfo* out) {
+  memset(out, 0, sizeof *out);
+  out->watched = s.count;
+  out->drained = (uint8_t)canaryDrainedCount(s);
+  out->vaultFrozen = s.vaultFrozen;
+  if (s.vaultFrozen) snprintf(out->first, sizeof out->first, "%s", s.vault);
+  for (int i = 0; i < s.count && !s.vaultFrozen; i++) {
+    if (s.drained[i]) {
+      snprintf(out->first, sizeof out->first, "%s", s.addr[i]);
+      break;
+    }
+  }
+}
+
+void publishCanary() {
+  xSemaphoreTake(gLock, portMAX_DELAY);
+  summarise(*gCanary, &gSharedCanary);
+  gSharedCanaryVersion++;
+  xSemaphoreGive(gLock);
+}
+
+// The canaries' balances, one getMultipleAccounts for all of them. `buf` is scratch space
+// of kActBodySize (Activity is done with it by now). A failed answer changes nothing: the
+// alarm can't trip on a network error, only on a balance the RPC actually reported.
+void refreshCanaries(char* buf) {
+  CanaryState& c = *gCanary;
+  if ((c.count == 0 && c.vault[0] == '\0') || canaryBody(c, buf, kActBodySize) == 0) return;
+  JsonDocument doc;
+  if (!fetchJson(rpcUrl(), buf, doc, nullptr) || rpcError(doc, "getMultipleAccounts")) return;
+  int net = gSetup.devnet ? 1 : 0;
+  uint64_t before[kCanaryNets][kCanaryMax];
+  memcpy(before, c.baseline, sizeof before);
+  uint8_t vaultBefore = c.vaultSeen;
+  int tripped = canaryApply(doc["result"], net, &c);
+  if (tripped < 0) {
+    Serial.println("dash: canaries: unexpected answer, ignored");
+    return;
+  }
+  for (int i = 0; i < c.count; i++) {
+    Serial.printf("dash: canary %.6s... %llu lamports (most seen %llu)%s\n", c.addr[i],
+                  (unsigned long long)c.lamports[net][i], (unsigned long long)c.baseline[net][i],
+                  c.drained[i] ? " DRAINED" : "");
+  }
+  if (c.vault[0] != '\0') {
+    static const char* const kSeen[] = {"not found (or not a Fortress vault)", "open", "FROZEN"};
+    Serial.printf("dash: vault %.6s... %s\n", c.vault, kSeen[c.vaultSeen < 3 ? c.vaultSeen : 0]);
+  }
+  if (tripped > 0) Serial.printf("dash: !!! CANARY ALARM: %d new\n", tripped);
+  if (tripped > 0 || memcmp(before, c.baseline, sizeof before) != 0 || vaultBefore != c.vaultSeen) {
+    dashSaveCanaries(c);
+  }
+  publishCanary();
+}
+
+void serveCanaryAck() {
+  if (!gCanaryAck) return;
+  gCanaryAck = false;
+  canaryAcknowledge(gCanary);
+  dashSaveCanaries(*gCanary);
+  publishCanary();
+  Serial.println("dash: canary alarm acknowledged");
+}
+
 // One full refresh. Returns the state to show. `last` is the previous result (or nullptr):
 // its prices fill in when the price request fails.
 // Order: everything from the Solana RPC first (balances, then Activity), through one kept
@@ -413,6 +482,7 @@ NetState refresh(Portfolio* p, const Portfolio* last, Activity* act, Activity* a
   uint32_t ta = millis();
   *actResult = refreshActivity(act, actNext, actBody);
   Serial.printf("dash: activity %u transactions in %lu ms\n", act->count, millis() - ta);
+  refreshCanaries(actBody);  // through the same connection, before Jupiter's
 
   // One request prices SOL and every token. Devnet token mints aren't the real ones, so
   // Jupiter doesn't know them: on devnet only SOL (at the real SOL price) and devnet USDC
@@ -560,6 +630,7 @@ void netTask(void*) {
       Serial.printf("dash: Wi-Fi joined, IP %s\n", WiFi.localIP().toString().c_str());
     }
 
+    serveCanaryAck();
     gState = NetState::kFetching;
     uint32_t t0 = millis();
     int actResult = -1;
@@ -602,6 +673,7 @@ void netTask(void*) {
     for (uint32_t t = 0; t < wait && !gRefreshNow; t += 250) {
       // A chart asked meanwhile is answered right away (it doesn't move the next refresh).
       if (gChartWanted && WiFi.status() == WL_CONNECTED) serveChart(&chart, pool, poolMint);
+      serveCanaryAck();
       delay(250);
     }
     gRefreshNow = false;
@@ -779,6 +851,32 @@ void sendForm() {
   static const char* const kJupL[] = {"Off", "On"};
   choice("jup", "Jupiter Companion badge", gSetup.companion ? 1 : 0, kJup, kJupL, 2);
   page += F("<small>Jupiter's logo and \"Companion\" in the top-left corner, for events.</small>"
+            "<h2>Canary alarm</h2>"
+            "<label for=canary>Canary addresses <small>(up to 4, one per line)</small></label>"
+            "<textarea id=canary name=canary rows=4 autocomplete=off spellcheck=false "
+            "style='width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:0;"
+            "background:#181D25;color:#EEF1F5;font:13px monospace'>");
+  {
+    CanaryState* c = new CanaryState();
+    dashLoadCanaries(c);
+    char list[kCanaryMax * 46];
+    canaryListText(*c, list, sizeof list);
+    page += html(list);  // base58 has nothing to escape, but a saved list is still checked
+    delete c;
+  }
+  page += F("</textarea><small>Accounts nobody should ever spend from. If one loses its money, "
+            "the light turns red and the screen warns you. Empty = alarm off.</small>"
+            "<label for=vault>Your Fortress vault <small>(optional)</small></label>"
+            "<input id=vault name=vault maxlength=44 autocomplete=off spellcheck=false "
+            "style='font:13px monospace' value='");
+  {
+    CanaryState* c = new CanaryState();
+    dashLoadCanaries(c);
+    page += html(c->vault);
+    delete c;
+  }
+  page += F("'><small>The vault's address. If it is ever frozen (someone revealed one of its "
+            "canary secrets), the alarm goes off: time to use your paper rescue key.</small>"
             "<button>Save and restart</button></form>");
   gWeb->send(200, "text/html", page);
 }
@@ -796,6 +894,19 @@ void handleSave() {
     gWeb->send(400, "text/plain",
                rpcOk ? "Please check the fields and try again."
                      : "The RPC address must start with https://");
+    return;
+  }
+  // The canary list. Checked before anything is changed, so a typo doesn't half-save the form.
+  CanaryState* fresh = new CanaryState();
+  if (!canaryParseList(gWeb->arg("canary").c_str(), fresh)) {
+    delete fresh;
+    gWeb->send(400, "text/plain",
+               "Canary addresses: up to 4 Solana addresses, one per line. Please check them.");
+    return;
+  }
+  if (!canaryParseVault(gWeb->arg("vault").c_str(), fresh)) {
+    delete fresh;
+    gWeb->send(400, "text/plain", "Fortress vault: one Solana address, or leave it empty.");
     return;
   }
   bool sameNetwork = ssid == gSetup.ssid;
@@ -826,6 +937,28 @@ void handleSave() {
   if (acct < 1 || acct > kDashAccounts) acct = 1;
   if (acct != gSetup.account) dashForgetCache();  // those numbers were another account's
   gSetup.account = acct;
+  // Addresses that stay on the list keep what Sigly saw of them (baseline, tripped), so
+  // re-saving the form can't hide a drain that already happened.
+  CanaryState* old = new CanaryState();
+  dashLoadCanaries(old);
+  for (int i = 0; i < fresh->count; i++) {
+    for (int j = 0; j < old->count; j++) {
+      if (strcmp(fresh->addr[i], old->addr[j]) != 0) continue;
+      for (int n = 0; n < kCanaryNets; n++) {
+        fresh->baseline[n][i] = old->baseline[n][j];
+        fresh->lamports[n][i] = old->lamports[n][j];
+      }
+      fresh->drained[i] = old->drained[j];
+    }
+  }
+  if (fresh->vault[0] != '\0' && strcmp(fresh->vault, old->vault) == 0) {
+    fresh->vaultSeen = old->vaultSeen;
+    fresh->vaultFrozen = old->vaultFrozen;
+    fresh->vaultAcked = old->vaultAcked;
+  }
+  dashSaveCanaries(*fresh);
+  delete old;
+  delete fresh;
   cleanMintList(gWeb->arg("mym").c_str(), gSetup.myMints, sizeof gSetup.myMints);
   cleanXHandle(gWeb->arg("xh").c_str(), gSetup.xHandle, sizeof gSetup.xHandle);
   gSetup.companion = gWeb->arg("jup") == "1";
@@ -849,6 +982,9 @@ void dashNetBegin(const char* address) {
   memset(gSharedChart, 0, sizeof *gSharedChart);
   gSharedAct = new Activity();
   memset(gSharedAct, 0, sizeof *gSharedAct);
+  gCanary = new CanaryState();
+  dashLoadCanaries(gCanary);  // count 0 if none: the alarm is off
+  summarise(*gCanary, &gSharedCanary);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(gSetup.ssid, gSetup.pass);
@@ -886,6 +1022,34 @@ uint32_t dashNetTakeActivity(uint32_t seenVersion, Activity* out) {
   if (v != seenVersion) *out = *gSharedAct;
   xSemaphoreGive(gLock);
   return v;
+}
+
+uint32_t dashNetTakeCanary(uint32_t seenVersion, CanaryAlarmInfo* out) {
+  if (gLock == nullptr) return seenVersion;
+  xSemaphoreTake(gLock, portMAX_DELAY);
+  uint32_t v = gSharedCanaryVersion;
+  if (v != seenVersion) *out = gSharedCanary;
+  xSemaphoreGive(gLock);
+  return v;
+}
+
+void dashCanaryFromFlash(CanaryAlarmInfo* out) {
+  CanaryState* s = new CanaryState();
+  dashLoadCanaries(s);
+  summarise(*s, out);
+  delete s;
+}
+
+void dashNetAckCanary() {
+  if (gLock != nullptr) {  // the task is running: it owns the state, so it does the work
+    gCanaryAck = true;
+    return;
+  }
+  CanaryState* s = new CanaryState();  // no network this start (crash screen): do it here
+  dashLoadCanaries(s);
+  canaryAcknowledge(s);
+  dashSaveCanaries(*s);
+  delete s;
 }
 
 void dashNetRequestChart(const char* mint, ChartRange range) {
