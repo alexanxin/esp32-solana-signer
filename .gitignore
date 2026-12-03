@@ -2,3 +2,6 @@
 .vscode/
 __pycache__/
 src/icons/avatar.c
+
+.DS_Store
+programs/fortress/client/canary.json
