@@ -253,6 +253,13 @@ async function main() {
   await send("add a canary (its hash)", ix(7, [[v, false, true], [owner.publicKey, true, false]], canaryHash));
   await send("reveal a wrong secret", ix(8, [[v, false, true], [owner.publicKey, true, false]], randomBytes(32)));
   await send("reveal the canary secret: freeze", ix(8, [[v, false, true], [owner.publicKey, true, false]], canary));
+  // FREEZE_WAIT=300: stay frozen for that many seconds before the rescue closes the vault, so
+  // a Sigly Dashboard watching this vault (setup page > Your Fortress vault) has time to see it.
+  const freezeWait = Number(process.env.FREEZE_WAIT ?? 0);
+  if (freezeWait > 0) {
+    console.log(`wait    ${freezeWait} s frozen (vault ${vault.publicKey.toBase58()})`);
+    await new Promise((r) => setTimeout(r, freezeWait * 1000));
+  }
   await spend("spend 0.01 SOL while frozen", sol(0.01));
   await uploadRescueSig();
   await send("rescue with the new paper key (frozen: pays everything, closes the vault)", rescueIx(), [], 1_400_000);

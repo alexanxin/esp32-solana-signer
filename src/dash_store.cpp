@@ -1,12 +1,58 @@
 #ifdef BLEND_CYD
 #include "dash_store.h"
 
+#include <Arduino.h>
 #include <Preferences.h>  // key-value storage in flash ("NVS")
+#include <nvs_flash.h>
 #include <stdio.h>
 #include <string.h>
 
 namespace {
 const char* kFolder = "dash";
+
+// Two drawers. The small "nvs" drawer (20 KB) holds what you can't get back: the PIN vault,
+// Wi-Fi, settings. The last portfolio, Activity, token list and canary state are big and
+// change often, and NVS needs room for the old and new copy while it swaps them, so they
+// filled the small drawer up ("NOT_ENOUGH_SPACE"). They now live in their own 128 KB
+// "cache" drawer (sigly_partitions.csv). Losing the cache only costs one refresh.
+const char* kCachePart = "cache";
+
+// Opens the cache drawer once: on the first start after flashing, that flash area is still
+// blank (or holds old SPIFFS bytes), so it gets formatted. Returns false on a board flashed
+// with the old partition table: then the cache stays in the small drawer, as before.
+bool cacheReady() {
+  static int state = -1;  // -1 = not tried yet, 0 = no cache drawer, 1 = ready
+  if (state >= 0) return state == 1;
+  esp_err_t err = nvs_flash_init_partition(kCachePart);
+  if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    nvs_flash_erase_partition(kCachePart);  // only cached numbers live here: safe to wipe
+    err = nvs_flash_init_partition(kCachePart);
+  }
+  state = err == ESP_OK ? 1 : 0;
+  if (state == 0) {
+    Serial.printf("dash: no cache partition (%s), using the small NVS\n", esp_err_to_name(err));
+    return false;
+  }
+  // Opening the folder for writing once creates it, so the read-only opens that follow don't
+  // log "nvs_open failed: NOT_FOUND" on the first start.
+  Preferences fresh;
+  if (fresh.begin(kFolder, false, kCachePart)) fresh.end();
+  // Free the small drawer from the copies older firmware left there.
+  Preferences old;
+  if (old.begin(kFolder, false)) {
+    for (const char* key : {"pf", "act", "tl", "tlat", "canary"}) {
+      if (old.isKey(key)) old.remove(key);
+    }
+    old.end();
+  }
+  return true;
+}
+
+// The cache drawer if there is one, else the small one.
+bool openCache(Preferences& prefs, bool readOnly) {
+  return cacheReady() ? prefs.begin(kFolder, readOnly, kCachePart)
+                      : prefs.begin(kFolder, readOnly);
+}
 
 // A saved Portfolio is a copy of the struct's bytes. If a later firmware changes the struct,
 // old bytes would be read wrongly, so we save its size too and ignore a size that differs.
@@ -19,6 +65,10 @@ struct SavedActivity {
   uint32_t size;
   uint32_t fetchedAt;
   Activity a;
+};
+struct SavedCanaries {
+  uint32_t size;
+  CanaryState s;
 };
 }  // namespace
 
@@ -41,7 +91,7 @@ bool dashAddress(char out[45], uint8_t account) {
 
 void dashForgetCache() {
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.remove("pf");
   prefs.remove("act");
   prefs.end();
@@ -135,7 +185,7 @@ bool dashTakeSetupRequest() {
 bool dashLoadPortfolio(Portfolio* p, uint32_t* fetchedAt) {
   static SavedPortfolio saved;  // static: 2 KB is too much for the stack
   Preferences prefs;
-  prefs.begin(kFolder, true);
+  openCache(prefs, true);
   size_t n = prefs.isKey("pf") ? prefs.getBytes("pf", &saved, sizeof saved) : 0;
   prefs.end();
   if (n != sizeof saved || saved.size != sizeof(Portfolio)) return false;
@@ -150,7 +200,7 @@ void dashSavePortfolio(const Portfolio& p, uint32_t fetchedAt) {
   saved.fetchedAt = fetchedAt;
   saved.p = p;
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.putBytes("pf", &saved, sizeof saved);
   prefs.end();
 }
@@ -158,7 +208,7 @@ void dashSavePortfolio(const Portfolio& p, uint32_t fetchedAt) {
 bool dashLoadActivity(Activity* a, uint32_t* fetchedAt) {
   SavedActivity* saved = new SavedActivity();
   Preferences prefs;
-  prefs.begin(kFolder, true);
+  openCache(prefs, true);
   // isKey first: getBytes() logs an error for a key that isn't there yet (first start).
   size_t n = prefs.isKey("act") ? prefs.getBytes("act", saved, sizeof *saved) : 0;
   prefs.end();
@@ -177,14 +227,85 @@ void dashSaveActivity(const Activity& a, uint32_t fetchedAt) {
   saved->fetchedAt = fetchedAt;
   saved->a = a;
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.putBytes("act", saved, sizeof *saved);
   prefs.end();
   delete saved;
 }
+
+// Two parts, like a form and a notebook. The addresses you typed (the form) are saved as
+// plain text in the small drawer: text never changes shape, so no firmware update can lose
+// them. What Sigly has seen of them (the notebook: balances, trips) is a block of bytes in
+// the cache drawer. If an update changed that block's shape, only the notebook starts over.
+// The block is ~400 bytes, on the heap for the moment (DRAM is nearly full).
+bool dashLoadCanaries(CanaryState* s) {
+  char list[kCanaryMax * 46] = "";
+  char vault[46] = "";
+  Preferences form;
+  if (form.begin(kFolder, true)) {
+    if (form.isKey("cnl")) form.getString("cnl", list, sizeof list);
+    if (form.isKey("cnv")) form.getString("cnv", vault, sizeof vault);
+    form.end();
+  }
+  SavedCanaries* saved = new SavedCanaries();
+  Preferences prefs;
+  openCache(prefs, true);
+  size_t n = prefs.isKey("canary") ? prefs.getBytes("canary", saved, sizeof *saved) : 0;
+  prefs.end();
+  bool ok = n == sizeof *saved && saved->size == sizeof(CanaryState) &&
+            saved->s.count <= kCanaryMax;
+  if (ok) {
+    saved->s.vault[sizeof saved->s.vault - 1] = '\0';  // never trust flash to hold an ending zero
+    for (int i = 0; i < kCanaryMax; i++) saved->s.addr[i][44] = '\0';
+    char savedList[kCanaryMax * 46];
+    canaryListText(saved->s, savedList, sizeof savedList);
+    ok = strcmp(savedList, list) == 0 && strcmp(saved->s.vault, vault) == 0;
+  }
+  if (ok) {
+    *s = saved->s;
+  } else {
+    // No notebook (or an old one): start one from the form. Baselines fill in on the next
+    // refresh. A form that doesn't read back (it can't: it was checked when saved) = off.
+    memset(s, 0, sizeof *s);
+    if (!canaryParseList(list, s) || !canaryParseVault(vault, s)) memset(s, 0, sizeof *s);
+    if (s->count > 0 || s->vault[0] != '\0') {
+      Serial.printf("dash: canary memory restarted for %u canaries%s\n", (unsigned)s->count,
+                    s->vault[0] != '\0' ? " + vault" : "");
+    }
+  }
+  delete saved;
+  return s->count > 0 || s->vault[0] != '\0';
+}
+
+// The notebook is written only when something lasting changes (a new list, a higher
+// baseline, a trip, an acknowledgement), never on a quiet refresh: flash wears out. The form
+// only when the addresses changed.
+void dashSaveCanaries(const CanaryState& s) {
+  char list[kCanaryMax * 46];
+  canaryListText(s, list, sizeof list);
+  char oldList[kCanaryMax * 46] = "";
+  char oldVault[46] = "";
+  Preferences form;
+  if (form.begin(kFolder, false)) {
+    if (form.isKey("cnl")) form.getString("cnl", oldList, sizeof oldList);
+    if (form.isKey("cnv")) form.getString("cnv", oldVault, sizeof oldVault);
+    if (strcmp(oldList, list) != 0) form.putString("cnl", list);
+    if (strcmp(oldVault, s.vault) != 0) form.putString("cnv", s.vault);
+    form.end();
+  }
+  SavedCanaries* saved = new SavedCanaries();
+  saved->size = sizeof(CanaryState);
+  saved->s = s;
+  Preferences prefs;
+  openCache(prefs, false);
+  prefs.putBytes("canary", saved, sizeof *saved);
+  prefs.end();
+  delete saved;
+}
+
 int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt) {
   Preferences prefs;
-  prefs.begin(kFolder, true);
+  openCache(prefs, true);
   size_t n = prefs.isKey("tl") ? prefs.getBytes("tl", out, sizeof(ListedToken) * cap) : 0;
   *savedAt = prefs.getUInt("tlat", 0);
   prefs.end();
@@ -198,7 +319,7 @@ int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt) {
 
 void dashSaveTokenList(const ListedToken* list, int count, uint32_t savedAt) {
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.putBytes("tl", list, sizeof(ListedToken) * count);
   prefs.putUInt("tlat", savedAt);
   prefs.end();

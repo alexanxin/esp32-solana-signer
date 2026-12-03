@@ -18,6 +18,7 @@ static const int kBits = 8;
 static LedLook gLook = {LedMode::kOff, {0, 0, 0}, 0};
 static LedBlink gBlink = {{0, 0, 0}, 0, 0};
 static LedLevel gLevel = LedLevel::kDim;
+static bool gAlarm = false;
 static Rgb gShown = {1, 1, 1};  // not black: the first ledService() writes the pins
 
 void ledBegin() {
@@ -41,8 +42,13 @@ void ledBlink(Rgb color, uint8_t times) {
   gBlink = {color, times, millis()};
 }
 
+void ledSetAlarm(bool on) { gAlarm = on; }
+
 void ledService() {
-  Rgb c = ledCompute(gLook, gBlink, millis(), gLevel);
+  static const LedLook kAlarmLook = {LedMode::kSolid, kLedAlarm, 0};
+  static const LedBlink kNoBlink = {{0, 0, 0}, 0, 0};
+  Rgb c = gAlarm ? ledCompute(kAlarmLook, kNoBlink, millis(), LedLevel::kNormal)
+                 : ledCompute(gLook, gBlink, millis(), gLevel);
   if (c.r == gShown.r && c.g == gShown.g && c.b == gShown.b) return;  // nothing to change
   gShown = c;
   ledcWrite(kChannels[0], 255 - c.r);  // LOW = on: 255 - brightness
