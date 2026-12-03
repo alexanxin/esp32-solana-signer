@@ -410,8 +410,7 @@ void showSignScreen(const TxSummary& tx) {
          &inter_12, kMuted, 10, 8);
     base58Encode(tx.to, addr);
     groupAddress(addr, grouped, sizeof grouped);
-    size_t len = strlen(addr);
-    size_t lastStart = (len - 4) + (len - 4) / 4;  // where address letter len-4 sits in `grouped`
+    size_t lastStart = strlen(grouped) - 4;  // the last group is always exactly 4 letters
     char head[5], mid[64];
     snprintf(head, sizeof head, "%.4s", grouped);
     snprintf(mid, sizeof mid, "%.*s", (int)(lastStart - 4), grouped + 4);
