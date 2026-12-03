@@ -37,6 +37,18 @@ static void test_reads_the_other_kinds() {
   TEST_ASSERT_TRUE(parseVaultMessage(gMsg, sizeof gMsg, &r) && r.kind == VaultRequest::kNewRescueKey);
   build("fortress-close", 0, 1);
   TEST_ASSERT_TRUE(parseVaultMessage(gMsg, sizeof gMsg, &r) && r.kind == VaultRequest::kClose);
+  build("fortress-canry", 0, 1);
+  TEST_ASSERT_TRUE(parseVaultMessage(gMsg, sizeof gMsg, &r) && r.kind == VaultRequest::kAddCanary);
+  build("fortress-rlink", 0, 1);
+  TEST_ASSERT_TRUE(parseVaultMessage(gMsg, sizeof gMsg, &r) && r.kind == VaultRequest::kLinkBackup);
+}
+
+// A cancel names the waiting withdrawal it stops, amount included.
+static void test_reads_a_cancel() {
+  VaultRequest r;
+  build("fortress-cancl", 50000000000ull, 3);  // 50 SOL
+  TEST_ASSERT_TRUE(parseVaultMessage(gMsg, sizeof gMsg, &r) && r.kind == VaultRequest::kCancel);
+  TEST_ASSERT_TRUE(r.lamports == 50000000000ull);
 }
 
 // Anything else is refused: wrong tag, wrong length, an amount where none belongs.
@@ -48,12 +60,15 @@ static void test_refuses_odd_shapes() {
   TEST_ASSERT_FALSE(parseVaultMessage(gMsg, sizeof gMsg - 1, &r));
   build("fortress-close", 5, 1);
   TEST_ASSERT_FALSE(parseVaultMessage(gMsg, sizeof gMsg, &r));
+  build("fortress-canry", 5, 1);
+  TEST_ASSERT_FALSE(parseVaultMessage(gMsg, sizeof gMsg, &r));
 }
 
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_reads_a_spend);
   RUN_TEST(test_reads_the_other_kinds);
+  RUN_TEST(test_reads_a_cancel);
   RUN_TEST(test_refuses_odd_shapes);
   return UNITY_END();
 }

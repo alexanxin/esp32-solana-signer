@@ -879,6 +879,12 @@ void showResult(Decision d, bool timedOut) {
       case VaultRequest::kStopRescue: snprintf(val, sizeof val, "stop the rescue"); break;
       case VaultRequest::kNewRescueKey: snprintf(val, sizeof val, "new rescue key"); break;
       case VaultRequest::kClose: snprintf(val, sizeof val, "close the vault"); break;
+      case VaultRequest::kCancel:
+        formatSol(gLastVault.lamports, buf);
+        snprintf(val, sizeof val, "cancel %s SOL", buf);
+        break;
+      case VaultRequest::kAddCanary: snprintf(val, sizeof val, "add a canary"); break;
+      case VaultRequest::kLinkBackup: snprintf(val, sizeof val, "new backup vault"); break;
     }
     receiptRow(card, 8, "Action", val, kText);
     base58Encode(gLastVault.vault, addr);
@@ -1955,7 +1961,7 @@ bool uiApproveVault(const uint8_t* message, size_t len) {
   memcpy(tx.from, req.vault, 32);
   memcpy(tx.to, req.to, 32);
   tx.feeLamports = 10000;  // the two transactions a vault action takes, 5,000 each
-  gVaultNoAmount = req.kind != VaultRequest::kSpend;
+  gVaultNoAmount = req.kind != VaultRequest::kSpend && req.kind != VaultRequest::kCancel;
   // The words below are the whole point of this screen: what signing really does, in plain
   // language. Tally shows the same title, vault and action number, so the two can be compared.
   switch (req.kind) {
@@ -1980,6 +1986,23 @@ bool uiApproveVault(const uint8_t* message, size_t len) {
       gVaultTitle = "Close the vault";
       gVaultDesc = "Only an empty vault can close. Its rent deposit goes back to this address.";
       gVaultCard = "Deposit back to \xC2\xB7 check every group";
+      break;
+    case VaultRequest::kCancel:
+      gVaultTitle = "Cancel the waiting withdrawal";
+      gVaultDesc = "This big withdrawal is still waiting out its 7 days. Cancel it and the SOL "
+                   "stays in your vault.";
+      gVaultCard = "It was going to \xC2\xB7 check every group";
+      break;
+    case VaultRequest::kAddCanary:
+      gVaultTitle = "Add a canary";
+      gVaultDesc = "A tripwire: if anyone ever reveals this secret, your vault freezes and only "
+                   "the rescue works.";
+      gVaultCard = "Canary fingerprint \xC2\xB7 match your app";
+      break;
+    case VaultRequest::kLinkBackup:
+      gVaultTitle = "New backup vault";
+      gVaultDesc = "A rescue will move everything here. Make sure this backup vault is yours.";
+      gVaultCard = "Backup vault \xC2\xB7 check every group";
       break;
   }
   char vaultAddr[45], vaultShort[24];

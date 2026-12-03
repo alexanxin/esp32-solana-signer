@@ -13,12 +13,14 @@
 constexpr size_t kVaultMessageSize = 94;
 
 struct VaultRequest {
-  enum Kind { kSpend, kStopRescue, kNewRescueKey, kClose };
+  enum Kind { kSpend, kStopRescue, kNewRescueKey, kClose, kCancel, kAddCanary, kLinkBackup };
   Kind kind;
   uint8_t vault[32];
   uint8_t to[32];     // spend: who gets the SOL; close: who gets the deposit back;
-                      // new key: the new paper key's fingerprint; stop: the vault again
-  uint64_t lamports;  // spend only (1 SOL = 1,000,000,000)
+                      // new key: the new paper key's fingerprint; stop: the vault again;
+                      // cancel: where the waiting withdrawal was going; canary: its fingerprint;
+                      // link: the backup vault that rescue will send to
+  uint64_t lamports;  // spend, and cancel (the amount that stops waiting). 1 SOL = 1,000,000,000
   uint64_t counter;
 };
 

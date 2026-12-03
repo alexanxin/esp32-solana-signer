@@ -19,6 +19,9 @@ bool parseVaultMessage(const uint8_t* m, size_t len, VaultRequest* out) {
       {"fortress-cnclr", VaultRequest::kStopRescue},
       {"fortress-rskey", VaultRequest::kNewRescueKey},
       {"fortress-close", VaultRequest::kClose},
+      {"fortress-cancl", VaultRequest::kCancel},
+      {"fortress-canry", VaultRequest::kAddCanary},
+      {"fortress-rlink", VaultRequest::kLinkBackup},
   };
   for (const auto& k : kinds) {
     if (memcmp(m, k.tag, 14) != 0) continue;
@@ -27,8 +30,10 @@ bool parseVaultMessage(const uint8_t* m, size_t len, VaultRequest* out) {
     memcpy(out->to, m + 46, 32);
     out->lamports = readU64(m + 78);
     out->counter = readU64(m + 86);
-    // Only a spend moves an amount; the vault signs 0 for the others. Anything else is odd.
-    if (k.kind != VaultRequest::kSpend && out->lamports != 0) return false;
+    // Only a spend (and the cancel that names it) carries an amount; the vault signs 0 for
+    // the others. Anything else is odd.
+    bool hasAmount = k.kind == VaultRequest::kSpend || k.kind == VaultRequest::kCancel;
+    if (!hasAmount && out->lamports != 0) return false;
     return true;
   }
   return false;
