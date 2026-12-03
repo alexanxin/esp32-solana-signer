@@ -335,8 +335,6 @@ checksum = "8506988b0997022c4f2801985d9c4dccfb18c16e6a38f30390a47d54efeca805"
 [[package]]
 name = "solana-falcon512"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c8a411bd641429947da4a343f4e4eea7b1942c85f027b4a9ada93198f937c46"
 dependencies = [
  "solana-program-error",
  "solana-shake",
@@ -380,8 +378,6 @@ dependencies = [
 [[package]]
 name = "solana-shake"
 version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01afca2d63fff9bb19b61ee09ecc0a7a570b949aee24544d4dc4301a78887d06"
 
 [[package]]
 name = "syn"

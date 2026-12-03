@@ -17,7 +17,7 @@ crate-type = ["cdylib"]
 pinocchio = "0.12"
 pinocchio-log = "0.5"
 # Falcon-512 verify by Blueshift, built for Solana's virtual machine (no_std, no heap).
-solana-falcon512 = "=0.2.1"
+solana-falcon512 = { path = "vendor/solana-falcon512" }
 # SHA-256 for the Winternitz rescue key: Solana's built-in hash on-chain, the sha2 crate on the computer.
 solana-sha256-hasher = { version = "3.1", features = ["sha2"] }
 
@@ -36,3 +36,6 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"
 overflow-checks = true
 lto = "fat"
 codegen-units = 1
+
+[patch.crates-io]
+solana-shake = { path = "vendor/solana-shake" }
