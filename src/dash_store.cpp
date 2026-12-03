@@ -1,12 +1,54 @@
 #ifdef BLEND_CYD
 #include "dash_store.h"
 
+#include <Arduino.h>
 #include <Preferences.h>  // key-value storage in flash ("NVS")
+#include <nvs_flash.h>
 #include <stdio.h>
 #include <string.h>
 
 namespace {
 const char* kFolder = "dash";
+
+// Two drawers. The small "nvs" drawer (20 KB) holds what you can't get back: the PIN vault,
+// Wi-Fi, settings. The last portfolio, Activity, token list and canary state are big and
+// change often, and NVS needs room for the old and new copy while it swaps them, so they
+// filled the small drawer up ("NOT_ENOUGH_SPACE"). They now live in their own 128 KB
+// "cache" drawer (sigly_partitions.csv). Losing the cache only costs one refresh.
+const char* kCachePart = "cache";
+
+// Opens the cache drawer once: on the first start after flashing, that flash area is still
+// blank (or holds old SPIFFS bytes), so it gets formatted. Returns false on a board flashed
+// with the old partition table: then the cache stays in the small drawer, as before.
+bool cacheReady() {
+  static int state = -1;  // -1 = not tried yet, 0 = no cache drawer, 1 = ready
+  if (state >= 0) return state == 1;
+  esp_err_t err = nvs_flash_init_partition(kCachePart);
+  if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    nvs_flash_erase_partition(kCachePart);  // only cached numbers live here: safe to wipe
+    err = nvs_flash_init_partition(kCachePart);
+  }
+  state = err == ESP_OK ? 1 : 0;
+  if (state == 0) {
+    Serial.printf("dash: no cache partition (%s), using the small NVS\n", esp_err_to_name(err));
+    return false;
+  }
+  // Free the small drawer from the copies older firmware left there.
+  Preferences old;
+  if (old.begin(kFolder, false)) {
+    for (const char* key : {"pf", "act", "tl", "tlat", "canary"}) {
+      if (old.isKey(key)) old.remove(key);
+    }
+    old.end();
+  }
+  return true;
+}
+
+// The cache drawer if there is one, else the small one.
+bool openCache(Preferences& prefs, bool readOnly) {
+  return cacheReady() ? prefs.begin(kFolder, readOnly, kCachePart)
+                      : prefs.begin(kFolder, readOnly);
+}
 
 // A saved Portfolio is a copy of the struct's bytes. If a later firmware changes the struct,
 // old bytes would be read wrongly, so we save its size too and ignore a size that differs.
@@ -45,7 +87,7 @@ bool dashAddress(char out[45], uint8_t account) {
 
 void dashForgetCache() {
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.remove("pf");
   prefs.remove("act");
   prefs.end();
@@ -139,7 +181,7 @@ bool dashTakeSetupRequest() {
 bool dashLoadPortfolio(Portfolio* p, uint32_t* fetchedAt) {
   static SavedPortfolio saved;  // static: 2 KB is too much for the stack
   Preferences prefs;
-  prefs.begin(kFolder, true);
+  openCache(prefs, true);
   size_t n = prefs.isKey("pf") ? prefs.getBytes("pf", &saved, sizeof saved) : 0;
   prefs.end();
   if (n != sizeof saved || saved.size != sizeof(Portfolio)) return false;
@@ -154,7 +196,7 @@ void dashSavePortfolio(const Portfolio& p, uint32_t fetchedAt) {
   saved.fetchedAt = fetchedAt;
   saved.p = p;
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.putBytes("pf", &saved, sizeof saved);
   prefs.end();
 }
@@ -162,7 +204,7 @@ void dashSavePortfolio(const Portfolio& p, uint32_t fetchedAt) {
 bool dashLoadActivity(Activity* a, uint32_t* fetchedAt) {
   SavedActivity* saved = new SavedActivity();
   Preferences prefs;
-  prefs.begin(kFolder, true);
+  openCache(prefs, true);
   // isKey first: getBytes() logs an error for a key that isn't there yet (first start).
   size_t n = prefs.isKey("act") ? prefs.getBytes("act", saved, sizeof *saved) : 0;
   prefs.end();
@@ -181,7 +223,7 @@ void dashSaveActivity(const Activity& a, uint32_t fetchedAt) {
   saved->fetchedAt = fetchedAt;
   saved->a = a;
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.putBytes("act", saved, sizeof *saved);
   prefs.end();
   delete saved;
@@ -191,7 +233,7 @@ void dashSaveActivity(const Activity& a, uint32_t fetchedAt) {
 bool dashLoadCanaries(CanaryState* s) {
   SavedCanaries* saved = new SavedCanaries();
   Preferences prefs;
-  prefs.begin(kFolder, true);
+  openCache(prefs, true);
   size_t n = prefs.isKey("canary") ? prefs.getBytes("canary", saved, sizeof *saved) : 0;
   prefs.end();
   bool ok = n == sizeof *saved && saved->size == sizeof(CanaryState) &&
@@ -209,7 +251,7 @@ void dashSaveCanaries(const CanaryState& s) {
   saved->size = sizeof(CanaryState);
   saved->s = s;
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.putBytes("canary", saved, sizeof *saved);
   prefs.end();
   delete saved;
@@ -217,7 +259,7 @@ void dashSaveCanaries(const CanaryState& s) {
 
 int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt) {
   Preferences prefs;
-  prefs.begin(kFolder, true);
+  openCache(prefs, true);
   size_t n = prefs.isKey("tl") ? prefs.getBytes("tl", out, sizeof(ListedToken) * cap) : 0;
   *savedAt = prefs.getUInt("tlat", 0);
   prefs.end();
@@ -231,7 +273,7 @@ int dashLoadTokenList(ListedToken* out, int cap, uint32_t* savedAt) {
 
 void dashSaveTokenList(const ListedToken* list, int count, uint32_t savedAt) {
   Preferences prefs;
-  prefs.begin(kFolder, false);
+  openCache(prefs, false);
   prefs.putBytes("tl", list, sizeof(ListedToken) * count);
   prefs.putUInt("tlat", savedAt);
   prefs.end();
