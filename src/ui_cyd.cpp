@@ -529,6 +529,17 @@ void showSignScreen(const TxSummary& tx) {
 
   gHint = text(scr, "", &inter_12, kMuted, 16, known ? feeY + 22 : feeY, 208);
 
+  // The public note this send carries, in quotes, on the free line under the fee:
+  //   "Sent with Tally & signed by Sigly"
+  // One line, cut with "..." if it is wider than the screen; skipped if it would touch the
+  // buttons (a tall address card already pushed the fee line down).
+  if (known && tx.memo[0] != '\0' && gVaultFooter[0] == '\0' && feeY + 22 + 16 <= 252) {
+    snprintf(buf, sizeof buf, "\"%s\"", tx.memo);
+    lv_obj_t* note = text(scr, buf, &inter_12, kMuted, 16, feeY + 22);
+    lv_obj_set_size(note, 208, 16);
+    lv_label_set_long_mode(note, LV_LABEL_LONG_DOT);
+  }
+
   // Reject: outlined pill, bottom left.
   // Blocked: no hold button, so Reject takes the whole row.
   lv_obj_t* reject = lv_button_create(scr);
