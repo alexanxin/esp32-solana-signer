@@ -134,6 +134,76 @@ static Bytes tokenSend(const TokenSendShape& o) {
   return m;
 }
 
+
+static const uint8_t kMemoProgram[32] = {
+    0x05, 0x4a, 0x53, 0x5a, 0x99, 0x29, 0x21, 0x06, 0x4d, 0x24, 0xe8, 0x71, 0x60, 0xda, 0x38, 0x7c,
+    0x7c, 0x35, 0xb5, 0xdd, 0xbc, 0x92, 0xbb, 0x81, 0xe4, 0x1f, 0xa8, 0x40, 0x41, 0x05, 0x44, 0x8d};
+
+// What Tally builds for a Sigly send: a 0.01 SOL transfer, then a note.
+// keys: 0 payer, 1 recipient, 2 System, 3 Memo. `memoAccounts` = accounts on the note.
+static Bytes transferWithNote(const char* note, int notes = 1, int memoAccounts = 0) {
+  Bytes m;
+  m.push_back(1); m.push_back(0); m.push_back(2);
+  m.push_back(4);
+  add(m, kPayer, 32);
+  uint8_t k[32];
+  memset(k, 0x11, 32); add(m, k, 32);
+  memset(k, 0, 32); add(m, k, 32);
+  add(m, kMemoProgram, 32);
+  memset(k, 0xaa, 32); add(m, k, 32);
+  m.push_back((uint8_t)(1 + notes));
+  m.push_back(2); m.push_back(2); m.push_back(0); m.push_back(1);
+  m.push_back(12); addLe(m, 2, 4); addLe(m, 10000000, 8);
+  for (int i = 0; i < notes; i++) {
+    m.push_back(3); m.push_back((uint8_t)memoAccounts);
+    for (int a = 0; a < memoAccounts; a++) m.push_back(0);
+    size_t n = strlen(note);
+    m.push_back((uint8_t)n);
+    m.insert(m.end(), note, note + n);
+  }
+  return m;
+}
+
+void test_send_with_note_is_still_a_send(void) {
+  Bytes m = transferWithNote("Sent with Tally & signed by Sigly");
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kSolTransfer, s.kind);
+  TEST_ASSERT_EQUAL_UINT64(10000000, s.lamports);
+  TEST_ASSERT_EQUAL_STRING("Sent with Tally & signed by Sigly", s.memo);
+  TEST_ASSERT_EQUAL(1, (int)s.programCount);  // the note isn't listed as a program
+  TEST_ASSERT_EQUAL_UINT64(5000, s.feeLamports);
+}
+
+void test_send_without_note_has_empty_memo(void) {
+  Bytes m = phantomTransfer(false, false);
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL_STRING("", s.memo);
+}
+
+void test_note_is_cleaned_and_cut(void) {
+  Bytes m = transferWithNote("caf\xC3\xA9 \x01ok");
+  TxSummary s;
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL_STRING("caf?? ?ok", s.memo);
+
+  m = transferWithNote("0123456789012345678901234567890123456789XYZ");  // 43 letters
+  TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kSolTransfer, s.kind);
+  TEST_ASSERT_EQUAL_STRING("0123456789012345678901234567890123456789...", s.memo);
+}
+
+void test_odd_notes_stay_unknown(void) {
+  TxSummary s;
+  Bytes two = transferWithNote("a", 2);
+  TEST_ASSERT_TRUE(decodeTransaction(two.data(), two.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kUnknown, s.kind);
+  Bytes withAccount = transferWithNote("a", 1, 1);
+  TEST_ASSERT_TRUE(decodeTransaction(withAccount.data(), withAccount.size(), &s));
+  TEST_ASSERT_EQUAL(TxSummary::kUnknown, s.kind);
+}
+
 static uint8_t risksOf(const Bytes& m) {
   TxSummary s;
   TEST_ASSERT_TRUE(decodeTransaction(m.data(), m.size(), &s));
@@ -586,5 +656,9 @@ int main() {
   RUN_TEST(test_format_units);
   RUN_TEST(test_amount_text_for_unknown_token_shows_mint);
   RUN_TEST(test_listed_token_names);
+  RUN_TEST(test_send_with_note_is_still_a_send);
+  RUN_TEST(test_send_without_note_has_empty_memo);
+  RUN_TEST(test_note_is_cleaned_and_cut);
+  RUN_TEST(test_odd_notes_stay_unknown);
   return UNITY_END();
 }

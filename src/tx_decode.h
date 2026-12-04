@@ -18,6 +18,9 @@
 
 constexpr size_t kMaxListedPrograms = 4;
 
+// The longest note (SPL Memo) we show; a longer one is cut and ends in "...".
+constexpr size_t kMaxMemoText = 40;
+
 // A priority fee above this is almost always a trick (or a mistake): 0.01 SOL.
 constexpr uint64_t kHighFeeLamports = 10000000;
 
@@ -86,7 +89,14 @@ struct TxSummary {
   // Someone else pays the network fee (the first signer isn't `from`). kSwap only.
   bool feePaidByOther;
 
-  // Programs the transaction talks to (Compute Budget left out), for the "unknown" screen.
+  // A short public note the transaction carries (one SPL Memo instruction with no accounts),
+  // e.g. "Sent with Tally & signed by Sigly". Like the Compute Budget, it moves no funds, so a
+  // send with a note is still a plain send. Printable ASCII only: anything else shows as '?',
+  // so a note can't hide look-alike letters. Empty = no note.
+  char memo[kMaxMemoText + 4];
+
+  // Programs the transaction talks to (Compute Budget and the note left out), for the
+  // "unknown" screen.
   size_t programCount;   // how many distinct programs in total
   uint8_t programs[kMaxListedPrograms][32];
 };

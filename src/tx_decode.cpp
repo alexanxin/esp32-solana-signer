@@ -215,6 +215,7 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
   bool lookupNeeded = false;
   bool transferSeen = false;
   bool transferOk = false;
+  bool memoSeen = false;
 
   // Token send: TransferChecked, and maybe the Associated Token program creating the
   // recipient's token account first. Indices into `keys`; -1 = not seen (or not readable).
@@ -254,6 +255,22 @@ bool decodeTransaction(const uint8_t* message, size_t len, TxSummary* out) {
     if (memcmp(program, kComputeBudget, 32) == 0) {
       if (dataLen == 5 && data[0] == 2) unitLimit = readLe(data + 1, 4);  // SetComputeUnitLimit
       if (dataLen == 9 && data[0] == 3) unitPrice = readLe(data + 1, 8);  // SetComputeUnitPrice
+      continue;
+    }
+
+    // A note (SPL Memo): just text written into the transaction, like a sticker on a parcel.
+    // With no accounts it can't touch any funds, so we read it and move on. Only one: a
+    // second note, or a note that names accounts (it then checks they signed), counts as an
+    // instruction we don't read.
+    if (memcmp(program, kMemo, 32) == 0 && numAccounts == 0 && !memoSeen) {
+      memoSeen = true;
+      size_t n = dataLen > kMaxMemoText ? kMaxMemoText : dataLen;
+      for (size_t k = 0; k < n; k++) {
+        uint8_t ch = data[k];
+        out->memo[k] = (ch >= 0x20 && ch <= 0x7e) ? (char)ch : '?';
+      }
+      out->memo[n] = '\0';
+      if (dataLen > kMaxMemoText) strcat(out->memo, "...");
       continue;
     }
 
