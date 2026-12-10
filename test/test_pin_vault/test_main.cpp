@@ -64,11 +64,56 @@ static void test_upgrade_check() {
 static void test_pin_rules() {
   TEST_ASSERT_TRUE(pinAllowed("1234"));
   TEST_ASSERT_TRUE(pinAllowed("12345678"));
+  TEST_ASSERT_TRUE(pinAllowed("12a4"));
+  TEST_ASSERT_TRUE(pinAllowed("Tr0ub4dor & #3!"));
+  TEST_ASSERT_TRUE(pinAllowed("abandon ability able about above absent"));
   TEST_ASSERT_FALSE(pinAllowed("123"));
-  TEST_ASSERT_FALSE(pinAllowed("123456789"));
-  TEST_ASSERT_FALSE(pinAllowed("12a4"));
+  TEST_ASSERT_FALSE(pinAllowed(""));
+  TEST_ASSERT_FALSE(pinAllowed("12\n34"));        // control character
+  TEST_ASSERT_FALSE(pinAllowed("caf\xC3\xA9"));   // non-ASCII (e with accent)
+
+  char longest[kPinMax + 2];
+  memset(longest, 'x', kPinMax);
+  longest[kPinMax] = '\0';
+  TEST_ASSERT_TRUE(pinAllowed(longest));
+  longest[kPinMax] = 'x';
+  longest[kPinMax + 1] = '\0';
+  TEST_ASSERT_FALSE(pinAllowed(longest));
+
   uint8_t v[kVaultSize];
   TEST_ASSERT_FALSE(vaultSeal(gSeed, "12", gRandom, v));
+}
+
+// A vault locked with PIN "1234" by the firmware from before letters were allowed (bytes
+// copied from that version). It must keep opening: this is every Sigly already in a drawer.
+static const uint8_t kOldDigitVault[kVaultSize] = {
+    0x01, 0x40, 0xC8, 0xC8, 0xC7, 0xC6, 0xC5, 0xC4, 0xC3, 0xC2, 0xC1, 0xC0,
+    0xBF, 0xBE, 0xBD, 0xBC, 0xBB, 0xBA, 0xB9, 0xB8, 0xB7, 0xB6, 0xB5, 0xB4,
+    0xB3, 0xB2, 0xB1, 0xB0, 0xAF, 0xAE, 0xAD, 0xAC, 0xAB, 0xAA, 0xA9, 0xA8,
+    0xA7, 0xA6, 0xA5, 0xA4, 0xA3, 0xA2, 0xA1, 0xB4, 0x3E, 0x34, 0x02, 0x88,
+    0x8B, 0x69, 0x29, 0x6A, 0xF0, 0xE1, 0x92, 0x3F, 0xC3, 0x47, 0x4D, 0x89,
+    0x07, 0xF8, 0x92, 0xC4, 0x77, 0x8E, 0xD5, 0x39, 0xF2, 0xC3, 0x30, 0xB0,
+    0x45, 0x9C, 0xC8, 0x5F, 0xE6, 0xE6, 0x73, 0x18, 0xE7, 0x38, 0xCC, 0x8A,
+    0xAF, 0x14, 0xA1, 0x59, 0x30, 0x5E, 0x4A, 0xB8, 0xD3, 0x8C, 0x37, 0xE2,
+    0x85, 0xEE, 0x36, 0xBB, 0xE8, 0x63, 0xAF, 0xEA, 0xB2, 0xED, 0x27, 0x8F,
+    0x8F, 0x11, 0x07, 0x1B, 0x31, 0x59, 0xB9, 0x53, 0xF3, 0x33, 0xEF, 0x21,
+    0xB7, 0xAD, 0xD0};
+
+static void test_old_digit_vault_still_opens() {
+  uint8_t out[64];
+  TEST_ASSERT_TRUE_MESSAGE(vaultOpen(kOldDigitVault, "1234", out), "old 4-digit vault refused");
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(gSeed, out, 64);
+  TEST_ASSERT_FALSE(vaultOpen(kOldDigitVault, "1235", out));
+}
+
+// Letters and symbols lock and unlock like digits, and case matters.
+static void test_passphrase_round_trip() {
+  const char* phrase = "Blue Fox #42!";
+  uint8_t v[kVaultSize], out[64];
+  TEST_ASSERT_TRUE(vaultSeal(gSeed, phrase, gRandom, v));
+  TEST_ASSERT_TRUE(vaultOpen(v, phrase, out));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(gSeed, out, 64);
+  TEST_ASSERT_FALSE(vaultOpen(v, "blue fox #42!", out));
 }
 
 int main() {
@@ -80,5 +125,7 @@ int main() {
   RUN_TEST(test_weaker_settings_refused);
   RUN_TEST(test_upgrade_check);
   RUN_TEST(test_pin_rules);
+  RUN_TEST(test_old_digit_vault_still_opens);
+  RUN_TEST(test_passphrase_round_trip);
   return UNITY_END();
 }

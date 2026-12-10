@@ -54,7 +54,7 @@ bool pinAllowed(const char* pin) {
   size_t n = strlen(pin);
   if (n < kPinMin || n > kPinMax) return false;
   for (size_t i = 0; i < n; i++) {
-    if (pin[i] < '0' || pin[i] > '9') return false;
+    if (pin[i] < 0x20 || pin[i] > 0x7E) return false;  // no control or non-ASCII bytes
   }
   return true;
 }
