@@ -81,7 +81,7 @@ bool gAwaitingSig = false;    // approved, "Signing..." up, receipt follows with
 uint32_t gApprovedAt = 0;
 
 // Signer idle screen and its little sub-screens.
-enum Nav { kNavNone, kNavIdle, kNavReceive, kNavSettings };
+enum Nav { kNavNone, kNavIdle, kNavReceive, kNavSettings, kNavWallets };
 Nav gNav = kNavNone;          // set by buttons, acted on in uiService (never delete inside an event)
 bool gIdleOpen = false;
 int gShownConnected = -1;     // what the pill shows now: -1 unknown, 0 waiting, 1 connected
@@ -680,6 +680,8 @@ void servicePairing() {
 void onMyAddress(lv_event_t*) { gNav = kNavReceive; }
 void onSettings(lv_event_t*) { gNav = kNavSettings; }
 void onBack(lv_event_t*) { gNav = kNavIdle; }
+void onWallets(lv_event_t*) { gNav = kNavWallets; }
+void onBackToSettings(lv_event_t*) { gNav = kNavSettings; }
 
 // Screens other than the idle one call this first, so stale pointers are never used.
 void leaveIdle() {
@@ -836,7 +838,8 @@ void showSettings() {
   // that was here went: the wallet picks the network (README "Networks").
   lockRowValue = tapRow(scr, 94, "Auto-lock", "", onLockTap);
   showLockValue();
-  settingsRow(scr, 140, "Backup", hasRecoveryWords() ? "24 words" : "None yet");
+  // Backup moved into the Wallets screen, to make room.
+  tapRow(scr, 140, "Wallets", "3 slots  " LV_SYMBOL_RIGHT, onWallets);
   blindSigningRow(scr, 186);
   brightnessRow(scr, 236);
   loadAndDropOld(scr);
@@ -962,7 +965,8 @@ void showResult(Decision d, bool timedOut) {
 // The digits are shuffled every time the screen opens ("keys move every time"), so finger
 // smudges and someone watching your hand don't give a digit PIN away.
 
-enum PinMode { kPinOff, kPinEnter, kPinChoose, kPinRepeat };
+// kPassChoose / kPassRepeat: the same screen asks for a passphrase (wallet slot setup).
+enum PinMode { kPinOff, kPinEnter, kPinChoose, kPinRepeat, kPassChoose, kPassRepeat };
 
 PinMode gPinMode = kPinOff;
 char gPin[kPinMax + 1];        // characters typed so far
@@ -972,6 +976,9 @@ bool gPinSubmit = false;       // OK tapped; handled in uiService (Argon2 takes 
 uint8_t gNewSeed[64];          // seed waiting for its PIN (new words, restored words, old key)
 bool gNewSeedHasWords = false; // gNewSeed came from 24 recovery words
 uint8_t gOldSeed[64];          // a key without words, kept while "No backup yet" is up
+// Wallet slots (seed_store.h): 0 = the main wallet. 1 or 2 while "Set up wallet 2/3" runs.
+int gSetupSlot = 0;
+char gPassphrase[kPinMax + 1] = "";  // the "25th word" for that slot; "" = none
 
 void forgetTypedPin() {
   wipe(gPin, sizeof gPin);
@@ -1001,7 +1008,11 @@ void onPinKey(int key) {
 
 // The normal hint under the field, for each mode.
 void defaultPinHint(char* buf, size_t cap) {
-  if (gPinMode == kPinRepeat) {
+  if (gPinMode == kPassChoose) {
+    snprintf(buf, cap, "Case and spaces count. Your 24 words come next.");
+  } else if (gPinMode == kPassRepeat) {
+    snprintf(buf, cap, "Type the same passphrase again");
+  } else if (gPinMode == kPinRepeat) {
     snprintf(buf, cap, "Type the same PIN again");
   } else if (gPinMode == kPinChoose) {
     snprintf(buf, cap, "4 or more characters \xC2\xB7 digits move each time");
@@ -1027,8 +1038,11 @@ void showPin(PinMode mode, const char* hint = nullptr, lv_color_t hintColor = kM
   lv_obj_t* scr = newScreen();
   lv_screen_load(scr);
   if (old != nullptr && old != scr) lv_obj_delete(old);
-  const char* title = mode == kPinEnter ? "Enter PIN" : mode == kPinChoose ? "Choose a PIN"
-                                                                           : "Repeat PIN";
+  const char* title = mode == kPinEnter    ? "Enter PIN"
+                      : mode == kPinChoose  ? "Choose a PIN"
+                      : mode == kPinRepeat  ? "Repeat PIN"
+                      : mode == kPassChoose ? "Passphrase"
+                                            : "Repeat passphrase";
   char buf[80];
   if (hint == nullptr) {
     defaultPinHint(buf, sizeof buf);
@@ -1080,6 +1094,8 @@ void finishUnlock() {
 enum SetupFrom { kFromNothing, kFromWiped, kFromVault, kFromPlain };
 void showWelcome(SetupFrom from);  // further down, in "Recovery words"
 
+void requestRestore();  // further down: opens the 24-word keyboard
+
 void handlePinSubmit() {
   gPinSubmit = false;
   gPin[gPinLen] = '\0';
@@ -1088,9 +1104,48 @@ void handlePinSubmit() {
     return;
   }
 
-  if (gPinMode == kPinChoose) {
+  if (gPinMode == kPinChoose || gPinMode == kPassChoose) {
     memcpy(gFirstPin, gPin, sizeof gFirstPin);
-    showPin(kPinRepeat);
+    showPin(gPinMode == kPinChoose ? kPinRepeat : kPassRepeat);
+    return;
+  }
+
+  if (gPinMode == kPassRepeat) {
+    bool same = strcmp(gPin, gFirstPin) == 0;
+    wipe(gFirstPin, sizeof gFirstPin);
+    if (!same) {
+      showPin(kPassChoose, "They didn't match. Try again.", kOrange);
+      return;
+    }
+    memcpy(gPassphrase, gPin, sizeof gPassphrase);  // used once the words are in, then wiped
+    forgetTypedPin();
+    gPinMode = kPinOff;
+    pinScreenForget();
+    requestRestore();  // now type the 24 words
+    return;
+  }
+
+  if (gPinMode == kPinRepeat && gSetupSlot > 0) {
+    if (strcmp(gPin, gFirstPin) != 0) {
+      wipe(gFirstPin, sizeof gFirstPin);
+      showPin(kPinChoose, "They didn't match. Try again.", kOrange);
+      return;
+    }
+    pinBusy("Locking it... about 4 s");
+    SlotSaveResult r = saveVaultSlot(gSetupSlot, gNewSeed, gPin);
+    wipe(gFirstPin, sizeof gFirstPin);
+    if (r == SlotSaveResult::kOk) {
+      char done[64];
+      snprintf(done, sizeof done, "Wallet %d is ready. Type a PIN to open a wallet.",
+               gSetupSlot + 1);
+      wipe(gNewSeed, sizeof gNewSeed);
+      gSetupSlot = 0;
+      showPin(kPinEnter, done, kLime);  // Sigly stays locked: each PIN opens its own wallet
+    } else {
+      showPin(kPinChoose, r == SlotSaveResult::kPinTaken
+                              ? "That PIN opens another wallet. Pick another."
+                              : "Couldn't save it. Try again.", kOrange);
+    }
     return;
   }
 
@@ -1117,9 +1172,11 @@ void handlePinSubmit() {
   // kPinEnter
   pinBusy("Checking...");
   uint8_t seed[64];
-  UnlockResult r = unlockVault(gPin, seed);
+  int slot = 0;
+  UnlockResult r = unlockVault(gPin, seed, &slot);
   if (r == UnlockResult::kOk) {
-    if (hasRecoveryWords()) {
+    // The "has words" flag is about wallet 1. Wallets 2 and 3 always come from words.
+    if (slot > 0 || hasRecoveryWords()) {
       setSeed(seed);
       wipe(seed, sizeof seed);
       finishUnlock();
@@ -1183,9 +1240,14 @@ enum SetupAction {
   kActFix,        // review screen: retype word gFixIndex
   kActAddrYes,    // "is this your address?" yes
   kActAddrNo,
+  kActSlot2,      // Wallets: set up wallet 2
+  kActSlot3,      // Wallets: set up wallet 3
+  kActSlotPass,   // slot choice: same words + a passphrase
+  kActSlotCancel, // slot choice: back (Sigly locks)
 };
 
 SetupAction gSetupAction = kActNone;
+void requestRestore() { gSetupAction = kActRestore; }
 bool gSetupOpen = false;     // one of these screens is up (auto-lock leaves it alone)
 SetupFrom gSetupFrom = kFromNothing;
 uint16_t gWords[kWordCount];  // word numbers (0..2047): shown, checked, or typed in
@@ -1236,6 +1298,7 @@ lv_obj_t* setupScreen() {
 // Wipes everything the setup screens kept in RAM.
 void forgetSetup() {
   wipe(gWords, sizeof gWords);
+  wipe(gPassphrase, sizeof gPassphrase);
   gSetupOpen = false;
 }
 
@@ -1434,7 +1497,7 @@ void setupBusy(const char* s) {
 void wordsToSeedThenPin(const char* pinHint) {
   setupBusy("Making your keys...");
   uint32_t t0 = millis();
-  bip39ToSeed(gWords, "", gNewSeed);  // about a second: 2048 rounds of HMAC-SHA512
+  bip39ToSeed(gWords, gPassphrase, gNewSeed);  // about a second: 2048 rounds of HMAC-SHA512
   Serial.printf("[%6lu ms] words -> seed took %lu ms\n", millis(),
                 (unsigned long)(millis() - t0));
   gNewSeedHasWords = true;
@@ -1611,7 +1674,7 @@ void showReview(const char* hint) {
 void showAddressCheck() {
   setupBusy("Making your keys...");
   uint8_t seed[64], priv[32], pub[32];
-  bip39ToSeed(gWords, "", seed);
+  bip39ToSeed(gWords, gPassphrase, seed);
   setSeed(seed);  // only for one moment, to work out the address
   deriveKey(kAccount1, 4, priv);
   publicKeyFromPrivate(priv, pub);
@@ -1624,17 +1687,63 @@ void showAddressCheck() {
   groupAddress(addr, grouped, sizeof grouped);
 
   lv_obj_t* scr = setupScreen();
+  bool pass = gPassphrase[0] != '\0';
   lv_obj_t* t = text(scr, "Is this your wallet?", &inter_16_semibold, kText, 0, 0);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 34);
-  centeredText(scr, "Account 1 from your words:", &inter_12, kMuted, 64);
+  centeredText(scr, pass ? "Account 1, words + passphrase:" : "Account 1 from your words:",
+               &inter_12, kMuted, 64);
   lv_obj_t* card = box(scr, 16, 88, 208, 72, kCard, 8);
   lv_obj_t* a = text(card, grouped, &inter_12_bold, kLime, 0, 0, 188);
   lv_obj_set_style_text_align(a, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_center(a);
-  centeredText(scr, "Compare it with the address in your wallet app.", &inter_12, kMuted, 170);
+  centeredText(scr, pass ? "New passphrase? Note this address to check later."
+                          : "Compare it with the address in your wallet app.",
+               &inter_12, kMuted, 170);
   setupButton(scr, 16, 216, 208, 44, "Yes, that's it", true, kActAddrYes);
   setupButton(scr, 16, 266, 208, 40, "No, check the words", false, kActAddrNo);
   loadAndDropOld(scr);
+}
+
+// ---- Wallet slots (Settings > Wallets) ----
+//
+// Like three safes behind one door: the PIN you type picks the safe. Sigly never shows
+// which safes hold something, so a wallet you keep secret stays secret.
+
+void showWallets() {
+  leaveIdle();
+  lv_obj_t* scr = newScreen();
+  backHeader(scr, "Wallets", onBackToSettings);
+  centeredText(scr, "Sigly holds 3 wallets. Each one opens with its own PIN: the PIN you "
+               "type decides which wallet you get.", &inter_12, kMuted, 52);
+  centeredText(scr, "Sigly never shows which slots are in use, so an extra wallet stays "
+               "secret.", &inter_12, kMuted, 112);
+  setupButton(scr, 16, 160, 208, 44, "Set up wallet 2", false, kActSlot2);
+  setupButton(scr, 16, 210, 208, 44, "Set up wallet 3", false, kActSlot3);
+  centeredText(scr, "Setting up a slot replaces whatever is in it.", &inter_12, kOrange, 262);
+  centeredText(scr, hasRecoveryWords() ? "Wallet 1 backup: 24 words" : "Wallet 1 backup: none yet",
+               &inter_12, kMuted, 296);
+  loadAndDropOld(scr);
+}
+
+void showSlotChoice() {
+  wipe(gPassphrase, sizeof gPassphrase);  // back here = start this slot over
+  lv_obj_t* scr = setupScreen();
+  lv_obj_t* back = lv_button_create(scr);
+  lv_obj_set_pos(back, 0, 0);
+  lv_obj_set_size(back, 44, 44);
+  lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_shadow_width(back, 0, 0);
+  lv_obj_center(text(back, LV_SYMBOL_LEFT, &inter_16_semibold, kMuted, 0, 0));
+  lv_obj_add_event_cb(back, onSetupButton, LV_EVENT_CLICKED, (void*)(intptr_t)kActSlotCancel);
+
+  char title[16];
+  snprintf(title, sizeof title, "Wallet %d", gSetupSlot + 1);
+  centeredText(scr, title, &inter_16_semibold, kText, 26);
+  centeredText(scr, "What goes in it? It gets its own PIN at the end.", &inter_12, kMuted, 54);
+  setupButton(scr, 16, 100, 208, 48, "My words + passphrase", true, kActSlotPass);
+  centeredText(scr, "Same 24 words, a different wallet", &inter_12, kMuted, 152);
+  setupButton(scr, 16, 180, 208, 44, "New wallet", false, kActCreate);
+  setupButton(scr, 16, 232, 208, 44, "Restore other words", false, kActRestore);
 }
 
 // ---- What the buttons do ----
@@ -1720,6 +1829,7 @@ void handleSetupAction() {
         gFixing = false;
         gTypedLabel = gRestoreTitle = gKeyboard = gSuggestBox = nullptr;
         if (wasFixing) showReview("Tap a word to fix it.");
+        else if (gSetupSlot > 0) showSlotChoice();
         else showWelcome(gSetupFrom);
       } else {
         startWord(gRestoreIndex - 1);
@@ -1740,6 +1850,20 @@ void handleSetupAction() {
       wipe(gNewSeed, sizeof gNewSeed);
       gReviewPage = 0;
       showReview("Tap any word that's wrong to retype it.");
+      break;
+    case kActSlot2:
+    case kActSlot3:
+      gSetupSlot = act == kActSlot2 ? 1 : 2;
+      clearSeed();  // nothing can sign while setting up; Sigly ends locked
+      showSlotChoice();
+      break;
+    case kActSlotPass:
+      showPin(kPassChoose);
+      break;
+    case kActSlotCancel:
+      forgetSetup();
+      gSetupSlot = 0;
+      showPin(kPinEnter);
       break;
     case kActNone:
       break;
@@ -1853,6 +1977,7 @@ void uiService() {
     if (go == kNavIdle) showIdle(gDeviceName);
     if (go == kNavReceive) showReceive();
     if (go == kNavSettings) showSettings();
+    if (go == kNavWallets) showWallets();
   }
   if (gPinSubmit) handlePinSubmit();
   servicePairing();

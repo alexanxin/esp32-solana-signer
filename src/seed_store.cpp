@@ -14,12 +14,60 @@ namespace {
 const char* kNamespace = "signer";
 const char* kPlainKey = "seed";
 const char* kVaultKey = "vault";
+const char* const kSlotKeys[kSlots] = {"vault", "vault2", "vault3"};  // slot 0 = the old key
 const char* kFailsKey = "fails";
 const char* kWordsKey = "words";  // 1 = the seed came from recovery words
 
 void logHeap(const char* when) {
   Serial.printf("[%6lu ms] %s: free heap %u, biggest block %u\n", millis(), when,
                 (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+}
+
+// Reads every slot into `vaults`. A missing slot 1 or 2 (a vault from before slots existed)
+// gets a decoy, saved at once so the flash always shows three. False: slot 0 is missing.
+bool readSlots(Preferences& prefs, uint8_t vaults[kSlots][kVaultSize]) {
+  if (prefs.getBytes(kSlotKeys[0], vaults[0], kVaultSize) != kVaultSize) return false;
+  for (int i = 1; i < kSlots; i++) {
+    if (prefs.getBytes(kSlotKeys[i], vaults[i], kVaultSize) == kVaultSize) continue;
+    uint8_t noise[kVaultSize - 3];
+    esp_fill_random(noise, sizeof noise);
+    vaultDecoy(noise, vaults[i]);
+    prefs.putBytes(kSlotKeys[i], vaults[i], kVaultSize);
+  }
+  return true;
+}
+
+// Locks `seed` into slot `slot` with a check before and after writing (see saveVault).
+bool sealSlot(Preferences& prefs, int slot, const uint8_t seed[64], const char* pin) {
+  uint8_t random40[kVaultRandomSize];
+  esp_fill_random(random40, sizeof random40);  // fresh salt + nonce every time
+
+  uint8_t vault[kVaultSize];
+  logHeap("before Argon2");
+  uint32_t t0 = millis();
+  bool sealed = vaultSeal(seed, pin, random40, vault);
+  Serial.printf("[%6lu ms] Argon2 took %lu ms\n", millis(), (unsigned long)(millis() - t0));
+  if (!sealed) {
+    Serial.println("vault: could not lock (PIN not allowed or no memory)");
+    return false;
+  }
+
+  // Open the new vault once in RAM BEFORE writing anything: if it doesn't give back the
+  // same seed, nothing in flash changes.
+  uint8_t check[64];
+  bool ok = vaultOpen(vault, pin, check) && memcmp(check, seed, 64) == 0;
+  wipe(check, sizeof check);
+  if (!ok) {
+    Serial.println("vault: check FAILED, nothing changed");
+    return false;
+  }
+
+  prefs.putBytes(kSlotKeys[slot], vault, kVaultSize);
+  uint8_t back[kVaultSize];
+  ok = prefs.getBytes(kSlotKeys[slot], back, kVaultSize) == kVaultSize &&
+       memcmp(back, vault, kVaultSize) == 0;
+  if (!ok) Serial.println("vault: flash read-back FAILED");
+  return ok;
 }
 
 }  // namespace
@@ -65,46 +113,43 @@ bool loadPlainSeed(uint8_t seed[64]) {
 }
 
 bool saveVault(const uint8_t seed[64], const char* pin) {
-  uint8_t random40[kVaultRandomSize];
-  esp_fill_random(random40, sizeof random40);  // fresh salt + nonce every time
-
-  uint8_t vault[kVaultSize];
-  logHeap("before Argon2");
-  uint32_t t0 = millis();
-  bool sealed = vaultSeal(seed, pin, random40, vault);
-  Serial.printf("[%6lu ms] Argon2 took %lu ms\n", millis(), (unsigned long)(millis() - t0));
-  if (!sealed) {
-    Serial.println("vault: could not lock (PIN not allowed or no memory)");
-    return false;
-  }
-
-  // Open the new vault once in RAM BEFORE writing anything: if it doesn't give back the
-  // same seed, nothing in flash changes.
-  uint8_t check[64];
-  bool ok = vaultOpen(vault, pin, check) && memcmp(check, seed, 64) == 0;
-  wipe(check, sizeof check);
-  if (!ok) {
-    Serial.println("vault: check FAILED, nothing changed");
-    return false;
-  }
-
   Preferences prefs;
   prefs.begin(kNamespace, false);
-  prefs.putBytes(kVaultKey, vault, kVaultSize);
-  uint8_t back[kVaultSize];
-  ok = prefs.getBytes(kVaultKey, back, kVaultSize) == kVaultSize &&
-       memcmp(back, vault, kVaultSize) == 0;
+  bool ok = sealSlot(prefs, 0, seed, pin);
   if (ok) {
     // The unlocked copy goes, if there is one (asking first avoids a harmless
-    // "NOT_FOUND" error line in the log). Only the vault stays.
+    // "NOT_FOUND" error line in the log). Only the vaults stay.
     if (prefs.isKey(kPlainKey)) prefs.remove(kPlainKey);
     prefs.putUChar(kFailsKey, 0);
+    uint8_t vaults[kSlots][kVaultSize];
+    readSlots(prefs, vaults);  // decoys into empty slots 1 and 2
     Serial.println("vault: seed locked with your PIN and saved");
-  } else {
-    Serial.println("vault: flash read-back FAILED");
   }
   prefs.end();
   return ok;
+}
+
+SlotSaveResult saveVaultSlot(int slot, const uint8_t seed[64], const char* pin) {
+  if (slot < 1 || slot >= kSlots) return SlotSaveResult::kFailed;
+  Preferences prefs;
+  prefs.begin(kNamespace, false);
+  uint8_t vaults[kSlots][kVaultSize];
+  if (!readSlots(prefs, vaults)) {
+    prefs.end();
+    return SlotSaveResult::kFailed;
+  }
+  // The same PIN on two slots would only ever open the first one.
+  uint8_t other[64];
+  int taken = vaultOpenAny(vaults, kSlots, pin, other);
+  wipe(other, sizeof other);
+  if (taken >= 0 && taken != slot) {
+    prefs.end();
+    return SlotSaveResult::kPinTaken;
+  }
+  bool ok = sealSlot(prefs, slot, seed, pin);
+  prefs.end();
+  Serial.printf("vault: slot %d %s\n", slot + 1, ok ? "saved" : "NOT saved");
+  return ok ? SlotSaveResult::kOk : SlotSaveResult::kFailed;
 }
 
 int failedTries() {
@@ -145,7 +190,7 @@ void setHasRecoveryWords(bool yes) {
   prefs.end();
 }
 
-UnlockResult unlockVault(const char* pin, uint8_t seed[64]) {
+UnlockResult unlockVault(const char* pin, uint8_t seed[64], int* slot) {
   // Already out of tries? That happens if the power was cut during the 3rd check
   // (the try was counted, see below, but the wipe never ran). Finish the job now.
   if (failedTries() >= kMaxTries) {
@@ -155,16 +200,18 @@ UnlockResult unlockVault(const char* pin, uint8_t seed[64]) {
 
   Preferences prefs;
   prefs.begin(kNamespace, false);
-  uint8_t vault[kVaultSize];
-  if (prefs.getBytes(kVaultKey, vault, kVaultSize) != kVaultSize) {
+  uint8_t vaults[kSlots][kVaultSize];
+  if (!readSlots(prefs, vaults)) {
     prefs.end();
     return UnlockResult::kNoVault;
   }
   // Argon2 borrows its memory in one piece. Check first, so a full memory never counts
   // as a wrong PIN.
-  if (ESP.getMaxAllocHeap() < vaultWorkBytes(vault) + 1024) {
-    prefs.end();
-    return UnlockResult::kNoMemory;
+  for (int i = 0; i < kSlots; i++) {
+    if (ESP.getMaxAllocHeap() < vaultWorkBytes(vaults[i]) + 1024) {
+      prefs.end();
+      return UnlockResult::kNoMemory;
+    }
   }
 
   // Count the try as wrong BEFORE checking. If someone cuts the power during the check
@@ -174,14 +221,23 @@ UnlockResult unlockVault(const char* pin, uint8_t seed[64]) {
 
   logHeap("before Argon2");
   uint32_t t0 = millis();
-  bool ok = vaultOpen(vault, pin, seed);
-  Serial.printf("[%6lu ms] Argon2 took %lu ms\n", millis(), (unsigned long)(millis() - t0));
+  int opened = vaultOpenAny(vaults, kSlots, pin, seed);
+  bool ok = opened >= 0;
+  Serial.printf("[%6lu ms] Argon2 x%d took %lu ms\n", millis(), kSlots,
+                (unsigned long)(millis() - t0));
 
   if (ok) {
     prefs.putUChar(kFailsKey, 0);
-    Serial.println("vault: unlocked");
+    Serial.println("vault: unlocked");  // never which slot: the log is readable over USB
   } else {
     Serial.printf("vault: wrong PIN (%d wrong in a row)\n", fails + 1);
+  }
+
+  // Locked with older settings (e.g. before they were tuned)? Lock it again with the
+  // current ones, now that we have the PIN. If that fails, the old vault simply stays.
+  if (ok && vaultNeedsUpgrade(vaults[opened])) {
+    Serial.println("vault: upgrading lock settings");
+    sealSlot(prefs, opened, seed, pin);
   }
   prefs.end();
 
@@ -189,13 +245,6 @@ UnlockResult unlockVault(const char* pin, uint8_t seed[64]) {
     wipeEverything();
     return UnlockResult::kWiped;
   }
-
-  // Locked with older settings (e.g. before they were tuned)? Lock it again with the
-  // current ones, now that we have the PIN. If that fails, the old vault simply stays.
-  if (ok && vaultNeedsUpgrade(vault)) {
-    Serial.printf("vault: upgrading lock settings (%u KB x %u passes -> current)\n",
-                  (unsigned)vault[1], (unsigned)vault[2]);
-    saveVault(seed, pin);
-  }
+  if (slot != nullptr) *slot = opened;
   return ok ? UnlockResult::kOk : UnlockResult::kWrongPin;
 }
