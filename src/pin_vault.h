@@ -26,9 +26,10 @@
 constexpr size_t kVaultSize = 123;
 constexpr size_t kVaultRandomSize = 40;  // salt + nonce
 constexpr size_t kPinMin = 4;
-constexpr size_t kPinMax = 8;
+// Up to 64 so a passphrase of six recovery-style words with spaces (at most 53) still fits.
+constexpr size_t kPinMax = 64;
 
-// Locks `seed` with `pin` (digits only, kPinMin..kPinMax long).
+// Locks `seed` with `pin` (see pinAllowed).
 // `random40` must be fresh random bytes (esp_fill_random on the board).
 // Returns false if the PIN is not allowed or memory ran out.
 bool vaultSeal(const uint8_t seed[64], const char* pin, const uint8_t random40[kVaultRandomSize],
@@ -45,5 +46,7 @@ bool vaultNeedsUpgrade(const uint8_t vault[kVaultSize]);
 // How much memory vaultOpen() borrows for this vault, in bytes.
 size_t vaultWorkBytes(const uint8_t vault[kVaultSize]);
 
-// Digits only, kPinMin..kPinMax long.
+// kPinMin..kPinMax characters, each one a key on Sigly's keyboard: letters, digits, space
+// and the ASCII symbols (0x20..0x7E). Old Sigly PINs were digits only; those still pass, and
+// Argon2 gets the very same bytes, so vaults locked with them open exactly as before.
 bool pinAllowed(const char* pin);
