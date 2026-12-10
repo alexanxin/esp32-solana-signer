@@ -99,3 +99,26 @@ bool vaultOpen(const uint8_t vault[kVaultSize], const char* pin, uint8_t seed[64
   }
   return true;
 }
+
+void vaultDecoy(const uint8_t random120[kVaultSize - 3], uint8_t vault[kVaultSize]) {
+  vault[0] = kVersion;
+  vault[1] = kArgonKb;
+  vault[2] = kArgonPasses;
+  memcpy(vault + kHeader, random120, kVaultSize - kHeader);  // salt, nonce, seal, "seed"
+}
+
+int vaultOpenAny(const uint8_t vaults[][kVaultSize], int n, const char* pin, uint8_t seed[64]) {
+  int found = -1;
+  uint8_t tryOut[64];
+  memset(seed, 0, 64);
+  for (int i = 0; i < n; i++) {
+    // A decoy can't open: its seal is random, so it fails like a wrong PIN. The odds of
+    // random bytes passing a 16-byte seal are 1 in 2^128.
+    if (vaultOpen(vaults[i], pin, tryOut) && found < 0) {
+      found = i;
+      memcpy(seed, tryOut, 64);
+    }
+  }
+  wipe(tryOut, sizeof tryOut);
+  return found;
+}

@@ -116,6 +116,36 @@ static void test_passphrase_round_trip() {
   TEST_ASSERT_FALSE(vaultOpen(v, "blue fox #42!", out));
 }
 
+// Three slots: the old vault as slot 0, a second wallet in slot 1, a decoy in slot 2.
+static void test_slots_open_only_their_own() {
+  uint8_t slots[kSlots][kVaultSize];
+  memcpy(slots[0], kOldDigitVault, kVaultSize);
+  uint8_t seed2[64];
+  for (int i = 0; i < 64; i++) seed2[i] = (uint8_t)(255 - i);
+  TEST_ASSERT_TRUE(vaultSeal(seed2, "hidden wallet", gRandom, slots[1]));
+  uint8_t noise[kVaultSize - 3];
+  for (int i = 0; i < (int)sizeof noise; i++) noise[i] = (uint8_t)(i * 31 + 7);
+  vaultDecoy(noise, slots[2]);
+
+  uint8_t out[64];
+  TEST_ASSERT_EQUAL_INT(0, vaultOpenAny(slots, kSlots, "1234", out));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(gSeed, out, 64);
+  TEST_ASSERT_EQUAL_INT(1, vaultOpenAny(slots, kSlots, "hidden wallet", out));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(seed2, out, 64);
+  TEST_ASSERT_EQUAL_INT(-1, vaultOpenAny(slots, kSlots, "4321", out));
+  uint8_t zeros[64] = {0};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(zeros, out, 64);
+}
+
+// A decoy looks like a vault from outside: same header, never needs an upgrade.
+static void test_decoy_looks_like_a_vault() {
+  uint8_t noise[kVaultSize - 3] = {1, 2, 3};
+  uint8_t d[kVaultSize];
+  vaultDecoy(noise, d);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(gVault, d, 3);
+  TEST_ASSERT_FALSE(vaultNeedsUpgrade(d));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_seal_hides_the_seed);
@@ -127,5 +157,7 @@ int main() {
   RUN_TEST(test_pin_rules);
   RUN_TEST(test_old_digit_vault_still_opens);
   RUN_TEST(test_passphrase_round_trip);
+  RUN_TEST(test_slots_open_only_their_own);
+  RUN_TEST(test_decoy_looks_like_a_vault);
   return UNITY_END();
 }

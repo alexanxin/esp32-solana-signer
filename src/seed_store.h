@@ -4,6 +4,8 @@
 // Where the board's 64-byte seed lives in flash ("NVS", namespace "signer").
 //
 //   "vault"  the seed locked with your PIN (pin_vault.h). The CYD uses this.
+//   "vault2", "vault3"  two more wallets, each with its own PIN, or decoys (random bytes
+//            that look the same) while not set up. Every unlock tries all three.
 //   "seed"   the seed in plain bytes. Older firmware saved it like this; the C3 still
 //            does, because it has no screen to type a PIN on.
 //
@@ -28,9 +30,16 @@ void newEntropy(uint8_t entropy[32]);
 // CYD, moving an old plain seed into the vault.
 bool loadPlainSeed(uint8_t seed[64]);
 
-// Locks `seed` with `pin` and saves it. Opens it again right away to be sure it worked,
-// and only then deletes any old plain seed (losing the seed means losing the funds).
+// Locks `seed` with `pin` and saves it as slot 0, your main wallet. Opens it again right
+// away to be sure it worked, and only then deletes any old plain seed (losing the seed
+// means losing the funds). Fills slots 1 and 2 with decoys if they are empty.
 bool saveVault(const uint8_t seed[64], const char* pin);
+
+enum class SlotSaveResult { kOk, kPinTaken, kFailed };
+
+// Puts a wallet in slot 1 or 2 (whatever was there is gone). kPinTaken: `pin` already
+// opens another slot, pick another one. Takes about 3 s (it tries every slot).
+SlotSaveResult saveVaultSlot(int slot, const uint8_t seed[64], const char* pin);
 
 // Wrong-PIN counter, kept in flash so pulling the power doesn't reset it.
 // The 3rd wrong PIN in a row erases Sigly (vault, words flag, counter): someone who stole
@@ -41,9 +50,10 @@ int triesLeft();  // before the wipe: 3, 2 or 1
 
 enum class UnlockResult { kOk, kWrongPin, kWiped, kNoVault, kNoMemory };
 
-// Checks `pin`. kOk: `seed` is filled in and the counter goes back to 0.
+// Checks `pin` on every slot (about 1 s each). kOk: `seed` is filled in, `slot` (if
+// given) says which wallet opened, and the counter goes back to 0.
 // kWiped: that was the last try, everything is erased (seedState() is kNone now).
-UnlockResult unlockVault(const char* pin, uint8_t seed[64]);
+UnlockResult unlockVault(const char* pin, uint8_t seed[64], int* slot = nullptr);
 
 // Erases the vault, any plain seed, the words flag and the counter.
 void wipeEverything();

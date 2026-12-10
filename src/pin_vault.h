@@ -39,6 +39,20 @@ bool vaultSeal(const uint8_t seed[64], const char* pin, const uint8_t random40[k
 // false = wrong PIN, tampered vault, or no memory; `seed` is all zeros then.
 bool vaultOpen(const uint8_t vault[kVaultSize], const char* pin, uint8_t seed[64]);
 
+// ---- Several wallets, one per PIN ("slots") ----
+// Sigly keeps kSlots vaults. Every slot not set up holds a decoy: random bytes with the same
+// header as a real vault, so nobody reading the flash can tell how many wallets exist.
+
+constexpr int kSlots = 3;
+
+// Fills `vault` with a decoy. `random120` must be fresh random bytes (kVaultSize - 3).
+void vaultDecoy(const uint8_t random120[kVaultSize - 3], uint8_t vault[kVaultSize]);
+
+// Tries `pin` on EVERY slot, even after one opens, so the time it takes never tells
+// which slot (or whether any) matched. Returns the slot number 0..n-1 and fills `seed`,
+// or -1 (wrong PIN, or no memory) with `seed` all zeros.
+int vaultOpenAny(const uint8_t vaults[][kVaultSize], int n, const char* pin, uint8_t seed[64]);
+
 // True if this vault was locked with older (different) Argon2 settings than this firmware
 // uses. After a successful unlock the board locks it again with the current ones.
 bool vaultNeedsUpgrade(const uint8_t vault[kVaultSize]);
