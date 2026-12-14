@@ -174,6 +174,25 @@ secure chip).
 
 ---
 
+## Scope
+
+- **What Sigly reads.** SOL sends, checked token sends (SPL Token and Token-2022) and
+  Jupiter swaps are shown on the screen. Token sends with a transfer hook or a multisig
+  are not read. What Sigly can't read is flagged, and unknown transactions are blocked
+  unless you switch them on.
+- **Token rules.** Signing with Sigly doesn't change what is already set on a token. A
+  delegate, a freeze authority or a Token-2022 extension keeps the powers the token
+  program gives it.
+- **Signatures.** Everyday transactions are signed with Ed25519, Solana's own signature,
+  so they are not quantum-safe.
+- **Fortress, the post-quantum vault.** Experimental, devnet only and not audited. It
+  holds SOL only. To spend, or to change the vault's rules, it asks for a Falcon-512
+  signature (NIST security category 1; its standard, FIPS 206, is not final yet), made
+  and approved on Sigly, on top of Ed25519. A rescue to your backup vault uses a
+  hash-based (Winternitz) paper key instead. Fees and consensus stay on Ed25519.
+
+---
+
 ## Roadmap
 
 - Done: real signing, touchscreen, PIN, recovery words, Dashboard, token sends,
