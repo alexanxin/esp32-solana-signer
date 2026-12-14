@@ -15,5 +15,5 @@ npx @solana-program/program-metadata write idl AKguAFFfDW3NraQyNhrRNjeneQcL5cLPz
   programs/fortress/idl/fortress.idl.json --keypair <upgrade authority keypair> --rpc https://api.devnet.solana.com
 ```
 
-Check with `npx @solana-program/program-metadata read idl <program id>`. Explorer support for
+Check with `npx @solana-program/program-metadata fetch idl <program id>`. Explorer support for
 this metadata store may vary: open a Fortress transaction on devnet after uploading.
