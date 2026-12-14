@@ -202,6 +202,14 @@ secure chip).
 
 ---
 
+## Donations
+
+To support Sigly's development, send SOL or tokens on Solana mainnet to:
+
+`soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs`
+
+---
+
 ## Licence
 
 All rights reserved, see `LICENSE`. Not affiliated with Ledger, Phantom, Jupiter or Solflare.
