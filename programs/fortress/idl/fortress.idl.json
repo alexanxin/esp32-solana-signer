@@ -1,0 +1,575 @@
+{
+  "address": "AKguAFFfDW3NraQyNhrRNjeneQcL5cLPzZFS1VWABG37",
+  "metadata": {
+    "name": "fortress",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Fortress: SOL vault guarded by a Falcon-512 post-quantum signature, USD limits, a delay and a rescue key"
+  },
+  "instructions": [
+    {
+      "name": "write_buffer",
+      "docs": [
+        "Upload bytes (Falcon key or signature) to a buffer at an offset. The bytes themselves follow the offset in the instruction data and are not decoded here."
+      ],
+      "discriminator": [
+        0
+      ],
+      "accounts": [
+        {
+          "name": "signature_buffer",
+          "writable": true
+        },
+        {
+          "name": "uploader",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "offset",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "verify",
+      "docs": [
+        "Check the Falcon-512 signature in the buffer and log the compute units used."
+      ],
+      "discriminator": [
+        1
+      ],
+      "accounts": [
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "init_vault",
+      "docs": [
+        "Create the vault rules. The buffer holds the owner's Falcon-512 public key."
+      ],
+      "discriminator": [
+        2
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        },
+        {
+          "name": "backup_vault",
+          "optional": true,
+          "docs": [
+            "Optional: link the backup vault now"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "backup_vault",
+          "type": "pubkey"
+        },
+        {
+          "name": "rescue_key_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "daily_limit_micro_usd",
+          "type": "u64"
+        },
+        {
+          "name": "rescue_delay_seconds",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "spend",
+      "docs": [
+        "Send SOL. Under the daily USD limit it goes now, over it waits 7 days. Falcon-signed."
+      ],
+      "discriminator": [
+        3
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "to",
+          "writable": true
+        },
+        {
+          "name": "price_oracle"
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "run_pending",
+      "docs": [
+        "Pay a waiting withdrawal once its 7 days have passed."
+      ],
+      "discriminator": [
+        4
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "to",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_pending",
+      "docs": [
+        "Cancel the waiting withdrawal. Falcon-signed."
+      ],
+      "discriminator": [
+        5
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "rescue",
+      "docs": [
+        "Rescue with the paper key: starts the delay, or pays at once if the vault is frozen. Only pays into the linked backup vault."
+      ],
+      "discriminator": [
+        6
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "anyone",
+          "signer": true
+        },
+        {
+          "name": "backup_vault",
+          "writable": true
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "add_canary",
+      "docs": [
+        "Add a canary tripwire (hash of a secret). Falcon-signed."
+      ],
+      "discriminator": [
+        7
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "canary_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "trip_canary",
+      "docs": [
+        "Reveal a canary secret: freezes the vault. Anyone can send it."
+      ],
+      "discriminator": [
+        8
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "anyone",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "canary_secret",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stop_rescue",
+      "docs": [
+        "Owner stops a running rescue. Falcon-signed."
+      ],
+      "discriminator": [
+        9
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "set_rescue_key",
+      "docs": [
+        "Set a new paper rescue key (hash). Falcon-signed."
+      ],
+      "discriminator": [
+        10
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "new_rescue_key_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "close_vault",
+      "docs": [
+        "Close an empty vault; the rent deposit goes to `to`. Falcon-signed."
+      ],
+      "discriminator": [
+        11
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "to",
+          "writable": true
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_buffer",
+      "docs": [
+        "Close a signature buffer and get its rent back."
+      ],
+      "discriminator": [
+        12
+      ],
+      "accounts": [
+        {
+          "name": "signature_buffer",
+          "writable": true
+        },
+        {
+          "name": "uploader",
+          "signer": true
+        },
+        {
+          "name": "to",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "link_rescue",
+      "docs": [
+        "Point the rescue at a backup vault. Falcon-signed."
+      ],
+      "discriminator": [
+        13
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "docs": [
+            "The Fortress vault account"
+          ]
+        },
+        {
+          "name": "owner",
+          "signer": true,
+          "docs": [
+            "Owner (Ed25519 signer; Falcon signature is in the buffer)"
+          ]
+        },
+        {
+          "name": "backup_vault"
+        },
+        {
+          "name": "signature_buffer",
+          "docs": [
+            "Holds the owner's Falcon-512 signature"
+          ]
+        }
+      ],
+      "args": []
+    }
+  ],
+  "errors": [
+    {
+      "code": 100,
+      "name": "Frozen",
+      "msg": "Rule refused: Frozen"
+    },
+    {
+      "code": 101,
+      "name": "NotOwner",
+      "msg": "Rule refused: NotOwner"
+    },
+    {
+      "code": 102,
+      "name": "NotRescue",
+      "msg": "Rule refused: NotRescue"
+    },
+    {
+      "code": 103,
+      "name": "NotCanary",
+      "msg": "Rule refused: NotCanary"
+    },
+    {
+      "code": 104,
+      "name": "TooEarly",
+      "msg": "Rule refused: TooEarly"
+    },
+    {
+      "code": 105,
+      "name": "TooManyCanaries",
+      "msg": "Rule refused: TooManyCanaries"
+    },
+    {
+      "code": 106,
+      "name": "BadLayout",
+      "msg": "Rule refused: BadLayout"
+    },
+    {
+      "code": 107,
+      "name": "NothingPending",
+      "msg": "Rule refused: NothingPending"
+    },
+    {
+      "code": 108,
+      "name": "AlreadyPending",
+      "msg": "Rule refused: AlreadyPending"
+    },
+    {
+      "code": 109,
+      "name": "RescueKeyUsed",
+      "msg": "Rule refused: RescueKeyUsed"
+    },
+    {
+      "code": 110,
+      "name": "NoRescue",
+      "msg": "Rule refused: NoRescue"
+    },
+    {
+      "code": 111,
+      "name": "BadDelay",
+      "msg": "Rule refused: BadDelay"
+    },
+    {
+      "code": 112,
+      "name": "NotEmpty",
+      "msg": "Rule refused: NotEmpty"
+    },
+    {
+      "code": 113,
+      "name": "RescueRunning",
+      "msg": "Rule refused: RescueRunning"
+    },
+    {
+      "code": 300,
+      "name": "FalconWrongSignature",
+      "msg": "The Falcon-512 signature does not match this action"
+    }
+  ]
+}
