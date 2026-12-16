@@ -16,6 +16,8 @@
 #include "dash_ui.h"
 #include "mode.h"
 #include "ui_cyd.h"
+#else
+#include "pair_window.h"
 #endif
 
 // Name shown in the phone's Bluetooth scan. Deliberately not "Ledger".
@@ -24,6 +26,9 @@ const char* DEVICE_NAME = "Sigly";
 #ifdef BLEND_CYD
 // Which mode this start is in (see mode.h). Dashboard = Wi-Fi, no Bluetooth, seed locked.
 bool gDashboard = false;
+#else
+// Hold BOOT for 3 s to let a new phone pair (the C3 has no screen to ask on).
+PairWindow gPairWindow;
 #endif
 
 void setup() {
@@ -105,16 +110,30 @@ void loop() {
 #ifdef BLEND_CYD
   uiService();
 #endif
+#ifdef BLEND_C3
+  gPairWindow.update(bootButtonDown(), millis());
+  bleSetPairing(gPairWindow.isOpen(millis()));
+#endif
   memoryReport();
 
   const uint8_t* apdu;
   size_t len;
   if (bleTransportTakeApdu(&apdu, &len)) {
     logHex("APDU <-", apdu, len);
+#ifdef BLEND_C3
+    // A paired phone is at work, so nobody else needs to get in.
+    gPairWindow.close();
+    bleSetPairing(false);
+#endif
     uint8_t response[900];  // biggest answer: the Falcon public key, 897 bytes + 2 status bytes
     size_t n = handleApdu(apdu, len, response, sizeof response);
     logHex("APDU ->", response, n);
     bleTransportSend(response, n);
+#ifdef BLEND_C3
+    // loop() didn't watch the button while we waited for the approval press: a BOOT still
+    // held from that press must not start a pairing hold.
+    gPairWindow.resync(bootButtonDown());
+#endif
   }
   delay(2);
 }

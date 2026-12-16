@@ -37,7 +37,14 @@ bool bleTransportConnected();
 // show the same 6-digit code. You compare them and tap Pair on Sigly: a phone that never
 // got your OK can't send Sigly anything (the write characteristics need an encrypted,
 // authenticated link). A paired phone reconnects without asking again.
-// The C3 has no screen to show a code, so it pairs without one ("just works").
+// The C3 has no screen to show a code, so it pairs without one ("just works"). Instead, a
+// new phone can only bond while the pairing window is open (hold BOOT, see pair_window.h);
+// paired phones reconnect at any time.
+
+#ifdef BLEND_C3
+// Lets new phones pair (true) or refuses them (false). Starts closed.
+void bleSetPairing(bool open);
+#endif
 
 // True while a phone waits for you to compare codes; *code is the 6-digit number.
 bool blePairingPending(uint32_t* code);

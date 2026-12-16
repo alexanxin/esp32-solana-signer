@@ -84,6 +84,26 @@ static void test_pin_rules() {
   TEST_ASSERT_FALSE(vaultSeal(gSeed, "12", gRandom, v));
 }
 
+// A PIN chosen today needs 6 characters.
+static void test_new_pin_needs_six() {
+  TEST_ASSERT_FALSE(newPinAllowed("1234"));
+  TEST_ASSERT_FALSE(newPinAllowed("12345"));
+  TEST_ASSERT_TRUE(newPinAllowed("123456"));
+  TEST_ASSERT_TRUE(newPinAllowed("Blue Fox #42!"));
+  TEST_ASSERT_FALSE(newPinAllowed("123456\n"));  // the other rules still apply
+}
+
+// Older 4 and 5 character PINs still unlock, and can still be locked again (the board
+// re-seals a vault with the same PIN when the Argon2 settings change).
+static void test_short_pins_still_lock_and_open() {
+  uint8_t v[kVaultSize], out[64];
+  TEST_ASSERT_TRUE(pinAllowed("1234"));
+  TEST_ASSERT_TRUE(vaultSeal(gSeed, "1234", gRandom, v));
+  TEST_ASSERT_TRUE(vaultOpen(v, "1234", out));
+  TEST_ASSERT_TRUE(vaultSeal(gSeed, "12345", gRandom, v));
+  TEST_ASSERT_TRUE(vaultOpen(v, "12345", out));
+}
+
 // A vault locked with PIN "1234" by the firmware from before letters were allowed (bytes
 // copied from that version). It must keep opening: this is every Sigly already in a drawer.
 static const uint8_t kOldDigitVault[kVaultSize] = {
@@ -155,6 +175,8 @@ int main() {
   RUN_TEST(test_weaker_settings_refused);
   RUN_TEST(test_upgrade_check);
   RUN_TEST(test_pin_rules);
+  RUN_TEST(test_new_pin_needs_six);
+  RUN_TEST(test_short_pins_still_lock_and_open);
   RUN_TEST(test_old_digit_vault_still_opens);
   RUN_TEST(test_passphrase_round_trip);
   RUN_TEST(test_slots_open_only_their_own);

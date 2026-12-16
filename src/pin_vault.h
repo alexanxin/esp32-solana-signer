@@ -25,7 +25,8 @@
 
 constexpr size_t kVaultSize = 123;
 constexpr size_t kVaultRandomSize = 40;  // salt + nonce
-constexpr size_t kPinMin = 4;
+constexpr size_t kPinMin = 4;     // shortest PIN that can still unlock (older vaults, passphrases)
+constexpr size_t kNewPinMin = 6;  // shortest PIN you can choose today
 // Up to 64 so a passphrase of six recovery-style words with spaces (at most 53) still fits.
 constexpr size_t kPinMax = 64;
 
@@ -59,6 +60,10 @@ bool vaultNeedsUpgrade(const uint8_t vault[kVaultSize]);
 
 // How much memory vaultOpen() borrows for this vault, in bytes.
 size_t vaultWorkBytes(const uint8_t vault[kVaultSize]);
+
+// For a PIN being chosen now: pinAllowed() and at least kNewPinMin characters. Never use it
+// to unlock, or a Sigly with a 4 or 5 character PIN would be locked out.
+bool newPinAllowed(const char* pin);
 
 // kPinMin..kPinMax characters, each one a key on Sigly's keyboard: letters, digits, space
 // and the ASCII symbols (0x20..0x7E). Old Sigly PINs were digits only; those still pass, and

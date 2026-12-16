@@ -113,6 +113,7 @@ bool loadPlainSeed(uint8_t seed[64]) {
 }
 
 bool saveVault(const uint8_t seed[64], const char* pin) {
+  if (!newPinAllowed(pin)) return false;
   Preferences prefs;
   prefs.begin(kNamespace, false);
   bool ok = sealSlot(prefs, 0, seed, pin);
@@ -130,7 +131,7 @@ bool saveVault(const uint8_t seed[64], const char* pin) {
 }
 
 SlotSaveResult saveVaultSlot(int slot, const uint8_t seed[64], const char* pin) {
-  if (slot < 1 || slot >= kSlots) return SlotSaveResult::kFailed;
+  if (slot < 1 || slot >= kSlots || !newPinAllowed(pin)) return SlotSaveResult::kFailed;
   Preferences prefs;
   prefs.begin(kNamespace, false);
   uint8_t vaults[kSlots][kVaultSize];

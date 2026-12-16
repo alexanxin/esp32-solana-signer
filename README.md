@@ -83,7 +83,8 @@ Pair only if they match. A stranger's phone nearby gets nowhere.
   <img src="docs/screens/recovery-words.png" alt="Write down the words, check them, restore" width="100%">
 </p>
 
-- Your wallet is locked with a PIN. **3 wrong PINs erase the board**, and your words
+- Your wallet is locked with a PIN of 6 or more characters (PINs of 4 or 5 made with
+  older firmware still work). **3 wrong PINs erase the board**, and your words
   bring the wallet back.
 - A new wallet gets **24 recovery words**, shown once. Sigly then checks that you wrote
   them down correctly.
@@ -145,6 +146,11 @@ The board used for development is [this one on Temu](https://share.temu.com/XUkk
 > **The C3 has no screen, so it can't show you what you sign.** It still keeps the key
 > off your phone, but use it only for small amounts.
 
+**Pairing a phone with the C3:** hold BOOT for about 3 seconds, then connect from your
+wallet app within 60 seconds. Outside that window new phones are refused; paired phones
+reconnect as usual. If an attempt was refused, choose "forget device" on the phone before
+trying again. The C3 can't compare codes, so pair when nobody else is nearby.
+
 ## Install
 
 Download the firmware from this repository's **Releases** page only. Each release
@@ -168,6 +174,9 @@ secure chip).
   your phone.
 - **A lost board** is protected by your PIN, but not yet as strongly as it will be.
   Move your funds with your recovery words if it goes missing.
+- **Flash encryption is not on yet.** Someone with a stolen board can copy its flash and
+  guess the PIN offline, on their own computer, where the 3-try erase doesn't apply. Use a
+  long PIN, and until flash encryption is on, treat Sigly as devnet only.
 - **A lab with special equipment** can get the key out of any ordinary chip, and the
   ESP32 is an ordinary chip. A Ledger is built to resist that. Sigly is not trying to
   beat it there: it's a wallet you actually look at every day.
