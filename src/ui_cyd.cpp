@@ -1015,7 +1015,7 @@ void defaultPinHint(char* buf, size_t cap) {
   } else if (gPinMode == kPinRepeat) {
     snprintf(buf, cap, "Type the same PIN again");
   } else if (gPinMode == kPinChoose) {
-    snprintf(buf, cap, "4 or more characters \xC2\xB7 digits move each time");
+    snprintf(buf, cap, "6 or more characters \xC2\xB7 digits move each time");
   } else {
     int left = triesLeft();
     if (left <= 1) snprintf(buf, cap, "Last try: a wrong PIN erases Sigly");
@@ -1099,8 +1099,11 @@ void requestRestore();  // further down: opens the 24-word keyboard
 void handlePinSubmit() {
   gPinSubmit = false;
   gPin[gPinLen] = '\0';
-  if (!pinAllowed(gPin)) {
-    setPinHint("Use 4 or more characters", kOrange);
+  // Only a PIN being chosen needs the longer minimum: older 4 and 5 character PINs still
+  // unlock, and a passphrase must be typed exactly as it was before.
+  bool choosing = gPinMode == kPinChoose;
+  if (choosing ? !newPinAllowed(gPin) : !pinAllowed(gPin)) {
+    setPinHint(choosing ? "Use 6 or more characters" : "Use 4 or more characters", kOrange);
     return;
   }
 

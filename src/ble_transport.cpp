@@ -31,6 +31,10 @@ uint16_t gRxNextSeq = 0;
 volatile bool gApduReady = false;
 volatile bool gMtuAsked = false;
 
+#ifdef BLEND_C3
+bool gPairingOpen = false;
+#endif
+
 // A pairing waiting for the human (set on the Bluetooth task, answered from loop()).
 volatile bool gPairPending = false;
 volatile uint32_t gPairCode = 0;
@@ -83,7 +87,14 @@ void onFrame(const uint8_t* d, size_t n) {
 }
 
 class WriteCallbacks : public NimBLECharacteristicCallbacks {
-  void onWrite(NimBLECharacteristic* c, NimBLEConnInfo&) override {
+  void onWrite(NimBLECharacteristic* c, NimBLEConnInfo& info) override {
+#ifdef BLEND_C3
+    // Encrypted isn't enough: a phone refused pairing still has an encrypted link until
+    // the disconnect lands. Only a bonded phone may talk.
+    if (!info.isBonded()) return;
+#else
+    (void)info;
+#endif
     NimBLEAttValue v = c->getValue();
     onFrame(v.data(), v.size());
   }
@@ -107,6 +118,13 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   void onAuthenticationComplete(NimBLEConnInfo& info) override {
     gPairPending = false;
     Serial.printf("pairing: %s\n", info.isEncrypted() ? "encrypted link" : "FAILED");
+#ifdef BLEND_C3
+    // With the window closed we don't offer to bond, so a new phone ends up unbonded.
+    if (info.isEncrypted() && !info.isBonded()) {
+      Serial.println("pairing: refused. To pair a new phone, hold BOOT for 3 s first");
+      NimBLEDevice::getServer()->disconnect(info.getConnHandle());
+    }
+#endif
     if (!info.isEncrypted()) NimBLEDevice::getServer()->disconnect(info.getConnHandle());
   }
   void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int reason) override {
@@ -134,8 +152,9 @@ void bleTransportBegin(const char* deviceName) {
   NimBLEDevice::init(deviceName);
   NimBLEDevice::setMTU(517);
 #ifdef BLEND_C3
-  // No screen: encrypted and remembered, but nothing to compare a code on.
-  NimBLEDevice::setSecurityAuth(true, false, true);  // bonding, no MITM check, secure connections
+  // No screen: encrypted and remembered, but nothing to compare a code on. Bonding starts
+  // off; bleSetPairing() turns it on for the pairing window.
+  NimBLEDevice::setSecurityAuth(false, false, true);  // no bonding yet, no MITM, secure connections
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
   constexpr uint32_t kWriteSecurity = NIMBLE_PROPERTY::WRITE_ENC;
 #else
@@ -203,6 +222,16 @@ void bleTransportSend(const uint8_t* data, size_t len) {
 }
 
 bool bleTransportConnected() { return gConnected; }
+
+#ifdef BLEND_C3
+void bleSetPairing(bool open) {
+  if (open == gPairingOpen) return;
+  gPairingOpen = open;
+  NimBLEDevice::setSecurityAuth(open, false, true);  // bonding only while open
+  Serial.println(open ? "pairing: window OPEN for 60 s, connect the new phone now"
+                      : "pairing: window closed");
+}
+#endif
 
 void bleTransportService() {
   if (!gMtuAsked) return;

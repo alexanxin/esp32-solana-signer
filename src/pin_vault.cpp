@@ -59,6 +59,8 @@ bool pinAllowed(const char* pin) {
   return true;
 }
 
+bool newPinAllowed(const char* pin) { return pinAllowed(pin) && strlen(pin) >= kNewPinMin; }
+
 bool vaultSeal(const uint8_t seed[64], const char* pin, const uint8_t random40[kVaultRandomSize],
                uint8_t vault[kVaultSize]) {
   if (!pinAllowed(pin)) return false;

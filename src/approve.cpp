@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "log.h"
+#include "pair_window.h"
 
 namespace {
 
@@ -16,6 +17,11 @@ constexpr int kBootButton = 0;
 constexpr uint32_t kTimeoutMs = 30000;  // 30 seconds
 
 }  // namespace
+
+bool bootButtonDown() {
+  pinMode(kBootButton, INPUT_PULLUP);  // pressed = LOW, released = HIGH
+  return digitalRead(kBootButton) == LOW;
+}
 
 // For now this is "blind signing": the board can't show WHAT it signs yet, only how big
 // it is. Showing recipient + amount on the CYD screen comes later.
@@ -45,8 +51,9 @@ bool waitForApproval(const uint8_t* message, size_t len) {
 
 
   (void)start;
+  FreshPress press;  // a button already held (for pairing) approves nothing: release first
 while (millis() - start < kTimeoutMs) {
-  if (digitalRead(kBootButton) == LOW) {
+  if (press.update(digitalRead(kBootButton) == LOW, millis())) {
     Serial.println("approved");
     return true;
   }
