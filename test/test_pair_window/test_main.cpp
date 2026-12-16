@@ -14,6 +14,12 @@ static int feed(PairWindow& w, bool down, uint32_t from, uint32_t to) {
   return opened;
 }
 
+static int feed(ResetGesture& g, bool down, uint32_t from, uint32_t to) {
+  int fired = 0;
+  for (uint32_t t = from; t <= to; t += 10) fired += g.update(down, t);
+  return fired;
+}
+
 static void test_closed_until_held() {
   PairWindow w;
   feed(w, false, 0, 10000);
@@ -80,6 +86,43 @@ static void test_approval_needs_a_new_press() {
   TEST_ASSERT_TRUE(p.update(true, 5110));
 }
 
+static void test_reset_needs_long_hold_then_new_press() {
+  ResetGesture g;
+  feed(g, false, 0, 100);
+  TEST_ASSERT_EQUAL_INT(0, feed(g, true, 200, 10100));  // 9.9 s: nothing
+  TEST_ASSERT_FALSE(g.isArmed(10100));
+  TEST_ASSERT_EQUAL_INT(0, feed(g, true, 10200, 30000));  // holding on never resets
+  g.resync(false);
+  feed(g, true, 40000, 50100);
+  TEST_ASSERT_TRUE(g.isArmed(50100));
+  feed(g, false, 50200, 50400);
+  TEST_ASSERT_TRUE(feed(g, true, 51000, 51100) > 0);
+}
+
+static void test_reset_is_cancelled_without_a_confirm_press() {
+  ResetGesture g;
+  feed(g, false, 0, 100);
+  feed(g, true, 200, 10300);
+  feed(g, false, 10400, 25000);
+  TEST_ASSERT_FALSE(g.isArmed(25000));
+  TEST_ASSERT_EQUAL_INT(0, feed(g, true, 26000, 27000));
+}
+
+static void test_reset_ignores_button_down_from_the_start() {
+  ResetGesture g;
+  TEST_ASSERT_EQUAL_INT(0, feed(g, true, 0, 60000));
+  TEST_ASSERT_FALSE(g.isArmed(60000));
+}
+
+static void test_reset_is_dropped_by_an_approval() {
+  ResetGesture g;
+  feed(g, false, 0, 100);
+  feed(g, true, 200, 10300);
+  g.resync(true);
+  feed(g, false, 10400, 10600);
+  TEST_ASSERT_EQUAL_INT(0, feed(g, true, 10700, 10900));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_closed_until_held);
@@ -90,5 +133,9 @@ int main() {
   RUN_TEST(test_close_shuts_it);
   RUN_TEST(test_held_across_resync_never_counts);
   RUN_TEST(test_approval_needs_a_new_press);
+  RUN_TEST(test_reset_needs_long_hold_then_new_press);
+  RUN_TEST(test_reset_is_cancelled_without_a_confirm_press);
+  RUN_TEST(test_reset_ignores_button_down_from_the_start);
+  RUN_TEST(test_reset_is_dropped_by_an_approval);
   return UNITY_END();
 }

@@ -23,6 +23,28 @@ class FreshPress {
   uint32_t upSince_ = 0;
 };
 
+constexpr uint32_t kResetHoldMs = 10000;     // hold BOOT this long to ask for a reset
+constexpr uint32_t kResetConfirmMs = 10000;  // ...then release and press again within this
+
+// Factory reset: a long hold arms it, a new press confirms. A stuck button or one long
+// lean on the board never erases the key by itself.
+class ResetGesture {
+ public:
+  // Call from loop() with the button's state. True = erase now.
+  bool update(bool down, uint32_t now);
+  // Call after anything that stopped update() for a while, as with PairWindow. Cancels.
+  void resync(bool down);
+  bool isArmed(uint32_t now) const;
+
+ private:
+  bool ready_ = false;  // the button was seen up since the last hold
+  bool holding_ = false;
+  bool armed_ = false;
+  uint32_t holdStart_ = 0;
+  uint32_t armedAt_ = 0;
+  FreshPress confirm_;
+};
+
 // Holding BOOT opens a short window in which a new phone may pair.
 class PairWindow {
  public:

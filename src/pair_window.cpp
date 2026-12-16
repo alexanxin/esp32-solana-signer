@@ -45,3 +45,40 @@ void PairWindow::resync(bool down) {
 bool PairWindow::isOpen(uint32_t now) const { return open_ && now - openedAt_ < kPairWindowMs; }
 
 void PairWindow::close() { open_ = false; }
+
+bool ResetGesture::update(bool down, uint32_t now) {
+  if (armed_) {
+    if (!isArmed(now)) {
+      resync(down);  // too late: start over
+    } else if (confirm_.update(down, now)) {
+      armed_ = false;
+      return true;
+    }
+    return false;
+  }
+  if (!down) {
+    ready_ = true;
+    holding_ = false;
+    return false;
+  }
+  if (!ready_) return false;
+  if (!holding_) {
+    holding_ = true;
+    holdStart_ = now;
+  } else if (now - holdStart_ >= kResetHoldMs) {
+    ready_ = false;
+    holding_ = false;
+    armed_ = true;
+    armedAt_ = now;
+    confirm_ = FreshPress{};  // the hold still going on must be released first
+  }
+  return false;
+}
+
+void ResetGesture::resync(bool down) {
+  ready_ = !down;
+  holding_ = false;
+  armed_ = false;
+}
+
+bool ResetGesture::isArmed(uint32_t now) const { return armed_ && now - armedAt_ < kResetConfirmMs; }

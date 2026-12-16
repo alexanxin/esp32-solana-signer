@@ -3,6 +3,9 @@
 
 #include <Arduino.h>
 
+#ifdef BLEND_C3
+#include <nvs_flash.h>
+#endif
 #include "apdu.h"
 #include "approve.h"
 #include "ble_transport.h"
@@ -29,6 +32,16 @@ bool gDashboard = false;
 #else
 // Hold BOOT for 3 s to let a new phone pair (the C3 has no screen to ask on).
 PairWindow gPairWindow;
+// Hold 10 s, release, press again: new key and no paired phones.
+ResetGesture gReset;
+constexpr int kBlueLed = 8;  // SuperMini's blue LED, lit when LOW
+
+void factoryReset() {
+  Serial.println("!!! factory reset: erasing the key and all paired phones");
+  // Erases the whole settings area, so the old key is not left behind in flash.
+  if (nvs_flash_erase() != ESP_OK) Serial.println("!!! erase failed");
+  ESP.restart();  // the next start makes a new key
+}
 #endif
 
 void setup() {
@@ -64,6 +77,8 @@ void setup() {
 #else
   setApprovalCallback(waitForApproval);  // no screen: signing asks the BOOT button
   setVaultApprovalCallback(waitForApproval);
+  pinMode(kBlueLed, OUTPUT);
+  digitalWrite(kBlueLed, HIGH);  // off
 #endif
   bleTransportBegin(DEVICE_NAME);
 
@@ -111,7 +126,12 @@ void loop() {
   uiService();
 #endif
 #ifdef BLEND_C3
-  gPairWindow.update(bootButtonDown(), millis());
+  bool down = bootButtonDown();
+  uint32_t now = millis();
+  gPairWindow.update(down, now);
+  if (gReset.update(down, now)) factoryReset();
+  // Fast blink = "press BOOT again to erase".
+  digitalWrite(kBlueLed, gReset.isArmed(now) && (now / 100) % 2 ? LOW : HIGH);
   bleSetPairing(gPairWindow.isOpen(millis()));
 #endif
   memoryReport();
@@ -133,6 +153,7 @@ void loop() {
     // loop() didn't watch the button while we waited for the approval press: a BOOT still
     // held from that press must not start a pairing hold.
     gPairWindow.resync(bootButtonDown());
+    gReset.resync(bootButtonDown());
 #endif
   }
   delay(2);

@@ -151,6 +151,11 @@ wallet app within 60 seconds. Outside that window new phones are refused; paired
 reconnect as usual. If an attempt was refused, choose "forget device" on the phone before
 trying again. The C3 can't compare codes, so pair when nobody else is nearby.
 
+**Starting over on the C3:** hold BOOT for 10 seconds until the blue light blinks fast,
+let go, then press once within 10 seconds. This erases the key and every paired phone, and
+the board comes back as a new device with a new address. The C3 has no recovery words, so
+**move your funds first**. Then choose "forget device" on your phone and pair again.
+
 ## Install
 
 Download the firmware from this repository's **Releases** page only. Each release
