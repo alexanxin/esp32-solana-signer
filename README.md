@@ -176,7 +176,7 @@ secure chip).
   Move your funds with your recovery words if it goes missing.
 - **Flash encryption is not on yet.** Someone with a stolen board can copy its flash and
   guess the PIN offline, on their own computer, where the 3-try erase doesn't apply. Use a
-  long PIN, and until flash encryption is on, treat Sigly as devnet only.
+  long PIN, and until flash encryption is on, keep only small amounts on Sigly.
 - **A lab with special equipment** can get the key out of any ordinary chip, and the
   ESP32 is an ordinary chip. A Ledger is built to resist that. Sigly is not trying to
   beat it there: it's a wallet you actually look at every day.
