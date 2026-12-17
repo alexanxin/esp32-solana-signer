@@ -139,37 +139,23 @@ profile, with your photo if you add one.
 | Board | Approve with | Status |
 |---|---|---|
 | Cheap Yellow Display (ESP32, 2.8" touchscreen, ~$10) | Read the screen, press and hold | Working |
-| ESP32-C3 SuperMini (no screen) | BOOT button | Planned |
+| ESP32-C3 SuperMini (no screen) | BOOT button | Working, for small amounts |
 
 The board used for development is [this one on Temu](https://share.temu.com/XUkkYBght1B).
 
 > **The C3 has no screen, so it can't show you what you sign.** It still keeps the key
-> off your phone, but use it only for small amounts.
+> off your phone, but use it only for small amounts, or to try Sigly out. For real money,
+> use the CYD.
 
-**Pairing a phone with the C3:** hold BOOT for about 3 seconds, then connect from your
-wallet app within 60 seconds. Outside that window new phones are refused; paired phones
-reconnect as usual. If an attempt was refused, choose "forget device" on the phone before
-trying again. The C3 can't compare codes, so pair when nobody else is nearby.
-
-**Starting over on the C3:** hold BOOT for 10 seconds until the blue light blinks fast,
-let go, then press once within 10 seconds. This erases the key and every paired phone, and
-the board comes back with no wallet and a new address. Then run the USB setup below for a
-new wallet. If this C3 was set up with the USB setup, your 24 words bring the wallet back
-(import them in Phantom, Solflare or a CYD Sigly). A C3 from older firmware has no words, so
-**move your funds first**. Then choose "forget device" on your phone and pair again.
-
-**First-time setup of a C3 (24 recovery words over the USB cable):** a new or freshly erased C3
-has no wallet. With only the C3 plugged in, run
-`pip install pyserial` and `python3 scripts/c3_setup.py <port>`, press BOOT when asked, write the
-24 words on paper, and type back three of them when asked. The words travel only over the cable
-(no Wi-Fi, no Bluetooth), are shown once, and nothing is saved until you pass the check. Run it
-with nobody looking at your screen; the script clears the screen at the end.
+**Sigly on the C3.** It pairs with Phantom, Jupiter Mobile and Solflare like the CYD does.
+You approve a transaction by pressing the BOOT button, and a new wallet gets 24 recovery words
+over the USB cable. **Full guide: [how to flash and use Sigly on the C3](docs/c3.md).**
 
 ## Install
 
 Download the firmware from this repository's **Releases** page only. Each release
 comes with checksums and a GitHub build proof, so you can check that nobody changed
-the file. Then flash it to the board over USB. Or email me and I'll send you a board
+the file. Then flash it to the board over USB (the C3 has [its own step-by-step guide](docs/c3.md)). Or email me and I'll send you a board
 that's ready to go.
 
 **Never install a Sigly firmware someone sends you**, and don't buy a board that comes
@@ -221,7 +207,7 @@ secure chip).
 - Done: real signing, touchscreen, PIN, recovery words, Dashboard, token sends,
   Jupiter swaps, phone pairing, checked releases.
 - Next: a second key half from your bank card, read by Sigly itself.
-- Then: full protection of the board's memory, and the screenless C3 version.
+- Then: full protection of the board's memory.
 
 ---
 
