@@ -148,6 +148,12 @@ The board used for development is [this one on Temu](https://share.temu.com/XUkk
 > **The C3 has no screen, so it can't show you what you sign.** It still keeps the key
 > off your phone, but use it only for small amounts, or to try Sigly out. For real money,
 > use the CYD.
+>
+> **Why:** on the CYD you read the amount and the recipient on the board itself, so a
+> hacked phone can't fool you. On the C3 you just press BOOT and have to trust what the
+> phone shows you. Also, at setup the 24 recovery words pass through your computer's
+> screen, and someone with lab equipment can attack the C3 chip more easily. Details in
+> [the C3 guide](docs/c3.md).
 
 **Sigly on the C3.** It pairs with Phantom, Jupiter Mobile and Solflare like the CYD does.
 You approve a transaction by pressing the BOOT button, and a new wallet gets 24 recovery words
