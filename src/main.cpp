@@ -21,6 +21,9 @@
 #include "ui_cyd.h"
 #else
 #include "pair_window.h"
+#include <esp_random.h>
+
+#include "c3_setup.h"
 #endif
 
 // Name shown in the phone's Bluetooth scan. Deliberately not "Ledger".
@@ -34,6 +37,19 @@ bool gDashboard = false;
 PairWindow gPairWindow;
 // Hold 10 s, release, press again: new key and no paired phones.
 ResetGesture gReset;
+
+// First-time setup over the USB cable (c3_setup.h): 24 recovery words, shown once.
+void setupSay(const char* line, void*) { Serial.println(line); }
+void setupRandom(uint8_t* out, size_t len, void*) { esp_fill_random(out, len); }
+bool setupSave(const uint8_t seed[64], void*) {
+  if (!savePlainSeed(seed)) return false;
+  setSeed(seed);  // signing works right away
+  return true;
+}
+RecoverySetup* gSetup = nullptr;
+FreshPress gSetupBoot;
+char gLine[96];
+size_t gLineLen = 0;
 constexpr int kBlueLed = 8;  // SuperMini's blue LED, lit when LOW
 
 void factoryReset() {
@@ -88,15 +104,23 @@ void setup() {
 #ifdef BLEND_CYD
   uiStartLocked();  // PIN screen; the seed is loaded once you unlock
 #else
-  // C3: no screen to type a PIN on or show words, so the seed stays unlocked in flash
-  // and has no recovery words for now.
-  uint8_t seed[64];
-  if (loadOrCreateSeed(seed)) {
-    setSeed(seed);
+  // C3: no screen to type a PIN on, so the seed stays unlocked in flash (but see
+  // sigly_c3_partitions.csv: flash encryption can lock it). A board with no wallet makes
+  // one only when you run the USB setup (c3_setup.h), so you get 24 recovery words.
+  static RecoverySetup setup(SetupHooks{setupSay, setupRandom, setupSave, nullptr},
+                             seedState() != SeedState::kNone);
+  gSetup = &setup;
+  if (seedState() != SeedState::kNone) {
+    uint8_t seed[64];
+    if (loadOrCreateSeed(seed)) {
+      setSeed(seed);
+    } else {
+      Serial.println("!!! no seed saved. All key requests refused.");
+    }
+    wipe(seed, sizeof seed);  // keys.cpp keeps its own copy
   } else {
-    Serial.println("!!! no seed saved. All key requests refused.");
+    Serial.println("No wallet yet. Run scripts/c3_setup.py on a computer to make one.");
   }
-  wipe(seed, sizeof seed);  // keys.cpp keeps its own copy
 #endif
 }
 
@@ -135,6 +159,23 @@ void loop() {
   // Fast blink = "press BOOT again to erase".
   digitalWrite(kBlueLed, gReset.isArmed(now) && (now / 100) % 2 ? LOW : HIGH);
   bleSetPairing(gPairWindow.isOpen(millis()));
+
+  // USB setup: lines typed on the computer, and the BOOT press that confirms.
+  while (Serial.available()) {
+    int c = Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (gLineLen) {
+        gLine[gLineLen] = 0;
+        gSetup->onLine(gLine, millis());
+      }
+      gLineLen = 0;
+    } else if (gLineLen < sizeof gLine - 1) {
+      gLine[gLineLen++] = (char)c;
+    }
+  }
+  if (gSetupBoot.update(down, now) && gSetup->busy()) gSetup->onBoot(now);
+  gSetup->tick(now);
+  if (gSetup->busy()) digitalWrite(kBlueLed, (now / 500) % 2 ? LOW : HIGH);  // slow blink
 #endif
   memoryReport();
 

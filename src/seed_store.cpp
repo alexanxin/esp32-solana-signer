@@ -112,6 +112,18 @@ bool loadOrCreateSeed(uint8_t seed[64]) {
   return found == 64;  // true = we have a seed; false = no keys, everything gets refused
 }
 
+bool savePlainSeed(const uint8_t seed[64]) {
+  SignerPrefs prefs;
+  prefs.begin(kNamespace, false);
+  uint8_t back[64];
+  bool ok = prefs.putBytes(kPlainKey, seed, 64) == 64 && prefs.getBytes(kPlainKey, back, 64) == 64 &&
+            memcmp(back, seed, 64) == 0;
+  if (ok) prefs.putUChar(kWordsKey, 1);
+  prefs.end();
+  wipe(back, sizeof back);
+  return ok;
+}
+
 void newEntropy(uint8_t entropy[32]) { esp_fill_random(entropy, 32); }
 
 bool loadPlainSeed(uint8_t seed[64]) {

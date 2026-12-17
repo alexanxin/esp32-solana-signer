@@ -24,6 +24,10 @@ SeedState seedState();
 // Returns false if there is still no seed (then the board refuses all key requests).
 bool loadOrCreateSeed(uint8_t seed[64]);
 
+// C3 setup (c3_setup.h): saves a seed made from 24 recovery words as the plain seed and
+// remembers that words exist. True only if it reads back identical.
+bool savePlainSeed(const uint8_t seed[64]);
+
 // CYD new wallet: 32 fresh random bytes, which become the 24 recovery words (bip39.h).
 void newEntropy(uint8_t entropy[32]);
 
