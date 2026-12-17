@@ -1,0 +1,9 @@
+# Sigly C3 flash map (4 MB). Default Arduino layout plus "vault": the PIN vault's own 8 KB
+# partition (src/signer_store.h). Subtype 0x40 is a custom data type, so it is not NVS, and the
+# "encrypted" flag makes the chip encrypt it once flash encryption is on (not before).
+# Name,     Type, SubType, Offset,   Size,     Flags
+nvs,        data, nvs,     0x9000,   0x5000,
+otadata,    data, ota,     0xe000,   0x2000,
+app0,       app,  ota_0,   0x10000,  0x300000,
+vault,      data, 0x40,    0x310000, 0x2000,   encrypted
+coredump,   data, coredump,0x3F0000, 0x10000,
