@@ -76,15 +76,17 @@ Pair only if they match. A stranger's phone nearby gets nowhere.
 ### PIN and 24 recovery words
 
 <p align="center">
-  <img src="docs/screens/pin.png" alt="Choose a PIN, enter PIN, wrong PIN" width="100%">
+  <img src="docs/screens/pin.png" alt="Full keyboard: digits, lowercase, capitals with the eye button, symbols, enter PIN, wrong PIN" width="100%">
 </p>
 
 <p align="center">
   <img src="docs/screens/recovery-words.png" alt="Write down the words, check them, restore" width="100%">
 </p>
 
-- Your wallet is locked with a PIN of 6 or more characters (PINs of 4 or 5 made with
-  older firmware still work). **3 wrong PINs erase the board**, and your words
+- Your wallet is locked with a PIN of 6 to 64 characters, typed on a full keyboard:
+  digits, letters, capitals, symbols and spaces. A long phrase works as a PIN. The digit
+  keys move around each time, and an eye button lets you check what you typed (PINs of 4 or
+  5 made with older firmware still work). **3 wrong PINs erase the board**, and your words
   bring the wallet back.
 - A new wallet gets **24 recovery words**, shown once. Sigly then checks that you wrote
   them down correctly.
