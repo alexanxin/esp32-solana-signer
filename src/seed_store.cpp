@@ -2,11 +2,21 @@
 
 #include <Arduino.h>
 #include <Preferences.h>  // simple key-value storage in flash ("NVS")
+#include "signer_store.h"
 #include <esp_random.h>   // esp_fill_random(): hardware random numbers
 #include <string.h>
 
 #include "keys.h"  // wipe()
 #include "pin_vault.h"
+
+#ifdef SIGLY_FLASH_VAULT
+// C3: the vault lives in its own flash partition that the chip can encrypt (signer_store.h).
+using SignerPrefs = SignerStore;
+static_assert(kStoreVaultLen == kVaultSize, "vault size changed: update signer_store.h");
+static_assert(kStoreSlots == kSlots, "slot count changed: update signer_store.h");
+#else
+using SignerPrefs = Preferences;
+#endif
 
 namespace {
 
@@ -25,7 +35,7 @@ void logHeap(const char* when) {
 
 // Reads every slot into `vaults`. A missing slot 1 or 2 (a vault from before slots existed)
 // gets a decoy, saved at once so the flash always shows three. False: slot 0 is missing.
-bool readSlots(Preferences& prefs, uint8_t vaults[kSlots][kVaultSize]) {
+bool readSlots(SignerPrefs& prefs, uint8_t vaults[kSlots][kVaultSize]) {
   if (prefs.getBytes(kSlotKeys[0], vaults[0], kVaultSize) != kVaultSize) return false;
   for (int i = 1; i < kSlots; i++) {
     if (prefs.getBytes(kSlotKeys[i], vaults[i], kVaultSize) == kVaultSize) continue;
@@ -38,7 +48,7 @@ bool readSlots(Preferences& prefs, uint8_t vaults[kSlots][kVaultSize]) {
 }
 
 // Locks `seed` into slot `slot` with a check before and after writing (see saveVault).
-bool sealSlot(Preferences& prefs, int slot, const uint8_t seed[64], const char* pin) {
+bool sealSlot(SignerPrefs& prefs, int slot, const uint8_t seed[64], const char* pin) {
   uint8_t random40[kVaultRandomSize];
   esp_fill_random(random40, sizeof random40);  // fresh salt + nonce every time
 
@@ -73,7 +83,7 @@ bool sealSlot(Preferences& prefs, int slot, const uint8_t seed[64], const char* 
 }  // namespace
 
 SeedState seedState() {
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, true);  // true = read only
   SeedState s = prefs.getBytesLength(kVaultKey) == kVaultSize ? SeedState::kVault
                 : prefs.getBytesLength(kPlainKey) == 64     ? SeedState::kPlain
@@ -83,7 +93,7 @@ SeedState seedState() {
 }
 
 bool loadOrCreateSeed(uint8_t seed[64]) {
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, false);  // false = we may write
 
   // getBytes() copies what's saved into `seed` and tells us how many bytes it found.
@@ -105,7 +115,7 @@ bool loadOrCreateSeed(uint8_t seed[64]) {
 void newEntropy(uint8_t entropy[32]) { esp_fill_random(entropy, 32); }
 
 bool loadPlainSeed(uint8_t seed[64]) {
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, true);
   size_t found = prefs.getBytes(kPlainKey, seed, 64);
   prefs.end();
@@ -114,7 +124,7 @@ bool loadPlainSeed(uint8_t seed[64]) {
 
 bool saveVault(const uint8_t seed[64], const char* pin) {
   if (!newPinAllowed(pin)) return false;
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, false);
   bool ok = sealSlot(prefs, 0, seed, pin);
   if (ok) {
@@ -132,7 +142,7 @@ bool saveVault(const uint8_t seed[64], const char* pin) {
 
 SlotSaveResult saveVaultSlot(int slot, const uint8_t seed[64], const char* pin) {
   if (slot < 1 || slot >= kSlots || !newPinAllowed(pin)) return SlotSaveResult::kFailed;
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, false);
   uint8_t vaults[kSlots][kVaultSize];
   if (!readSlots(prefs, vaults)) {
@@ -154,7 +164,7 @@ SlotSaveResult saveVaultSlot(int slot, const uint8_t seed[64], const char* pin) 
 }
 
 int failedTries() {
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, true);
   int n = prefs.getUChar(kFailsKey, 0);
   prefs.end();
@@ -167,7 +177,7 @@ int triesLeft() {
 }
 
 void wipeEverything() {
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, false);
   // clear() removes every key in our "signer" folder at once: vault, plain seed, counter,
   // words flag. Other folders (the saved brightness) stay.
@@ -177,7 +187,7 @@ void wipeEverything() {
 }
 
 bool hasRecoveryWords() {
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, true);
   bool yes = prefs.getUChar(kWordsKey, 0) == 1;
   prefs.end();
@@ -185,7 +195,7 @@ bool hasRecoveryWords() {
 }
 
 void setHasRecoveryWords(bool yes) {
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, false);
   prefs.putUChar(kWordsKey, yes ? 1 : 0);
   prefs.end();
@@ -199,7 +209,7 @@ UnlockResult unlockVault(const char* pin, uint8_t seed[64], int* slot) {
     return UnlockResult::kWiped;
   }
 
-  Preferences prefs;
+  SignerPrefs prefs;
   prefs.begin(kNamespace, false);
   uint8_t vaults[kSlots][kVaultSize];
   if (!readSlots(prefs, vaults)) {
