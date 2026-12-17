@@ -141,19 +141,16 @@ profile, with your photo if you add one.
 | Board | Approve with | Status |
 |---|---|---|
 | Cheap Yellow Display (ESP32, 2.8" touchscreen, ~$10) | Read the screen, press and hold | Working |
-| ESP32-C3 SuperMini (no screen) | BOOT button | Working, for small amounts |
+| ESP32-C3 SuperMini (no screen) | BOOT button | Working, at your own risk (you sign blindly) |
 
 The board used for development is [this one on Temu](https://share.temu.com/XUkkYBght1B).
 
-> **The C3 has no screen, so it can't show you what you sign.** It still keeps the key
-> off your phone, but use it only for small amounts, or to try Sigly out. For real money,
-> use the CYD.
->
-> **Why:** on the CYD you read the amount and the recipient on the board itself, so a
-> hacked phone can't fool you. On the C3 you just press BOOT and have to trust what the
-> phone shows you. Also, at setup the 24 recovery words pass through your computer's
-> screen, and someone with lab equipment can attack the C3 chip more easily. Details in
-> [the C3 guide](docs/c3.md).
+> **Use the C3 at your own risk: you sign transactions blindly.** It has no screen, so you
+> can't see the amount or the recipient on the board. You press BOOT and have to trust what
+> your phone shows. The CYD shows both on its own screen, so a hacked phone can't fool you.
+> Two smaller things: at setup the 24 recovery words pass through your computer's screen,
+> and someone with lab equipment can attack the C3 chip more easily. The C3 still keeps the
+> key off your phone. For real money, use the CYD. Details in [the C3 guide](docs/c3.md).
 
 **Sigly on the C3.** It pairs with Phantom, Jupiter Mobile and Solflare like the CYD does.
 You approve a transaction by pressing the BOOT button, and a new wallet gets 24 recovery words
