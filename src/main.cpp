@@ -38,6 +38,8 @@ constexpr int kBlueLed = 8;  // SuperMini's blue LED, lit when LOW
 
 void factoryReset() {
   Serial.println("!!! factory reset: erasing the key and all paired phones");
+  // The seed lives in its own partition (signer_store.h), so wipe that first, then the rest.
+  wipeEverything();
   // Erases the whole settings area, so the old key is not left behind in flash.
   if (nvs_flash_erase() != ESP_OK) Serial.println("!!! erase failed");
   ESP.restart();  // the next start makes a new key
