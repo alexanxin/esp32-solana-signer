@@ -153,8 +153,17 @@ trying again. The C3 can't compare codes, so pair when nobody else is nearby.
 
 **Starting over on the C3:** hold BOOT for 10 seconds until the blue light blinks fast,
 let go, then press once within 10 seconds. This erases the key and every paired phone, and
-the board comes back as a new device with a new address. The C3 has no recovery words, so
+the board comes back with no wallet and a new address. Then run the USB setup below for a
+new wallet. If this C3 was set up with the USB setup, your 24 words bring the wallet back
+(import them in Phantom, Solflare or a CYD Sigly). A C3 from older firmware has no words, so
 **move your funds first**. Then choose "forget device" on your phone and pair again.
+
+**First-time setup of a C3 (24 recovery words over the USB cable):** a new or freshly erased C3
+has no wallet. With only the C3 plugged in, run
+`pip install pyserial` and `python3 scripts/c3_setup.py <port>`, press BOOT when asked, write the
+24 words on paper, and type back three of them when asked. The words travel only over the cable
+(no Wi-Fi, no Bluetooth), are shown once, and nothing is saved until you pass the check. Run it
+with nobody looking at your screen; the script clears the screen at the end.
 
 ## Install
 
