@@ -46,6 +46,8 @@ static void test_full_flow_saves_the_seed_from_the_shown_words() {
   s.onLine(checkLine(w, a).c_str(), 2000);
   TEST_ASSERT_EQUAL(1, gSaves);
   TEST_ASSERT_TRUE(saw("DONE"));
+  TEST_ASSERT_TRUE(s.done());
+  TEST_ASSERT_FALSE(s.busy());  // the blue LED stops blinking once setup is finished
   // the saved seed is exactly what the shown words give (so Phantom etc. match)
   uint16_t idx[24]; for (int i = 0; i < 24; i++) idx[i] = (uint16_t)bip39Find(w[i].c_str());
   TEST_ASSERT_TRUE(bip39ChecksumOk(idx));

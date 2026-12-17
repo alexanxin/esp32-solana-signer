@@ -38,7 +38,7 @@ class RecoverySetup {
   // Call every loop: handles the timeouts.
   void tick(uint32_t now);
 
-  bool busy() const { return state_ != State::kIdle; }
+  bool busy() const { return state_ == State::kWaitBoot || state_ == State::kVerify; }
   bool done() const { return state_ == State::kDone; }
 
  private:
