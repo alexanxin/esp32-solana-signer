@@ -1,0 +1,133 @@
+// Sigly site: press-and-hold demo, device tilt, light parallax. Everything on the page is
+// readable without this file; it only adds the interactions.
+(function () {
+  "use strict";
+
+  var HOLD_MS = 1500;
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var wide = window.matchMedia("(min-width: 1080px)");
+
+  var device = document.querySelector("[data-device]");
+  var button = document.querySelector("[data-hold-button]");
+  var stateEl = document.querySelector("[data-hold-state]");
+  var labelEl = document.querySelector("[data-device-label]");
+  var buttonText = button && button.querySelector(".holdbtn__text");
+  var targets = [device, button].filter(Boolean);
+
+  var IDLE = { note: "Demo only. Nothing is sent.", label: "hold to sign", btn: "Hold to sign" };
+  var timer = null;
+  var resetTimer = null;
+  var holding = false;
+
+  function setAll(cls, on) {
+    targets.forEach(function (el) { el.classList.toggle(cls, on); });
+  }
+  function show(note, label, btn) {
+    if (stateEl) stateEl.textContent = note;
+    if (labelEl) labelEl.textContent = label;
+    if (buttonText) buttonText.textContent = btn;
+  }
+
+  function start(e) {
+    if (holding) return;
+    if (e && e.type === "pointerdown" && e.button !== 0) return;
+    clearTimeout(resetTimer);
+    holding = true;
+    setAll("is-signed", false);
+    if (stateEl) stateEl.classList.remove("is-signed");
+    // restart the transition from empty
+    void (device && device.getBoundingClientRect());
+    setAll("is-holding", true);
+    show("Keep holding…", "keep holding", "Keep holding…");
+    timer = setTimeout(done, HOLD_MS);
+  }
+
+  function done() {
+    holding = false;
+    setAll("is-holding", false);
+    setAll("is-signed", true);
+    if (stateEl) stateEl.classList.add("is-signed");
+    show("Signed. (Demo: nothing was sent.)", "signed", "Signed");
+    resetTimer = setTimeout(reset, 2600);
+  }
+
+  function cancel() {
+    if (!holding) return;
+    holding = false;
+    clearTimeout(timer);
+    setAll("is-holding", false);
+    show("Let go early. Nothing signed.", "nothing signed", "Hold to sign");
+    resetTimer = setTimeout(reset, 2200);
+  }
+
+  function reset() {
+    setAll("is-signed", false);
+    if (stateEl) stateEl.classList.remove("is-signed");
+    show(IDLE.note, IDLE.label, IDLE.btn);
+  }
+
+  targets.forEach(function (el) {
+    el.addEventListener("pointerdown", function (e) {
+      if (el.setPointerCapture && e.pointerId !== undefined) {
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      start(e);
+    });
+    el.addEventListener("pointerup", cancel);
+    el.addEventListener("pointercancel", cancel);
+    el.addEventListener("lostpointercapture", cancel);
+    el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    el.addEventListener("keydown", function (e) {
+      if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); start(); }
+    });
+    el.addEventListener("keyup", function (e) {
+      if (e.key === " " || e.key === "Enter") { e.preventDefault(); cancel(); }
+    });
+    el.addEventListener("blur", cancel);
+  });
+
+  // Device tilt follows the pointer a little, on wide screens only.
+  var tilt = device;
+  if (tilt) {
+    window.addEventListener("pointermove", function (e) {
+      if (!wide.matches || reduceMotion.matches || holding || e.pointerType !== "mouse") return;
+      var x = e.clientX / window.innerWidth - 0.5;
+      var y = e.clientY / window.innerHeight - 0.5;
+      tilt.style.setProperty("--ry", (-8 + x * 10).toFixed(2) + "deg");
+      tilt.style.setProperty("--rx", (4 - y * 8).toFixed(2) + "deg");
+    }, { passive: true });
+  }
+
+  // The pinned device steps aside when the footer comes in.
+  var stage = document.querySelector("[data-stage]");
+  var foot = document.querySelector(".foot");
+  if (stage && foot && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      stage.classList.toggle("is-away", entries[0].isIntersecting);
+    }, { rootMargin: "0px 0px -15% 0px" }).observe(foot);
+  }
+
+  // Light parallax: deeper layers drift a few pixels as a scene passes. Wide screens only.
+  var scenes = Array.prototype.slice.call(document.querySelectorAll("[data-scene]"));
+  var ticking = false;
+  function parallax() {
+    ticking = false;
+    var vh = window.innerHeight;
+    var on = wide.matches && !reduceMotion.matches;
+    scenes.forEach(function (scene) {
+      var r = scene.getBoundingClientRect();
+      if (r.bottom < -200 || r.top > vh + 200) return;
+      var p = on ? Math.max(-1, Math.min(1, (r.top + r.height / 2 - vh / 2) / vh)) : 0;
+      scene.querySelectorAll("[data-depth]").forEach(function (el) {
+        var d = parseFloat(el.getAttribute("data-depth")) || 0;
+        el.style.transform = p ? "translate3d(0," + (p * d * 14).toFixed(1) + "px,0)" : "";
+      });
+    });
+  }
+  function onScroll() {
+    if (!ticking) { ticking = true; window.requestAnimationFrame(parallax); }
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
+  parallax();
+})();
