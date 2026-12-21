@@ -10,7 +10,7 @@
   <img src="docs/badges/wallets.svg" alt="Phantom, Jupiter and Solflare">
 </p>
 
-**A Solana hardware wallet you can own for the price of a sandwich.**
+**An open-source Solana hardware wallet you can own for the price of a sandwich.**
 
 Sigly turns a cheap ESP32 touchscreen board into a hardware wallet for Solana. Your
 key lives on the board, never on your phone. When your wallet app wants to send
@@ -269,4 +269,5 @@ To support Sigly's development, send SOL or tokens on Solana mainnet to:
 
 ## Licence
 
-All rights reserved, see `LICENSE`. Not affiliated with Ledger, Phantom, Jupiter or Solflare.
+Open source under the [Apache License 2.0](LICENSE). Bundled libraries in `lib/` keep
+their own licences. Not affiliated with Ledger, Phantom, Jupiter or Solflare.
