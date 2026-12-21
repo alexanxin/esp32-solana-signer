@@ -1,9 +1,12 @@
 #include "apdu.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "falcon_sign.h"
 #include "keys.h"
+#include "mldsa_sign.h"
+#include "tx_v2.h"
 #include "vault_msg.h"
 
 namespace {
@@ -142,7 +145,84 @@ size_t falconSignVault(const uint8_t* data, size_t dataLen, uint8_t* out, size_t
   return putSw(out, kFalconSignatureSize, SW_OK);
 }
 
+// ---- Post-quantum (E0 42 public key, E0 43 sign a v2 message) ----
+
+ApprovalFn gPqApprove = nullptr;
+VaultSignedFn gPqSigned = nullptr;
+uint8_t* gPqMessage = nullptr;  // on the heap only while a request is coming in
+size_t gPqLen = 0;
+
+void dropPqMessage() {
+  free(gPqMessage);
+  gPqMessage = nullptr;
+  gPqLen = 0;
+}
+
+constexpr size_t kPqKeyAnswer = kMlDsaPublicKeySize + 1 + 32;
+
+size_t pqPublicKey(uint8_t* out, size_t outCap) {
+  if (outCap < kPqKeyAnswer + 2) return putSw(out, 0, SW_WRONG_LENGTH);
+  uint8_t* bump = out + kMlDsaPublicKeySize;
+  if (!mldsaWalletPublicKey(out, bump + 1, bump)) return putSw(out, 0, SW_USER_REFUSED);
+  return putSw(out, kPqKeyAnswer, SW_OK);
+}
+
+size_t pqSign(uint8_t p2, const uint8_t* data, size_t dataLen, uint8_t* out, size_t outCap) {
+  if (outCap < kTypedSignatureSize + 2) return putSw(out, 0, SW_WRONG_LENGTH);
+  bool extend = p2 & 0x01, more = p2 & 0x02;
+  if (!extend) {  // first part: a new request
+    dropPqMessage();
+    gPqMessage = (uint8_t*)malloc(kMaxV2Message);
+    if (!gPqMessage) return putSw(out, 0, SW_MESSAGE_TOO_BIG);
+  } else if (!gPqMessage) {
+    return putSw(out, 0, SW_INVALID_MESSAGE);  // an "extend" with no first part
+  }
+  if (gPqLen + dataLen > kMaxV2Message) {
+    dropPqMessage();
+    return putSw(out, 0, SW_MESSAGE_TOO_BIG);
+  }
+  if (dataLen) memcpy(gPqMessage + gPqLen, data, dataLen);
+  gPqLen += dataLen;
+  if (more) return putSw(out, 0, SW_OK);  // wait for the rest
+
+  V2Summary v2;
+  if (!decodeV2Message(gPqMessage, gPqLen, &v2)) {
+    dropPqMessage();
+    return putSw(out, 0, SW_INVALID_MESSAGE);
+  }
+  // Only sign what pays from our own post-quantum address: Sigly works it out itself (the
+  // phone never tells it), and that address is what the screen shows as "from".
+  uint8_t address[32], bump;
+  if (!mldsaWalletPublicKey(out, address, &bump)) {  // `out` is just scratch here
+    dropPqMessage();
+    return putSw(out, 0, SW_USER_REFUSED);
+  }
+  if (memcmp(v2.feePayer, address, 32) != 0) {
+    dropPqMessage();
+    return putSw(out, 0, SW_INVALID_MESSAGE);
+  }
+  if (gPqApprove == nullptr || !gPqApprove(gPqMessage, gPqLen)) {
+    dropPqMessage();
+    return putSw(out, 0, SW_USER_REFUSED);
+  }
+  bool ok = mldsaWalletSign(gPqMessage, gPqLen, out);
+  dropPqMessage();
+  if (gPqSigned) gPqSigned(ok);
+  if (!ok) return putSw(out, 0, SW_USER_REFUSED);
+  return putSw(out, kTypedSignatureSize, SW_OK);
+}
+
 }  // namespace
+
+void setPqApprovalCallback(ApprovalFn fn) { gPqApprove = fn; }
+void setPqSignedCallback(VaultSignedFn fn) { gPqSigned = fn; }
+
+size_t apduResponseCapacity(const uint8_t* apdu, size_t len) {
+  if (len >= 2 && apdu[0] == 0xe0 && (apdu[1] == 0x42 || apdu[1] == 0x43)) {
+    return kTypedSignatureSize + 2;
+  }
+  return 900;
+}
 
 void setVaultApprovalCallback(ApprovalFn fn) { gVaultApprove = fn; }
 void setVaultSignedCallback(VaultSignedFn fn) { gVaultSigned = fn; }
@@ -199,7 +279,9 @@ size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) 
   if (cla != 0xe0) return putSw(out, 0, SW_UNKNOWN_CLA);
 
   // No seed loaded = no keys. Say "not ready" (0x6985) instead of using zeros.
-  if ((ins == 0x05 || ins == 0x06 || ins == 0x07 || ins == 0x40 || ins == 0x41) && !hasSeed()) {
+  if ((ins == 0x05 || ins == 0x06 || ins == 0x07 || ins == 0x40 || ins == 0x41 ||
+       ins == 0x42 || ins == 0x43) &&
+      !hasSeed()) {
     return putSw(out, 0, SW_USER_REFUSED);
   }
 
@@ -216,6 +298,10 @@ size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) 
       return falconPublicKey(out, outCap);
     case 0x41:
       return falconSignVault(data, dataLen, out, outCap);
+    case 0x42:
+      return pqPublicKey(out, outCap);
+    case 0x43:
+      return pqSign(apdu[3], data, dataLen, out, outCap);
     default:
       return putSw(out, 0, SW_UNKNOWN_INS);
   }

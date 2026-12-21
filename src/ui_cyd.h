@@ -22,6 +22,10 @@ bool uiApprove(const uint8_t* message, size_t len);
 bool uiApproveVault(const uint8_t* message, size_t len);
 void uiVaultSigned(bool ok);  // the Falcon signature is ready (or failed): open the receipt
 void uiFalconTick();          // called while Falcon works: keeps the "Signing" ring turning
+// A post-quantum (ML-DSA-44) request: a Solana v2 message that pays from this wallet's own
+// post-quantum address (apdu.cpp checked). Shown like a send; anything that isn't a plain
+// SOL transfer gets only Reject. The receipt is uiVaultSigned().
+bool uiApprovePq(const uint8_t* message, size_t len);
 
 // Called right after signing: puts the signature (the transaction id) on the receipt.
 void uiShowSignature(const uint8_t signature[64]);

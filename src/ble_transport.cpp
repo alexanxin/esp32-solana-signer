@@ -215,7 +215,7 @@ void bleTransportSend(const uint8_t* data, size_t len) {
     memcpy(frame + header, data + offset, take);
     gNotify->setValue(frame, header + take);
     gNotify->notify();
-    logHex("frame ->", frame, header + take);
+    if (len < 900) logHex("frame ->", frame, header + take);  // big PQ answers: too slow to dump
     offset += take;
     seq++;
   } while (offset < len);
