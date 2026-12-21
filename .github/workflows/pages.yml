@@ -1,0 +1,38 @@
+# Publishes the Sigly website (the site/ folder) to GitHub Pages.
+#  - Runs on a push to main that changes site/ or this file, or by hand (Actions tab).
+#  - Separate from build.yml, which builds the firmware; neither waits for the other.
+#  - Needs Settings -> Pages -> Source: "GitHub Actions". Until that is set, the deploy
+#    step fails; nothing else is affected.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5
