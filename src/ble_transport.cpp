@@ -213,15 +213,16 @@ void bleTransportSend(const uint8_t* data, size_t len) {
       frame[4] = len & 0xff;
     }
     memcpy(frame + header, data + offset, take);
+    // notify(data, len) copies the frame into a send buffer now and fails
+    // when the buffers are full. Plain notify() only marks the value as
+    // changed and is read later, so the next setValue() overwrote frames
+    // that were not sent yet: big answers (the 3,734-byte post-quantum
+    // signature) arrived broken. Wait and retry, up to 2 s per frame.
     gNotify->setValue(frame, header + take);
-    // notify() fails when the BLE send buffers are full. A big answer (the
-    // 3,734-byte post-quantum signature) sends many frames back to back, so
-    // wait and retry instead of dropping a frame. Up to 2 s per frame.
-    for (int tries = 0; !gNotify->notify() && tries < 400; tries++) {
+    for (int tries = 0; !gNotify->notify(frame, header + take) && tries < 400; tries++) {
       if (!gConnected) return;
       vTaskDelay(pdMS_TO_TICKS(5));
     }
-    if (len >= 900) vTaskDelay(pdMS_TO_TICKS(4));  // pace big answers
     if (len < 900) logHex("frame ->", frame, header + take);  // big PQ answers: too slow to dump
     offset += take;
     seq++;
