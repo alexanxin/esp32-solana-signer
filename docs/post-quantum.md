@@ -76,3 +76,27 @@ python3 scripts/pq_ble.py falcon-test --verifier ./pqverify
 
 Edgenet's transactions also need a compute-unit limit and a loaded-accounts-data limit in the
 v2 config (left empty they mean zero, and the transfer fails); the script sets both.
+
+## Measured on the CYD (2026-12-21)
+
+Classic ESP32 at 240 MHz, no PSRAM. Signed over Bluetooth, each request approved on the screen.
+
+| | |
+|---|---|
+| Keygen (on every request) | 96–102 ms |
+| Sign, 5 runs | 302 / 65 / 36 / 62 / 63 ms (ML-DSA's rejection sampling makes it vary) |
+| Peak stack of the ML-DSA task | 12,448 B of 24,576 |
+| Free heap while signing | 92 KB |
+| Firmware size | 1,891,696 B, about 24 KB more than without ML-DSA |
+| E0 42 round trip over BLE | 333 ms |
+
+First edgenet transaction signed by the CYD: `12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990` (3,898 bytes, finalized at slot 1,814,980).
+Ed25519 (Ledger protocol) and Falcon (E0 40/41) were re-tested on the same board and still verify.
+
+### Bluetooth: send big answers frame by frame
+
+An E0 43 answer is 15 frames. NimBLE's `notify()` without arguments only marks the value as changed. The stack reads it later, so a following `setValue()` overwrote frames that were not sent yet. `bleTransportSend` therefore sends each frame with `notify(frame, len)`, which copies it at once, and retries while the send buffers are full.
+
+### Serial on macOS
+
+Opening the CYD's USB serial port resets the board. To read its log during a test, open the port once and keep it open; do not use `pq_ble.py --serial` on a board you have just unlocked.
