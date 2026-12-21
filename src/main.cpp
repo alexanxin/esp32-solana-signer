@@ -13,6 +13,7 @@
 #include "seed_store.h"
 #include "log.h"
 #include "falcon_sign.h"
+#include "mldsa_sign.h"
 #ifdef BLEND_CYD
 #include <esp_bt.h>  // esp_bt_controller_mem_release()
 
@@ -91,6 +92,9 @@ void setup() {
   setVaultApprovalCallback(uiApproveVault);  // vault requests: their own screen
   setVaultSignedCallback(uiVaultSigned);     // ...and their own receipt
   setFalconWaitHook(uiFalconTick);           // spin the ring while Falcon does its maths
+  setPqApprovalCallback(uiApprovePq);        // post-quantum (ML-DSA-44): its own screen
+  setPqSignedCallback(uiVaultSigned);        // ...and the same receipt as a vault request
+  setMlDsaWaitHook(uiFalconTick);
   uiBegin(DEVICE_NAME);
 #else
   setApprovalCallback(waitForApproval);  // no screen: signing asks the BOOT button
@@ -182,16 +186,37 @@ void loop() {
   const uint8_t* apdu;
   size_t len;
   if (bleTransportTakeApdu(&apdu, &len)) {
-    logHex("APDU <-", apdu, len);
+    if (len > 5 && apdu[1] == 0x43) {  // a post-quantum message part: its bytes would slow the timing
+      Serial.printf("[%6lu ms] APDU <- (%u bytes): e0 43 %02x %02x ...\n", millis(), (unsigned)len,
+                    apdu[2], apdu[3]);
+    } else {
+      logHex("APDU <-", apdu, len);
+    }
 #ifdef BLEND_C3
     // A paired phone is at work, so nobody else needs to get in.
     gPairWindow.close();
     bleSetPairing(false);
 #endif
-    uint8_t response[900];  // biggest answer: the Falcon public key, 897 bytes + 2 status bytes
-    size_t n = handleApdu(apdu, len, response, sizeof response);
-    logHex("APDU ->", response, n);
-    bleTransportSend(response, n);
+    // Most answers fit 900 bytes (the Falcon public key, 897 + 2 status bytes). The
+    // post-quantum ones (up to 3,736 bytes) borrow that from the heap for this one answer.
+    uint8_t small[900];
+    size_t cap = apduResponseCapacity(apdu, len);
+    uint8_t* response = cap > sizeof small ? (uint8_t*)malloc(cap) : small;
+    if (response == nullptr) {
+      Serial.println("!!! no memory for the answer");
+      const uint8_t busy[2] = {0x6a, 0x84};  // "not enough memory space"
+      bleTransportSend(busy, sizeof busy);
+    } else {
+      size_t n = handleApdu(apdu, len, response, cap > sizeof small ? cap : sizeof small);
+      if (n > sizeof small) {  // a full dump would block the serial port for ~2 s
+        Serial.printf("[%6lu ms] APDU -> (%u bytes): ... %02x %02x\n", millis(), (unsigned)n,
+                      response[n - 2], response[n - 1]);
+      } else {
+        logHex("APDU ->", response, n);
+      }
+      bleTransportSend(response, n);
+      if (response != small) free(response);
+    }
 #ifdef BLEND_C3
     // loop() didn't watch the button while we waited for the approval press: a BOOT still
     // held from that press must not start a pairing hold.

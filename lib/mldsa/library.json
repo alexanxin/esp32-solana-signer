@@ -1,0 +1,12 @@
+{
+  "name": "mldsa",
+  "version": "0.1.0",
+  "description": "mldsa-native (pq-code-package), ML-DSA-44 only, monolithic build. Sigly settings are in mldsa_native_config.h.",
+  "license": "Apache-2.0 OR ISC OR MIT",
+  "build": {
+    "srcDir": ".",
+    "includeDir": ".",
+    "srcFilter": ["+<mldsa_native.c>"],
+    "flags": ["-O2"]
+  }
+}

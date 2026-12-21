@@ -1,0 +1,4 @@
+mldsa-native, from https://github.com/pq-code-package/mldsa-native
+SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT (each source file carries this header).
+Copied unchanged into Sigly except mldsa_native_config.h: parameter set 44, namespace
+prefix "mldsa", MLD_CONFIG_REDUCE_RAM on (lines marked "Sigly").

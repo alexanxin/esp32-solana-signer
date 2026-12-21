@@ -29,6 +29,7 @@
 #include "rgb_led.h"
 #include "seed_store.h"
 #include "tx_decode.h"
+#include "tx_v2.h"
 #include "vault_msg.h"
 #include "ui_kit.h"
 
@@ -59,6 +60,7 @@ bool gVaultNoAmount = false;        // stop / new key / close move no amount
 const char* gVaultDesc = nullptr;   // one plain sentence: what this really does
 char gVaultFooter[48] = "";         // "Vault ABCD...WXYZ · action #7": match it with Tally
 bool gLastIsVault = false;          // the receipt is for a vault request
+bool gPqSign = false;               // the request is a post-quantum (ML-DSA-44) one
 VaultRequest gLastVault;            // ...this one
 bool gResultOpen = false;       // receipt on screen
 bool gDoneTapped = false;
@@ -194,7 +196,11 @@ void overlaySigning() {
   lv_obj_set_style_arc_color(gBigArc, gAccent, LV_PART_MAIN);
   lv_obj_set_style_arc_color(gBigArc, gAccent, LV_PART_INDICATOR);
   lv_arc_set_value(gBigArc, 100);
-  if (gVaultTitle != nullptr) {  // Falcon takes ~2 s: say so, and uiFalconTick() spins the ring
+  if (gPqSign) {  // ML-DSA-44: well under a second, the ring spins meanwhile
+    lv_arc_set_value(gBigArc, 25);
+    lv_label_set_text(gOvTitle, "Signing with ML-DSA...");
+    lv_label_set_text(gOvBody, "Post-quantum signature. Under a second.");
+  } else if (gVaultTitle != nullptr) {  // Falcon takes ~2 s: say so, and uiFalconTick() spins the ring
     lv_arc_set_value(gBigArc, 25);
     lv_label_set_text(gOvTitle, "Signing with Falcon...");
     lv_label_set_text(gOvBody, "Quantum-safe signature. About 2 seconds.");
@@ -2108,6 +2114,28 @@ bool uiApproveVault(const uint8_t* message, size_t len) {
   gVaultDesc = nullptr;
   gVaultFooter[0] = '\0';
   gVaultNoAmount = false;
+  return ok;
+}
+
+bool uiApprovePq(const uint8_t* message, size_t len) {
+  Serial.printf(">>> POST-QUANTUM SIGN REQUEST (ML-DSA-44), %u bytes\n", (unsigned)len);
+  TxSummary tx;
+  memset(&tx, 0, sizeof tx);  // tx.valid false: "can't read it", only Reject
+  V2Summary v2;
+  if (decodeV2Message(message, len, &v2) && v2.isTransfer) {
+    tx.valid = true;
+    tx.kind = TxSummary::kSolTransfer;
+    tx.lamports = v2.lamports;
+    memcpy(tx.from, v2.feePayer, 32);  // = this wallet's post-quantum address (apdu.cpp)
+    memcpy(tx.to, v2.to, 32);
+    tx.feeLamports = 5000 + (v2.hasPriorityFee ? v2.priorityFee : 0);
+  }
+  gVaultTitle = "Post-quantum send \xC2\xB7 ML-DSA-44";
+  gPqSign = true;
+  gLastIsVault = false;
+  bool ok = askHuman(tx);
+  gVaultTitle = nullptr;
+  gPqSign = false;
   return ok;
 }
 
