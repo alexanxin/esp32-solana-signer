@@ -20,6 +20,13 @@ and hold your thumb on the screen.
 It works with the wallets you already use: **Phantom**, **Jupiter Mobile** and **Solflare** connect
 to it over Bluetooth, just like they would to a hardware wallet.
 
+**Post-quantum signing on real hardware.** Sigly also signs with **ML-DSA-44**
+(FIPS 204, formerly CRYSTALS-Dilithium), the post-quantum signature in Solana's
+SIMD-0759 typed-signer proposal. On 21 December 2026 a Sigly board signed a Solana
+v2 transaction with ML-DSA-44, approved on its screen, and Solana's Edgenet finalized
+it ([transaction](https://explorer.solana.com/tx/12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990?cluster=custom&customUrl=https%3A%2F%2Fedgenet.solana.com)). Details in
+[Post-quantum signing](#post-quantum-signing-ml-dsa-44-and-falcon-512).
+
 > **Not technical?** I can buy a board, put Sigly on it and mail it to you for a small
 > fee (board, postage and a little for my time). Email
 > [aleksandar@lll.mk](mailto:aleksandar@lll.mk) with your country and I'll reply with
@@ -136,6 +143,39 @@ profile, with your photo if you add one.
 
 ---
 
+## Post-quantum signing (ML-DSA-44 and Falcon-512)
+
+Quantum computers would break Ed25519, the signature every Solana wallet uses today.
+Solana is preparing post-quantum signatures, and Sigly already makes them on the board:
+
+- **ML-DSA-44 (FIPS 204, SIMD-0759 typed signer).** Your post-quantum key comes from
+  the same 24 recovery words, on its own path (`m/44'/501'/0'/0'/759'`), so there is
+  no second backup. The secret key is in memory only while one signature is made, then
+  it is wiped. Every post-quantum send is shown on the screen and needs a press and
+  hold, like any other send.
+- **Falcon-512 (FIPS 206 draft)** for the Fortress vault, see [Scope](#scope).
+
+Measured on the board (classic ESP32 at 240 MHz, no PSRAM):
+
+| | |
+|---|---|
+| Signing | usually about 60 ms, at most 302 ms in our runs |
+| Making the key from your recovery words | about 100 ms |
+| Memory | about 12 KB of stack; 92 KB of heap still free |
+| Firmware size | about 24 KB more |
+| Signed transaction | 3,898 bytes, 1 ML-DSA-44 signer |
+
+The first post-quantum transaction signed by Sigly is
+[finalized on Edgenet](https://explorer.solana.com/tx/12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990?cluster=custom&customUrl=https%3A%2F%2Fedgenet.solana.com).
+How it works, the test vector and how to try it yourself:
+[docs/post-quantum.md](docs/post-quantum.md).
+
+**Test networks only for now.** Solana mainnet does not accept ML-DSA signatures yet,
+so this is for Edgenet. The screenless C3 board refuses post-quantum signing, because
+it cannot show you what you sign.
+
+---
+
 ## What you need
 
 | Board | Approve with | Status |
@@ -198,7 +238,8 @@ secure chip).
   delegate, a freeze authority or a Token-2022 extension keeps the powers the token
   program gives it.
 - **Signatures.** Everyday transactions are signed with Ed25519, Solana's own signature,
-  so they are not quantum-safe.
+  so they are not quantum-safe. Post-quantum ML-DSA-44 signing works on test networks
+  (Edgenet) until Solana mainnet accepts it.
 - **Fortress, the post-quantum vault.** Experimental, devnet only and not audited. It
   holds SOL only. To spend, or to change the vault's rules, it asks for a Falcon-512
   signature (NIST security category 1; its standard, FIPS 206, is not final yet), made
@@ -210,8 +251,10 @@ secure chip).
 ## Roadmap
 
 - Done: real signing, touchscreen, PIN, recovery words, Dashboard, token sends,
-  Jupiter swaps, phone pairing, checked releases.
-- Next: a second key half from your bank card, read by Sigly itself.
+  Jupiter swaps, phone pairing, checked releases, post-quantum signing with ML-DSA-44
+  (Edgenet, v0.5.0) and Falcon-512.
+- Next: post-quantum sends from the Tally phone app; a second key half from your bank
+  card, read by Sigly itself.
 - Then: full protection of the board's memory.
 
 ---
