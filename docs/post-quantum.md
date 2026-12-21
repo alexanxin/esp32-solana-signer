@@ -51,8 +51,10 @@ Checked three ways: Python (BIP39 + SLIP-10), the Rust reference (blueshift-gg/s
   by it. Up to 4,458 bytes of message (8,192 minus one typed signature).
 
 Before asking you, Sigly works out its own address and refuses any message whose fee payer is not
-that address (the phone never tells Sigly which address it is). The screen shows plain SOL
-transfers (amount, recipient by groups, press and hold); anything else gets only Reject.
+that address (the phone never tells Sigly which address it is), and anything that is not a plain
+SOL transfer (no blind signing for this key, whatever the "Unknown transactions" switch says).
+The screen shows the transfer (amount, recipient by groups, press and hold). On the C3 (no
+screen) E0 42 works but E0 43 is always refused: nothing there to show the transfer on.
 The signature uses the address as FIPS 204 context, as edgenet requires.
 
 Why the whole message is kept (not mldsa-native's external-mu, which could hash it in pieces):

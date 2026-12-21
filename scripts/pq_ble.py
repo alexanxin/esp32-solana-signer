@@ -126,7 +126,8 @@ class Ledger:
     async def start(self):
         await self.c.start_notify(NOTIFY, lambda _h, d: self.q.put_nowait(bytes(d)))
         await self.c.write_gatt_char(WRITE, bytes([0x08, 0, 0, 0, 0]), response=True)
-        ans = await asyncio.wait_for(self.q.get(), 10)
+        # the first write can start pairing: number check on the CYD and on the Mac, by hand
+        ans = await asyncio.wait_for(self.q.get(), 60)
         if ans[0] == 0x08:
             self.frame = ans[5]
 
@@ -290,7 +291,8 @@ async def main():
             data, sw = await led.exchange(apdu(0x05, path_bytes(PATH_0)))
             ok(sw, "E0 05")
             from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-            msg = legacy_transfer(data, data, 1)  # to itself, zero blockhash: can never land
+            to = hashlib.sha256(b"sigly ed25519 re-test recipient").digest()
+            msg = legacy_transfer(data, to, 1)  # zero blockhash: can never land
             body = bytes([1]) + path_bytes(PATH_0) + msg
             print("dummy transfer on the board (never sent): approve it on the screen...")
             t = time.time()

@@ -186,7 +186,9 @@ size_t pqSign(uint8_t p2, const uint8_t* data, size_t dataLen, uint8_t* out, siz
   if (more) return putSw(out, 0, SW_OK);  // wait for the rest
 
   V2Summary v2;
-  if (!decodeV2Message(gPqMessage, gPqLen, &v2)) {
+  // Only a plain SOL transfer is ever post-quantum signed, whatever the "Unknown
+  // transactions" switch says: there is no blind signing for this key.
+  if (!decodeV2Message(gPqMessage, gPqLen, &v2) || !v2.isTransfer) {
     dropPqMessage();
     return putSw(out, 0, SW_INVALID_MESSAGE);
   }

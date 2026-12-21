@@ -186,7 +186,12 @@ void loop() {
   const uint8_t* apdu;
   size_t len;
   if (bleTransportTakeApdu(&apdu, &len)) {
-    logHex("APDU <-", apdu, len);
+    if (len > 5 && apdu[1] == 0x43) {  // a post-quantum message part: its bytes would slow the timing
+      Serial.printf("[%6lu ms] APDU <- (%u bytes): e0 43 %02x %02x ...\n", millis(), (unsigned)len,
+                    apdu[2], apdu[3]);
+    } else {
+      logHex("APDU <-", apdu, len);
+    }
 #ifdef BLEND_C3
     // A paired phone is at work, so nobody else needs to get in.
     gPairWindow.close();

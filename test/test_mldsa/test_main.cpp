@@ -12,6 +12,7 @@
 #include "keys.h"
 #include "mldsa_sign.h"
 #include "sha256.h"
+#include "tx_decode.h"
 #include "tx_v2.h"
 
 // BIP39 seed of the PUBLIC test phrase "abandon abandon ... about" (no passphrase). Tests only.
@@ -245,6 +246,36 @@ static void test_apdu_sign_wrong_payer() {
   TEST_ASSERT_EQUAL_HEX8(0x80, out[1]);
 }
 
+// A valid v2 message that is not a plain transfer is refused before any screen: no blind
+// signing for the post-quantum key, even with the "Unknown transactions" switch on.
+static void test_apdu_sign_refuses_non_transfer() {
+  uint8_t msg[256];
+  size_t len = fromHex(kMsg, msg);
+  msg[len - 12] = 3;  // System instruction 3 instead of 2 (transfer)
+  static uint8_t out[kTypedSignatureSize + 2];
+  size_t n = sendSign(msg, len, 255, out, sizeof out);
+  TEST_ASSERT_EQUAL_UINT(2, n);
+  TEST_ASSERT_EQUAL_HEX8(0x6a, out[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x80, out[1]);
+}
+
+// The dummy message scripts/pq_ble.py ed25519-test sends must read as a plain SOL transfer,
+// or the screen would offer only Reject and the re-test could not pass.
+static void test_driver_ed25519_dummy_is_readable() {
+  static const char kLegacy[] =
+      "010001038d65fcf7d4880cd5224b36c33e43617cc519fc6514f79759f65fb571649dffab9ed9517d503dbc"
+      "afdfe7dc9252bef82e4079bdec935484ea9c011218aeeb386f000000000000000000000000000000000000"
+      "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      "00000001020200010c020000000100000000000000";
+  uint8_t m[256];
+  size_t len = fromHex(kLegacy, m);
+  TxSummary tx;
+  decodeTransaction(m, len, &tx);
+  TEST_ASSERT_TRUE(tx.valid);
+  TEST_ASSERT_EQUAL_INT(TxSummary::kSolTransfer, tx.kind);
+  TEST_ASSERT_EQUAL_UINT64(1, tx.lamports);
+}
+
 static void test_apdu_extend_without_start() {
   const uint8_t cmd[] = {0xe0, 0x43, 0x00, 0x01, 0x01, 0x82};
   static uint8_t out[kTypedSignatureSize + 2];
@@ -265,6 +296,8 @@ int main() {
   RUN_TEST(test_apdu_sign_verifies);
   RUN_TEST(test_apdu_sign_refused);
   RUN_TEST(test_apdu_sign_wrong_payer);
+  RUN_TEST(test_apdu_sign_refuses_non_transfer);
+  RUN_TEST(test_driver_ed25519_dummy_is_readable);
   RUN_TEST(test_apdu_extend_without_start);
   return UNITY_END();
 }
