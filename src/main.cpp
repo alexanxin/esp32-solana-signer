@@ -76,7 +76,6 @@ constexpr int kBlueLed = 8;  // SuperMini's blue LED, lit when LOW
 // Unlocking (USB lines below, or the E0 50 command over Bluetooth) opens it into RAM for
 // kC3AutoLockMs after the last signature; locking wipes the RAM copy. A board that still has
 // a plain seed (kPlain) is an open wallet until SETPASS locks it.
-bool gRestartSoon = false;  // after the last wrong try wiped the board: restart for a clean setup
 
 void lockSay(const char* what) { Serial.printf("LOCK> %s\n", what); }
 
@@ -106,7 +105,7 @@ int lockUnlock(const char* pass, size_t) {
     case UnlockResult::kWiped:
       clearSeed();
       gLocked = false;
-      gRestartSoon = true;
+      gSetup->setWalletExists(false);  // a new setup may start now
       lockSay("wrong too many times: the board is erased. Restore with your 24 words");
       return 2;
     case UnlockResult::kNoMemory: lockSay("not enough memory right now, try again"); return 3;
@@ -305,7 +304,6 @@ void loop() {
   // A locked board pairs nobody: a thief holding it cannot connect a phone.
   bleSetPairing(gPairWindow.isOpen(millis()) && !gLocked);
   if (gAutoLock.due(now)) lockNow("idle");
-  if (gRestartSoon && !bleTransportConnected()) ESP.restart();
 
   // USB setup: lines typed on the computer, and the BOOT press that confirms.
   while (Serial.available()) {
