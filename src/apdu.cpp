@@ -24,6 +24,7 @@ constexpr uint16_t SW_LOCKED = 0x5515;       // what a locked Ledger says
 constexpr uint16_t SW_WRONG_PASS = 0x6982;
 constexpr uint16_t SW_NO_WALLET = 0x6a88;
 constexpr uint16_t SW_NO_MEMORY = 0x6a84;
+constexpr uint16_t SW_TECHNICAL = 0x6f00;
 
 // Version of the real Ledger Solana app we claim to be (app-solana Makefile, Nov 2026).
 // Wallets sometimes refuse apps older than some minimum, so report a current one.
@@ -249,6 +250,17 @@ size_t handleLockCommand(uint8_t ins, const uint8_t* data, size_t dataLen, uint8
     case 0x51:
       h.lockNow();
       return putSw(out, 0, SW_OK);
+    case 0x53: {  // auto-lock time: read, or set with one byte. Never while locked.
+      if (h.isLocked()) return putSw(out, 0, SW_LOCKED);
+      if (dataLen == 1) {
+        if (!autoLockMinutesAllowed(data[0])) return putSw(out, 0, SW_INVALID_MESSAGE);
+        if (!h.setAutoLockMinutes(data[0])) return putSw(out, 0, SW_TECHNICAL);
+      } else if (dataLen != 0) {
+        return putSw(out, 0, SW_WRONG_LENGTH);
+      }
+      out[0] = (uint8_t)h.autoLockMinutes();
+      return putSw(out, 1, SW_OK);
+    }
     case 0x52:
       out[0] = h.isLocked() ? 1 : 0;
       out[1] = (uint8_t)h.triesLeft();
@@ -358,7 +370,7 @@ size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) 
   if (gLockHooks == nullptr) return handleNormal(apdu, len, out, outCap);
   if (len < 4) return putSw(out, 0, SW_WRONG_LENGTH);
   uint8_t cla = apdu[0], ins = apdu[1];
-  bool ours = cla == 0xe0 && (ins == 0x50 || ins == 0x51 || ins == 0x52);
+  bool ours = cla == 0xe0 && (ins == 0x50 || ins == 0x51 || ins == 0x52 || ins == 0x53);
   size_t dataLen = len > 5 ? apdu[4] : 0;
   if (ours) {
     if (dataLen > (len > 5 ? len - 5 : 0)) return putSw(out, 0, SW_WRONG_LENGTH);

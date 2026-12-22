@@ -6,6 +6,8 @@
     python3 scripts/c3_lock.py /dev/cu.usbmodem1101 setpass   # first time: choose a passphrase
     python3 scripts/c3_lock.py /dev/cu.usbmodem1101 unlock
     python3 scripts/c3_lock.py /dev/cu.usbmodem1101 lock
+    python3 scripts/c3_lock.py /dev/cu.usbmodem1101 autolock       # show how long it stays unlocked
+    python3 scripts/c3_lock.py /dev/cu.usbmodem1101 autolock 2     # choose 1, 2, 5 or 10 minutes (while unlocked)
 
 The passphrase is typed at a hidden prompt, never as an argument, so it stays out of your
 shell history. Choose 8 to 64 characters; four random words work well. Five wrong tries
@@ -33,12 +35,15 @@ def ask(port, line, wait):
 
 
 def main():
-    if len(sys.argv) != 3 or sys.argv[2] not in ("status", "setpass", "unlock", "lock"):
+    cmds = ("status", "setpass", "unlock", "lock", "autolock")
+    if len(sys.argv) not in (3, 4) or sys.argv[2] not in cmds or (len(sys.argv) == 4 and sys.argv[2] != "autolock"):
         sys.exit(__doc__)
     port = serial.Serial(sys.argv[1], 115200, timeout=0.5)
     cmd = sys.argv[2]
     if cmd in ("status", "lock"):
         ask(port, cmd.upper(), 5)
+    elif cmd == "autolock":
+        ask(port, "AUTOLOCK" + (" " + sys.argv[3] if len(sys.argv) == 4 else ""), 5)
     elif cmd == "unlock":
         ask(port, "UNLOCK " + getpass.getpass("Passphrase: "), 30)
     else:

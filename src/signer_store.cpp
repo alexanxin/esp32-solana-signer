@@ -15,9 +15,9 @@ uint32_t crc32(const uint8_t* d, size_t n) {
   return ~c;
 }
 
-// Record bytes: magic(4) seq(4) vaults(369) plain(64) present fails words, zero pad, crc(4).
+// Record bytes: magic(4) seq(4) vaults(369) plain(64) present fails words autolock, zero pad, crc(4).
 void pack(uint8_t out[kStoreRecord], uint32_t seq, const uint8_t* vaults, const uint8_t* plain,
-          uint8_t present, uint8_t fails, uint8_t words) {
+          uint8_t present, uint8_t fails, uint8_t words, uint8_t autolock) {
   memset(out, 0, kStoreRecord);
   memcpy(out, &kMagic, 4);
   memcpy(out + 4, &seq, 4);
@@ -29,6 +29,7 @@ void pack(uint8_t out[kStoreRecord], uint32_t seq, const uint8_t* vaults, const 
   out[p++] = present;
   out[p++] = fails;
   out[p++] = words;
+  out[p++] = autolock;
   uint32_t crc = crc32(out, kStoreRecord - 4);
   memcpy(out + kStoreRecord - 4, &crc, 4);
 }
@@ -70,6 +71,7 @@ bool SignerStore::load() {
     rec_.present = raw[p++];
     rec_.fails = raw[p++];
     rec_.words = raw[p++];
+    rec_.autolock = raw[p++];
   }
   return true;  // no valid record = empty store, which is normal on first start
 }
@@ -78,7 +80,7 @@ bool SignerStore::load() {
 bool SignerStore::save() {
   int target = sector_ == 0 ? 1 : 0;
   uint8_t raw[kStoreRecord];
-  pack(raw, seq_ + 1, &rec_.vaults[0][0], rec_.plain, rec_.present, rec_.fails, rec_.words);
+  pack(raw, seq_ + 1, &rec_.vaults[0][0], rec_.plain, rec_.present, rec_.fails, rec_.words, rec_.autolock);
   if (!io_->eraseSector(target)) return false;
   if (!io_->write((size_t)target * kStoreSector, raw, sizeof raw)) return false;
   uint8_t back[kStoreRecord];
@@ -140,6 +142,7 @@ uint8_t SignerStore::getUChar(const char* key, uint8_t def) {
   if (!open_) return def;
   if (!strcmp(key, "fails")) return rec_.fails;
   if (!strcmp(key, "words")) return rec_.words;
+  if (!strcmp(key, "autolock")) return rec_.autolock;
   return def;
 }
 
@@ -148,6 +151,7 @@ size_t SignerStore::putUChar(const char* key, uint8_t value) {
   Record keep = rec_;
   if (!strcmp(key, "fails")) rec_.fails = value;
   else if (!strcmp(key, "words")) rec_.words = value;
+  else if (!strcmp(key, "autolock")) rec_.autolock = value;
   else return 0;
   if (!save()) {
     rec_ = keep;

@@ -68,5 +68,9 @@ void wipeEverything();
 
 // Was the saved seed made from 24 recovery words the user wrote down?
 // False for seeds from older firmware (random bytes, no words exist for them).
+// Auto-lock minutes chosen by the user (C3, lock_state.h); 0 = never chosen.
+uint8_t storedAutoLockMinutes();
+bool storeAutoLockMinutes(uint8_t minutes);
+
 bool hasRecoveryWords();
 void setHasRecoveryWords(bool yes);

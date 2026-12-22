@@ -8,10 +8,15 @@
 // it once with your passphrase; the wallet apps then use it as usual; and it closes again
 // by itself. This file holds the rules for "by itself" and for what counts as a secret.
 
-// How long the C3 stays unlocked after its last real use (an unlock or a signature).
+// How long the board stays unlocked after its last real use (an unlock or a signature).
 // Polling does not count: a wallet app asks "are you there?" every 5 seconds forever.
 // Power loss always locks it, because the seed only lives in RAM while unlocked.
-constexpr uint32_t kC3AutoLockMs = 15UL * 60UL * 1000UL;
+// You choose 1, 2, 5 or 10 minutes (like a Ledger), no "off". The choice is kept in flash.
+constexpr uint8_t kC3AutoLockDefaultMin = 5;
+constexpr uint8_t kC3AutoLockChoices[] = {1, 2, 5, 10};
+bool autoLockMinutesAllowed(uint8_t minutes);
+// Minutes as stored (0 = never chosen, or anything not on the list) -> milliseconds.
+uint32_t autoLockMs(uint8_t storedMinutes);
 
 // The C3 has no screen to show a hint on and a thief can try offline, so the passphrase
 // has to be longer than the CYD's 6-character PIN. 5 wrong tries wipe the board (the 24
@@ -31,7 +36,8 @@ bool isSecretApdu(const uint8_t* apdu, size_t len);
 // when the counter wraps (after about 49 days).
 class AutoLock {
  public:
-  explicit AutoLock(uint32_t idleMs = kC3AutoLockMs) : idleMs_(idleMs) {}
+  explicit AutoLock(uint32_t idleMs = (uint32_t)kC3AutoLockDefaultMin * 60000UL) : idleMs_(idleMs) {}
+  void setIdleMs(uint32_t idleMs) { idleMs_ = idleMs; }
   void open(uint32_t now) { open_ = true; last_ = now; }  // unlocked just now
   void used(uint32_t now) { if (open_) last_ = now; }      // a signature
   void close() { open_ = false; }

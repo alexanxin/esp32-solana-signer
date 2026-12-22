@@ -57,12 +57,21 @@ void setupRandom(uint8_t* out, size_t len, void*) { esp_fill_random(out, len); }
 char gSetupPass[65];
 bool gLocked = false;  // see "The lock" below
 AutoLock gAutoLock;
+// Opens the idle timer with the time the user chose (1, 2, 5 or 10 minutes; default 5).
+void openAutoLock() {
+  gAutoLock.setIdleMs(autoLockMs(storedAutoLockMinutes()));
+  gAutoLock.open(millis());
+}
+int currentAutoLockMinutes() {
+  uint8_t m = storedAutoLockMinutes();
+  return autoLockMinutesAllowed(m) ? m : kC3AutoLockDefaultMin;
+}
 bool setupSave(const uint8_t seed[64], void*) {
   if (!c3PassphraseAllowed(gSetupPass) || !saveVault(seed, gSetupPass)) return false;
   setHasRecoveryWords(true);  // the seed came from the 24 words
   setSeed(seed);              // signing works right away
   gLocked = false;
-  gAutoLock.open(millis());
+  openAutoLock();
   return true;
 }
 RecoverySetup* gSetup = nullptr;
@@ -74,7 +83,7 @@ constexpr int kBlueLed = 8;  // SuperMini's blue LED, lit when LOW
 // ---- The lock (lock_state.h) ----
 // kVault at boot = locked: the seed stays in flash, encrypted, and is not loaded into RAM.
 // Unlocking (USB lines below, or the E0 50 command over Bluetooth) opens it into RAM for
-// kC3AutoLockMs after the last signature; locking wipes the RAM copy. A board that still has
+// the chosen time (default 5 minutes) after the last signature; locking wipes the RAM copy. A board that still has
 // a plain seed (kPlain) is an open wallet until SETPASS locks it.
 
 void lockSay(const char* what) { Serial.printf("LOCK> %s\n", what); }
@@ -94,7 +103,7 @@ int lockUnlock(const char* pass, size_t) {
   if (r == UnlockResult::kOk) {
     setSeed(seed);
     gLocked = false;
-    gAutoLock.open(millis());
+    openAutoLock();
   }
   wipe(seed, sizeof seed);  // keys.cpp keeps its own copy
   switch (r) {
@@ -119,6 +128,13 @@ const LockHooks kLockHooks = {
     [] { lockNow("asked to"); },
     [] { gAutoLock.used(millis()); },
     [] { return triesLeft(); },
+    currentAutoLockMinutes,
+    [](uint8_t minutes) {
+      if (!storeAutoLockMinutes(minutes)) return false;
+      gAutoLock.setIdleMs(autoLockMs(minutes));
+      gAutoLock.used(millis());  // choosing it counts as use
+      return true;
+    },
 };
 
 // One typed line from the computer. Lines look like "UNLOCK my passphrase words".
@@ -148,6 +164,25 @@ bool lockLine(const char* line) {
     else lockSay("nothing to lock: no passphrase set yet");
     return true;
   }
+  if (strncmp(line, "AUTOLOCK", 8) == 0 && (line[8] == 0 || line[8] == ' ')) {
+    if (gLocked) {
+      lockSay("unlock first");
+    } else if (line[8] == ' ') {
+      int m = atoi(line + 9);
+      if (m < 1 || m > 255 || !autoLockMinutesAllowed((uint8_t)m)) {
+        lockSay("choose 1, 2, 5 or 10 minutes");
+      } else if (!storeAutoLockMinutes((uint8_t)m)) {
+        lockSay("could not save, nothing changed");
+      } else {
+        gAutoLock.setIdleMs(autoLockMs((uint8_t)m));
+        gAutoLock.used(millis());
+        Serial.printf("LOCK> autolock=%d minutes\n", m);
+      }
+    } else {
+      Serial.printf("LOCK> autolock=%d minutes\n", currentAutoLockMinutes());
+    }
+    return true;
+  }
   if (strcmp(line, "STATUS") == 0) {
     SeedState st = seedState();
     Serial.printf("LOCK> state=%s tries_left=%d\n",
@@ -167,7 +202,7 @@ bool lockLine(const char* line) {
       if (ok) {
         setSeed(seed);
         gLocked = false;
-        gAutoLock.open(millis());
+        openAutoLock();
       }
       wipe(seed, sizeof seed);
       lockSay(ok ? "passphrase set. The wallet is unlocked now and locks itself later"

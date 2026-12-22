@@ -1,4 +1,5 @@
 // Runs on your computer, no board needed:  pio test -e native
+#include <initializer_list>
 #include <string.h>
 #include <unity.h>
 
@@ -21,10 +22,15 @@ static int fUnlock(const char* p, size_t) {
 static void fLock() { gLocked = true; gLockCalls++; }
 static void fUsed() { gUsed++; }
 static int fTries() { return gTries; }
-static const LockHooks kHooks = {fLocked, fUnlock, fLock, fUsed, fTries};
+static int gMinutes = 5;
+static bool gSaveOk = true;
+static int fMinutes() { return gMinutes; }
+static bool fSetMinutes(uint8_t m) { if (!gSaveOk) return false; gMinutes = m; return true; }
+static const LockHooks kHooks = {fLocked, fUnlock, fLock, fUsed, fTries, fMinutes, fSetMinutes};
 
 void setUp() {
   setSeed(kSeed);
+  gMinutes = 5; gSaveOk = true;
   gLocked = true; gUnlockResult = 0; gTries = 5; gUsed = 0; gLockCalls = 0; gSeenPass[0] = 0;
   setLockHooks(&kHooks);
 }
@@ -207,8 +213,57 @@ static void test_auto_lock_survives_millis_wrap() {
   TEST_ASSERT_TRUE(a.due(0x00000400u));   // 0x500 later
 }
 
-static void test_default_is_fifteen_minutes() {
-  TEST_ASSERT_EQUAL_UINT32(900000, kC3AutoLockMs);
+static void test_auto_lock_time_commands() {
+  uint8_t out[900];
+  const uint8_t get[] = {0xe0, 0x53, 0, 0, 0};
+  // locked: not even readable, like everything else
+  size_t n = run(get, sizeof get, out);
+  TEST_ASSERT_EQUAL_HEX16(0x5515, sw(out, n));
+  const uint8_t set2[] = {0xe0, 0x53, 0, 0, 1, 2};
+  n = run(set2, sizeof set2, out);
+  TEST_ASSERT_EQUAL_HEX16(0x5515, sw(out, n));
+  TEST_ASSERT_EQUAL_INT(5, gMinutes);  // a locked board changed nothing
+  gLocked = false;
+  n = run(get, sizeof get, out);
+  TEST_ASSERT_EQUAL_UINT(3, n);
+  TEST_ASSERT_EQUAL_UINT8(5, out[0]);
+  TEST_ASSERT_EQUAL_HEX16(0x9000, sw(out, n));
+  n = run(set2, sizeof set2, out);
+  TEST_ASSERT_EQUAL_UINT8(2, out[0]);
+  TEST_ASSERT_EQUAL_HEX16(0x9000, sw(out, n));
+  TEST_ASSERT_EQUAL_INT(2, gMinutes);
+  for (uint8_t bad : {0, 3, 4, 15, 60, 255}) {
+    const uint8_t cmd[] = {0xe0, 0x53, 0, 0, 1, bad};
+    n = run(cmd, sizeof cmd, out);
+    TEST_ASSERT_EQUAL_HEX16(0x6a80, sw(out, n));
+  }
+  TEST_ASSERT_EQUAL_INT(2, gMinutes);  // none of the bad ones changed it
+  gSaveOk = false;
+  const uint8_t set10[] = {0xe0, 0x53, 0, 0, 1, 10};
+  n = run(set10, sizeof set10, out);
+  TEST_ASSERT_EQUAL_HEX16(0x6f00, sw(out, n));
+  TEST_ASSERT_EQUAL_INT(2, gMinutes);
+  const uint8_t two[] = {0xe0, 0x53, 0, 0, 2, 5, 5};
+  TEST_ASSERT_EQUAL_HEX16(0x6700, sw(out, run(two, sizeof two, out)));
+}
+
+static void test_auto_lock_choices_and_default() {
+  TEST_ASSERT_EQUAL_UINT8(5, kC3AutoLockDefaultMin);
+  for (uint8_t m : {1, 2, 5, 10}) TEST_ASSERT_TRUE(autoLockMinutesAllowed(m));
+  for (uint8_t m : {0, 3, 15, 255}) TEST_ASSERT_FALSE(autoLockMinutesAllowed(m));
+  TEST_ASSERT_EQUAL_UINT32(60000, autoLockMs(1));
+  TEST_ASSERT_EQUAL_UINT32(600000, autoLockMs(10));
+  TEST_ASSERT_EQUAL_UINT32(300000, autoLockMs(0));    // never chosen: the default
+  TEST_ASSERT_EQUAL_UINT32(300000, autoLockMs(77));   // garbage in flash: the default
+  AutoLock a;  // default-constructed uses the default time
+  a.open(0);
+  TEST_ASSERT_FALSE(a.due(299999));
+  TEST_ASSERT_TRUE(a.due(300000));
+  a.setIdleMs(autoLockMs(1));
+  TEST_ASSERT_TRUE(a.due(60000));
+}
+
+static void test_default_is_five_minutes() {
   TEST_ASSERT_EQUAL_UINT(8, kC3PassphraseMin);
   TEST_ASSERT_EQUAL_INT(5, kC3MaxTries);
 }
@@ -231,6 +286,8 @@ int main() {
   RUN_TEST(test_secret_apdu_detection);
   RUN_TEST(test_auto_lock_timing);
   RUN_TEST(test_auto_lock_survives_millis_wrap);
-  RUN_TEST(test_default_is_fifteen_minutes);
+  RUN_TEST(test_auto_lock_time_commands);
+  RUN_TEST(test_auto_lock_choices_and_default);
+  RUN_TEST(test_default_is_five_minutes);
   return UNITY_END();
 }
