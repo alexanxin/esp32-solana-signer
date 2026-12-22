@@ -46,9 +46,13 @@ enum class SlotSaveResult { kOk, kPinTaken, kFailed };
 SlotSaveResult saveVaultSlot(int slot, const uint8_t seed[64], const char* pin);
 
 // Wrong-PIN counter, kept in flash so pulling the power doesn't reset it.
-// The 3rd wrong PIN in a row erases Sigly (vault, words flag, counter): someone who stole
+// The 3rd wrong PIN in a row (C3: the 5th) erases Sigly (vault, words flag, counter): someone who stole
 // it gets 3 guesses, not thousands. You get your wallet back from your 24 recovery words.
+#ifdef BLEND_C3
+constexpr int kMaxTries = 5;  // the C3 has no screen: phone-sized typos get a little more room
+#else
 constexpr int kMaxTries = 3;
+#endif
 int failedTries();
 int triesLeft();  // before the wipe: 3, 2 or 1
 

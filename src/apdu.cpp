@@ -5,6 +5,7 @@
 
 #include "falcon_sign.h"
 #include "keys.h"
+#include "lock_state.h"
 #include "mldsa_sign.h"
 #include "tx_v2.h"
 #include "vault_msg.h"
@@ -19,6 +20,10 @@ constexpr uint16_t SW_MESSAGE_TOO_BIG = 0x6a83;
 constexpr uint16_t SW_INVALID_PATH = 0x6a84;
 constexpr uint16_t SW_UNKNOWN_INS = 0x6d00;
 constexpr uint16_t SW_UNKNOWN_CLA = 0x6e00;
+constexpr uint16_t SW_LOCKED = 0x5515;       // what a locked Ledger says
+constexpr uint16_t SW_WRONG_PASS = 0x6982;
+constexpr uint16_t SW_NO_WALLET = 0x6a88;
+constexpr uint16_t SW_NO_MEMORY = 0x6a84;
 
 // Version of the real Ledger Solana app we claim to be (app-solana Makefile, Nov 2026).
 // Wallets sometimes refuse apps older than some minimum, so report a current one.
@@ -214,6 +219,44 @@ size_t pqSign(uint8_t p2, const uint8_t* data, size_t dataLen, uint8_t* out, siz
   return putSw(out, kTypedSignatureSize, SW_OK);
 }
 
+const LockHooks* gLockHooks = nullptr;
+
+size_t handleLockCommand(uint8_t ins, const uint8_t* data, size_t dataLen, uint8_t* out) {
+  const LockHooks& h = *gLockHooks;
+  switch (ins) {
+    case 0x50: {
+      if (!h.isLocked()) return putSw(out, 0, SW_OK);  // nothing to unlock
+      // Copy to a terminated buffer: the passphrase may not be in the APDU as a C string.
+      char pass[65];
+      if (dataLen == 0 || dataLen >= sizeof pass) return putSw(out, 0, SW_WRONG_LENGTH);
+      memcpy(pass, data, dataLen);
+      pass[dataLen] = 0;
+      if (!c3PassphraseAllowed(pass)) {  // not counted: it could never have been right
+        wipe(pass, sizeof pass);
+        return putSw(out, 0, SW_INVALID_MESSAGE);
+      }
+      int r = h.unlock(pass, dataLen);
+      wipe(pass, sizeof pass);
+      switch (r) {
+        case 0: return putSw(out, 0, SW_OK);
+        case 1:
+          out[0] = (uint8_t)h.triesLeft();
+          return putSw(out, 1, SW_WRONG_PASS);
+        case 3: return putSw(out, 0, SW_NO_MEMORY);
+        default: return putSw(out, 0, SW_NO_WALLET);  // wiped, or no vault
+      }
+    }
+    case 0x51:
+      h.lockNow();
+      return putSw(out, 0, SW_OK);
+    case 0x52:
+      out[0] = h.isLocked() ? 1 : 0;
+      out[1] = (uint8_t)h.triesLeft();
+      return putSw(out, 2, SW_OK);
+  }
+  return putSw(out, 0, SW_UNKNOWN_INS);
+}
+
 }  // namespace
 
 void setPqApprovalCallback(ApprovalFn fn) { gPqApprove = fn; }
@@ -269,7 +312,7 @@ memcpy(out + 9, "1.16.0", 6);
   return putSw(out, 17, SW_OK);  // adds 90 00 at out[17], out[18]; returns 19
 }
 
-size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) {
+static size_t handleNormal(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) {
   if (len < 4) return putSw(out, 0, SW_WRONG_LENGTH);
   uint8_t cla = apdu[0], ins = apdu[1];
   const uint8_t* data = len > 5 ? apdu + 5 : nullptr;
@@ -308,3 +351,24 @@ size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) 
       return putSw(out, 0, SW_UNKNOWN_INS);
   }
 }
+
+void setLockHooks(const LockHooks* hooks) { gLockHooks = hooks; }
+
+size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap) {
+  if (gLockHooks == nullptr) return handleNormal(apdu, len, out, outCap);
+  if (len < 4) return putSw(out, 0, SW_WRONG_LENGTH);
+  uint8_t cla = apdu[0], ins = apdu[1];
+  bool ours = cla == 0xe0 && (ins == 0x50 || ins == 0x51 || ins == 0x52);
+  size_t dataLen = len > 5 ? apdu[4] : 0;
+  if (ours) {
+    if (dataLen > (len > 5 ? len - 5 : 0)) return putSw(out, 0, SW_WRONG_LENGTH);
+    return handleLockCommand(ins, len > 5 ? apdu + 5 : nullptr, dataLen, out);
+  }
+  if (gLockHooks->isLocked()) return putSw(out, 0, SW_LOCKED);  // even B0 01, like a Ledger
+  size_t n = handleNormal(apdu, len, out, outCap);
+  // A signature just made counts as use (public key and polling requests do not).
+  bool signs = cla == 0xe0 && (ins == 0x06 || ins == 0x07 || ins == 0x41 || ins == 0x43);
+  if (signs && n >= 2 && out[n - 2] == 0x90 && out[n - 1] == 0x00) gLockHooks->used();
+  return n;
+}
+

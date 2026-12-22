@@ -2,6 +2,7 @@
 
 #include <NimBLEDevice.h>
 
+#include "lock_state.h"
 #include "log.h"
 
 namespace {
@@ -28,6 +29,7 @@ uint8_t gRx[kMaxApdu];
 size_t gRxExpected = 0;
 size_t gRxGot = 0;
 uint16_t gRxNextSeq = 0;
+bool gRxSecret = false;  // the APDU being received carries a passphrase: never log it
 volatile bool gApduReady = false;
 volatile bool gMtuAsked = false;
 
@@ -44,11 +46,19 @@ void resetRx() {
   gRxExpected = 0;
   gRxGot = 0;
   gRxNextSeq = 0;
+  gRxSecret = false;
 }
 
 // Runs on the NimBLE task for every GATT write.
 void onFrame(const uint8_t* d, size_t n) {
-  logHex("frame <-", d, n);
+  // First frame of an APDU: frame header (tag, seq, length) is 5 bytes, then CLA INS...
+  bool secret = gRxSecret;
+  if (n >= 7 && d[0] == kTagApdu && d[1] == 0 && d[2] == 0) secret = isSecretApdu(d + 5, n - 5);
+  if (secret) {
+    Serial.printf("[%6lu ms] frame <- (%u bytes, passphrase: not logged)\n", millis(), (unsigned)n);
+  } else {
+    logHex("frame <-", d, n);
+  }
   if (n == 0) return;
 
   if (d[0] == kTagMtu) {
@@ -65,6 +75,7 @@ void onFrame(const uint8_t* d, size_t n) {
   if (seq == 0) {
     if (n < 5) return;
     resetRx();
+    gRxSecret = secret;
     gRxExpected = (d[3] << 8) | d[4];
     offset = 5;
     if (gRxExpected > kMaxApdu) {
