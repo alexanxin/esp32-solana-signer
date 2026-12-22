@@ -46,8 +46,8 @@ Checked three ways: Python (BIP39 + SLIP-10), the Rust reference (blueshift-gg/s
 
 Settings → **Post-quantum key** picks which recipe makes the key. **Sigly** (above) is the
 default. **Registry** makes the same key as the
-[pq-key-registry](https://github.com/solana-program/pq-key-registry) tools, so a key you
-register with their CLI is the key Sigly signs with. Pinned from
+[pq-key-registry](https://github.com/solana-program/pq-key-registry) code: from the same
+words, Sigly makes the key that their `derive.rs` makes from the main account's seed. Pinned from
 `clients/keys/src/derive.rs` (`WalletSeed::keygen_seed`) at commit `c9fedb9`, 2026-12-21; the
 recipe is the same at `2230e07`.
 
