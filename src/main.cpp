@@ -165,6 +165,12 @@ void factoryReset() {
 }
 #endif
 
+#ifdef BLEND_C3
+// Unlocking runs Argon2 and the Ed25519 code from loop(): measured on the board, the default
+// 8 KB left only ~1.3 KB spare after one unlock. There is plenty of heap, so give it 12 KB.
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
+#endif
+
 void setup() {
   Serial.begin(115200);
   delay(500);
