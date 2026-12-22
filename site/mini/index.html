@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sigly Mini: a tiny Solana hardware signer on an ESP32-C3</title>
+<meta name="description" content="Sigly Mini is Sigly on the ESP32-C3 SuperMini: a thumb-sized Solana signer with no screen. Passphrase lock, wipe after 5 wrong tries, auto-lock. For small amounts only." />
+<meta name="robots" content="index, follow" />
+<link rel="canonical" href="https://alexanxin.github.io/esp32-solana-signer/mini/" />
+<meta name="theme-color" content="#0a0b0d" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Sigly" />
+<meta property="og:url" content="https://alexanxin.github.io/esp32-solana-signer/mini/" />
+<meta property="og:title" content="Sigly Mini: a tiny Solana hardware signer on an ESP32-C3" />
+<meta property="og:description" content="Sigly without the screen. Locks with a passphrase, wipes after 5 wrong tries, for small amounts." />
+<meta property="og:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../styles.css" />
+<style>
+  :root { --rail: 0px; }
+  .mini-hero { min-height: 0; display: block; padding-top: 112px; }
+  .mini-hero__grid { display: grid; gap: 40px; align-items: center; }
+  .board { width: min(100%, 300px); justify-self: center; }
+  .board svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .preview {
+    margin-top: 28px; padding: 16px 18px; border-radius: 14px;
+    border: 1px solid rgba(232, 181, 131, 0.45); background: rgba(232, 181, 131, 0.07);
+    max-width: 40em; font-size: 15px; line-height: 1.55;
+  }
+  .preview strong { font: 500 12px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: #e8b583; display: block; margin-bottom: 6px; }
+  .steps { list-style: none; margin: 28px 0 0; padding: 0; counter-reset: s; display: grid; gap: 0; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; gap: 4px 12px; padding: 18px 0; border-top: 1px solid var(--line); }
+  .steps li:last-child { border-bottom: 1px solid var(--line); }
+  .steps li::before { content: counter(s, decimal-leading-zero); font: 400 13px/1.9 var(--mono); color: var(--lime); }
+  .steps b { display: block; font-weight: 600; }
+  .steps span { color: rgba(242, 239, 232, 0.8); }
+  .status { margin-top: 32px; display: grid; gap: 14px; }
+  .status__box { padding: 18px 20px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--vault); }
+  .status__box h3 { margin: 0 0 10px; font: 500 12px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+  .status__box--ok h3 { color: var(--lime); }
+  .status__box--todo h3 { color: #e8b583; }
+  .status__box ul { margin: 0; padding-left: 1.1em; color: rgba(242, 239, 232, 0.86); }
+  .status__box li + li { margin-top: 4px; }
+  .cmp { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 28px; }
+  .cmp th, .cmp td { text-align: left; vertical-align: top; padding: 12px 12px 12px 0; border-top: 1px solid var(--line); }
+  .cmp tr:last-child th, .cmp tr:last-child td { border-bottom: 1px solid var(--line); }
+  .cmp thead th { font: 500 12px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); border-top: 0; }
+  .cmp tbody th { width: 28%; font: 400 12px/1.9 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .cmp td { color: rgba(242, 239, 232, 0.86); }
+  @media (min-width: 900px) {
+    .mini-hero__grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 64px; }
+    .status { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 719px) { .cmp tbody th { width: 30%; } .cmp { font-size: 14px; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="wordmark" href="../" aria-label="Sigly, home">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="wordmark__mark">
+      <path d="M12 2.6 20.1 7v10L12 21.4 3.9 17V7Z" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      <path d="M8.6 12.2l2.3 2.3 4.5-4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+    <span>sigly</span>
+  </a>
+  <nav class="topbar__nav" aria-label="Sections">
+    <a href="#lock">The lock</a>
+    <a href="#status">What is tested</a>
+    <a href="#compare">Mini or Sigly</a>
+    <a href="#get">Set up</a>
+  </nav>
+  <a class="btn btn--ghost topbar__cta" href="../">Sigly</a>
+</header>
+
+<main id="main">
+
+  <section class="scene scene--hero mini-hero" id="top">
+    <div class="mini-hero__grid">
+      <div>
+        <p class="eyebrow">Sigly Mini · ESP32-C3 · beta</p>
+        <h1 class="display">Sigly Mini: the thumb-sized signer with no screen.</h1>
+        <p class="lede">Sigly Mini is the same Sigly firmware on a small ESP32-C3 SuperMini board. It is a small, cheap board, and it is seen by Phantom, Jupiter Mobile and Solflare as a Ledger over Bluetooth.</p>
+        <div class="limits" role="note" style="margin-top:24px;max-width:40em">
+          <p class="limits__title">Read this first</p>
+          <ul>
+            <li>It has no screen, so it cannot show you what you sign. You sign blindly and check the amount and address in your wallet app.</li>
+            <li>Use it for small amounts. For real money, use the Sigly with the screen.</li>
+            <li>Not audited. Beta.</li>
+          </ul>
+        </div>
+        <div class="preview" role="note">
+          <strong>In development</strong>
+          The passphrase lock and auto-lock below are built and tested on a real board, but they are not in a Sigly release or in the Tally app release yet. This page says so again wherever it matters.
+        </div>
+      </div>
+
+      <!-- A drawing of the board, not a photo. -->
+      <figure class="board" style="margin:0">
+        <svg viewBox="0 0 240 300" role="img" aria-label="Drawing of a small circuit board with a USB-C port at the bottom and a BOOT button.">
+          <defs>
+            <linearGradient id="pcb" x1="0.1" y1="0" x2="0.9" y2="1">
+              <stop offset="0" stop-color="#1d2128"/><stop offset="1" stop-color="#0d0f13"/>
+            </linearGradient>
+            <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
+              <stop offset="0" stop-color="#e8b583" stop-opacity="0.16"/><stop offset="1" stop-color="#e8b583" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <ellipse cx="120" cy="150" rx="150" ry="150" fill="url(#glow)"/>
+          <rect x="52" y="14" width="136" height="272" rx="14" fill="url(#pcb)" stroke="#e8b583" stroke-opacity="0.45" stroke-width="1.4"/>
+          <g fill="#05060a" stroke="#2a2d33" stroke-width="1">
+            <rect x="88" y="236" width="64" height="40" rx="6"/>
+          </g>
+          <rect x="98" y="248" width="44" height="16" rx="8" fill="none" stroke="#6b7078" stroke-width="1.2"/>
+          <rect x="82" y="46" width="76" height="76" rx="6" fill="#0a0b0d" stroke="#2a2d33"/>
+          <text x="120" y="88" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="11" fill="#8a8f98" letter-spacing="1">ESP32-C3</text>
+          <g stroke="#2a2d33" stroke-width="2" stroke-linecap="round">
+            <path d="M64 56v10M64 76v10M64 96v10M64 116v10M64 136v10M176 56v10M176 76v10M176 96v10M176 116v10M176 136v10"/>
+          </g>
+          <circle cx="154" cy="172" r="9" fill="#0a0b0d" stroke="#a3e635" stroke-width="1.6"/>
+          <circle cx="154" cy="172" r="3" fill="#a3e635"/>
+          <text x="154" y="198" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">BOOT</text>
+          <circle cx="86" cy="172" r="3.2" fill="#8ab4ff" opacity="0.8"/>
+          <text x="86" y="198" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">LED</text>
+        </svg>
+        <figcaption style="text-align:center">One button: BOOT is your “yes”</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="scene" id="use" aria-labelledby="use-title">
+    <div class="scene__col">
+      <p class="kicker">01 — Using it</p>
+      <h2 class="title" id="use-title">Unlock, use your wallet as usual, press the button.</h2>
+      <p>Think of a hotel safe. You open it once, you use it, and it locks itself again. The Mini works the same way.</p>
+      <ol class="steps">
+        <li><div><b>Unlock it in Tally.</b><span>Type your passphrase in the Tally app. The Mini opens in about five and a half seconds. That wait is on purpose: it makes guessing slow.</span></div></li>
+        <li><div><b>Use Phantom or Jupiter as usual.</b><span>Pick Sigly as your hardware wallet and start a transaction.</span></div></li>
+        <li><div><b>Check it in your wallet, then press BOOT.</b><span>You have 30 seconds. If you do nothing, the transaction is refused.</span></div></li>
+      </ol>
+      <p style="margin-top:20px">If the Mini is locked when you start in Phantom, Phantom only shows its own “locked” message. Open Tally, unlock, then go back and try again. The unlock screen cannot appear inside Phantom, because Phantom is not our app.</p>
+    </div>
+  </section>
+
+  <section class="scene" id="lock" aria-labelledby="lock-title">
+    <div class="scene__col">
+      <p class="kicker">02 — The lock</p>
+      <h2 class="title" id="lock-title">A stolen Mini is a locked Mini.</h2>
+      <p>Without a lock, anyone holding the board could pair a phone and sign. With a passphrase, a thief gets nothing without it.</p>
+      <dl class="facts">
+        <div><dt>Passphrase</dt><dd>8 to 64 characters. Four random words is a good choice. A long one is your real protection.</dd></div>
+        <div><dt>Wrong tries</dt><dd>5 wrong tries erase the board. The try is counted before it is checked, so pulling the power cannot hide a guess. Your 24 recovery words bring the wallet back.</dd></div>
+        <div><dt>Auto-lock</dt><dd>It locks again after your last signature. You choose 1, 2, 5 or 10 minutes. The default is 5, and there is no “off”. Each signature restarts the countdown.</dd></div>
+        <div><dt>Power loss</dt><dd>Unplug it and it is locked.</dd></div>
+        <div><dt>When locked</dt><dd>Wallets get the answer a locked Ledger gives, and a new phone cannot be paired. The key is only stored scrambled.</dd></div>
+        <div><dt>New boards</dt><dd>Setup asks for the passphrase first, so a new Mini never starts as an open wallet.</dd></div>
+      </dl>
+      <div class="preview" role="note">
+        <strong>Not released yet</strong>
+        The lock is in firmware pull request 58 and the Tally unlock screen is in Tally pull request 42. Both are still drafts. Until they ship, a Mini from a release has no passphrase and is an open wallet.
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="status" aria-labelledby="status-title">
+    <div class="scene__col">
+      <p class="kicker">03 — What is tested</p>
+      <h2 class="title" id="status-title">What works, and what we have not checked yet.</h2>
+      <p>On 22 December 2026, on a real Mini and a real phone.</p>
+      <div class="status">
+        <div class="status__box status__box--ok">
+          <h3>Tested on the board</h3>
+          <ul>
+            <li>Lock and unlock over Bluetooth, with the passphrase.</li>
+            <li>Auto-lock: a 1-minute lock fires, and Tally shows the lock by itself.</li>
+            <li>Phantom and Jupiter connect and work once the Mini is unlocked.</li>
+            <li>A 0.01 SOL send on devnet, signed by the Mini and finalized.</li>
+          </ul>
+        </div>
+        <div class="status__box status__box--todo">
+          <h3>Not confirmed yet</h3>
+          <ul>
+            <li>Unlocking with only a fingerprint (it is off by default).</li>
+            <li>Signing a transaction from inside Phantom.</li>
+            <li>Setting the wallet up again from the USB page after a wipe.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="compare" aria-labelledby="cmp-title">
+    <div class="scene__col">
+      <p class="kicker">04 — Mini or Sigly</p>
+      <h2 class="title" id="cmp-title">Which one should you pick?</h2>
+      <p>If you can afford the screen, take it. The Mini is for trying Sigly out, or for small everyday amounts.</p>
+      <table class="cmp">
+        <thead><tr><th></th><th scope="col">Sigly Mini</th><th scope="col">Sigly</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Board</th><td>ESP32-C3 SuperMini</td><td>ESP32 with a 2.8" touchscreen</td></tr>
+          <tr><th scope="row">See what you sign</th><td>No. You check in your wallet app.</td><td>Yes, on its own screen.</td></tr>
+          <tr><th scope="row">Approve</th><td>Press BOOT</td><td>Press and hold on the screen</td></tr>
+          <tr><th scope="row">Lock</th><td>Passphrase, in Tally</td><td>PIN on the board</td></tr>
+          <tr><th scope="row">Wrong tries</th><td>5, then it wipes</td><td>3, then it wipes</td></tr>
+          <tr><th scope="row">Best for</th><td>Small amounts, trying it out</td><td>Real money</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="scene" id="get" aria-labelledby="get-title">
+    <div class="scene__col">
+      <p class="kicker">05 — Set up</p>
+      <h2 class="title" id="get-title">Flash it, write down 24 words, pair your phone.</h2>
+      <p>The full guide has every step: flashing a release, making your wallet over USB, pairing, the lock and starting over. It also covers optional flash encryption for people who like to experiment.</p>
+      <div class="actions">
+        <a class="btn" href="https://github.com/alexanxin/esp32-solana-signer/blob/main/docs/c3.md">Read the Sigly Mini guide</a>
+        <a class="btn btn--ghost" href="https://github.com/alexanxin/esp32-solana-signer/releases">Releases</a>
+      </div>
+      <p class="note" style="margin-top:18px">Only flash firmware from the Releases page. Never install firmware someone sent you.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot__grid">
+    <p class="foot__claim">A wallet you actually look at.</p>
+    <div>
+      <p>Beta. The Mini cannot show what you sign. Keep only what you could afford to lose on it.</p>
+    </div>
+    <div>
+      <p>Not affiliated with Ledger, Phantom, Jupiter or Solflare.</p>
+      <p class="foot__links">
+        <a href="../">Sigly</a>
+        <a href="mailto:aleksandar@lll.mk">aleksandar@lll.mk</a>
+        <a href="https://github.com/alexanxin/esp32-solana-signer">GitHub</a>
+      </p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
