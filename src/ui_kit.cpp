@@ -258,6 +258,29 @@ void brightnessRow(lv_obj_t* scr, int y) {
   lv_obj_add_event_cb(slider, onBrightness, LV_EVENT_RELEASED, nullptr);
 }
 
+void brightnessRowCompact(lv_obj_t* scr, int y) {
+  lv_obj_t* row = box(scr, 8, y, 224, 44, kCard, 8);
+  lv_obj_t* l = text(row, "Brightness", &inter_12_bold, kText, 0, 0);
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
+  gBrightValue = text(row, "", &inter_12, kMuted, 0, 0);
+  lv_label_set_text_fmt(gBrightValue, "%d%%", backlightPercent());
+  lv_obj_align(gBrightValue, LV_ALIGN_LEFT_MID, 84, 0);
+
+  lv_obj_t* slider = lv_slider_create(row);
+  lv_obj_set_size(slider, 80, 8);  // clear of "100%", the knob inside the row
+  lv_obj_align(slider, LV_ALIGN_RIGHT_MID, -18, 0);
+  lv_slider_set_range(slider, 10, 100);
+  lv_slider_set_value(slider, backlightPercent(), LV_ANIM_OFF);
+  lv_obj_set_ext_click_area(slider, 16);
+  lv_obj_set_style_bg_color(slider, kTrack, LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(slider, kLime, LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(slider, kLime, LV_PART_KNOB);
+  lv_obj_set_style_pad_all(slider, 6, LV_PART_KNOB);
+  lv_obj_add_event_cb(slider, onBrightness, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_event_cb(slider, onBrightness, LV_EVENT_RELEASED, nullptr);
+}
+
 // "Status light   [Off] [Dim] [On]": three pills, the chosen one filled. A tap saves at once.
 static lv_obj_t* gLedPills[3];
 

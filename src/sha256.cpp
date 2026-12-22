@@ -78,3 +78,34 @@ void sha256Final(Sha256* s, uint8_t out[32]) {
     out[4 * i + 3] = s->state[i];
   }
 }
+
+void hmacSha256(const uint8_t* key, size_t keyLen, const uint8_t* data, size_t dataLen,
+                uint8_t out[32]) {
+  uint8_t k[64] = {0};
+  Sha256 h;
+  if (keyLen > 64) {  // a long key is hashed first
+    sha256Init(&h);
+    sha256Update(&h, key, keyLen);
+    sha256Final(&h, k);
+  } else {
+    for (size_t i = 0; i < keyLen; i++) k[i] = key[i];
+  }
+  uint8_t pad[64], inner[32];
+  for (int i = 0; i < 64; i++) pad[i] = k[i] ^ 0x36;
+  sha256Init(&h);
+  sha256Update(&h, pad, 64);
+  sha256Update(&h, data, dataLen);
+  sha256Final(&h, inner);
+  for (int i = 0; i < 64; i++) pad[i] = k[i] ^ 0x5c;
+  sha256Init(&h);
+  sha256Update(&h, pad, 64);
+  sha256Update(&h, inner, 32);
+  sha256Final(&h, out);
+  // The key may be secret (the HKDF's PRK is): clear the copies.
+  volatile uint8_t* v = k;
+  for (int i = 0; i < 64; i++) v[i] = 0;
+  v = pad;
+  for (int i = 0; i < 64; i++) v[i] = 0;
+  v = inner;
+  for (int i = 0; i < 32; i++) v[i] = 0;
+}

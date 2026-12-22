@@ -50,6 +50,8 @@ void settingsRow(lv_obj_t* scr, int y, const char* label, const char* value);
 lv_obj_t* tapRow(lv_obj_t* scr, int y, const char* label, const char* value, lv_event_cb_t cb);
 void ledRow(lv_obj_t* scr, int y);  // "Status light  Off / Dim / On" (the RGB LED), saved at once
 void brightnessRow(lv_obj_t* scr, int y);  // "Brightness 70%" + slider, saved on release
+// The same in one 44 px row: "Brightness  70%  [slider]" (the Signer's Settings, to fit).
+void brightnessRowCompact(lv_obj_t* scr, int y);
 // QR + grouped address + "trust this screen". top = y of the QR frame; qrSize in pixels.
 // The Dashboard's Receive tab uses a smaller QR so everything fits above the tab bar.
 void addressBlock(lv_obj_t* scr, const char* addr, int top = 48, int qrSize = 124);

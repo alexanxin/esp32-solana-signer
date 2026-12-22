@@ -42,6 +42,60 @@ address    9p5aCeWu5kbPpKeK5rzMgMc7ysYNA56QgK7f9pce1EVm (bump 254)
 Checked three ways: Python (BIP39 + SLIP-10), the Rust reference (blueshift-gg/solana-sdk rev
 68650ae, `MlDsa44Keypair::from_seed(seed32)`), and the firmware's own code (`test/test_mldsa`).
 
+## Second recipe (option): the pq-key-registry key
+
+Settings → **Post-quantum key** picks which recipe makes the key. **Sigly** (above) is the
+default. **Registry** makes the same key as the
+[pq-key-registry](https://github.com/solana-program/pq-key-registry) code: from the same
+words, Sigly makes the key that their `derive.rs` makes from the main account's seed. Pinned from
+`clients/keys/src/derive.rs` (`WalletSeed::keygen_seed`) at commit `c9fedb9`, 2026-12-21; the
+recipe is the same at `2230e07`.
+
+| Step | What |
+|---|---|
+| wallet | SLIP-10 Ed25519 key at **m/44'/501'/0'/0'**: the main Solana account's 32-byte seed (the first half of a Solana keypair file) |
+| PRK | HKDF-Extract: HMAC-SHA256(salt = tag("solana-pq-key-registry/v1/master"), wallet) |
+| xi | HKDF-Expand(PRK, info = tag("solana-pq-key-registry/v1/keygen") &#124;&#124; `01 01`, L = 32): HMAC-SHA256(PRK, info &#124;&#124; 0x01) |
+| key pair | ML-DSA.KeyGen_internal(xi): xi goes in as is, no extra sha256 |
+| address | the same typed-signer address as above, from the public key |
+
+`tag(t)` = one length byte, then `t` (both tags are 32 bytes, so `0x20`). `01 01` is the scheme
+id of ML-DSA-44, 0x0101, as a little-endian u16.
+
+**The trade-off.** The registry key comes from the main account's key. Anyone who has that key
+can make the post-quantum key too: an "export private key" in Phantom, Solflare or any other
+wallet, a keypair file on a laptop, a leaked backup of that one key. With the Sigly recipe that
+export gives nothing away, because the post-quantum key sits on its own path (759'). Pick
+Registry only if you need the registry tools to make the same key, and never export this
+wallet's main key.
+
+Other things to know:
+
+- The two recipes give different keys, so **different post-quantum addresses**. Switching does
+  not move coins: what sits at the other address stays there, and switching back reaches it.
+- The setting is one for the whole board, not one per wallet slot. A per-slot value in flash
+  would show which slots are in use.
+- It is saved in flash (`ui` / `pqrecipe`, 0 = Sigly, 1 = Registry) and read at boot. The C3
+  has no screen to change it and always uses the default unless that value is set.
+- Changing it while a wallet waits between E0 42 and E0 43 makes E0 43 refuse the message: its
+  fee payer is the old address.
+
+### Test vector, registry recipe (the same public test phrase)
+
+```
+wallet     37df573b3ac4ad5b522e064e25b63ea16bcbe79d449e81a0268d1047948bb445
+           (main account HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk)
+xi         83dafc82a3a092092140c37bfec9c33c76c51a7107335ef25a25753eb87e880c
+sha256(pk) f3a83cc9abc7795d49bafc3b31059142369eaa5b52f57abd379d4c7b99d0cf98
+address    HCDKcvuoJhLb2DyowXAn22emRBSsnnFEkmf7fzr8Rcn5 (bump 255)
+```
+
+Checked against: the registry's own Rust code at `c9fedb9` (`WalletSeed::new(wallet)
+.keygen_seed(MlDsa44)`, then `RustCryptoBackend::keypair_from_seed`), which gives the xi and
+sha256(pk) above; Python (`hmac`/`hashlib`) for the HKDF and the address; and the firmware
+(`test/test_mldsa`). The firmware also passes the registry's own pinned vector
+(`WalletSeed::new([7; 32])` → xi `08b6f1f2…c68f`) and RFC 5869 test case 1.
+
 ## Commands (our own, CLA E0; the Ledger Solana app has nothing at 0x42/0x43)
 
 - **E0 42**: answer = public key (1,312) | bump (1) | address (32).

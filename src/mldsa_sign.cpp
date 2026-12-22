@@ -35,10 +35,11 @@ extern "C" int randombytes(uint8_t* out, size_t n) {
 }
 #endif
 
-bool mldsaWalletSeed(uint8_t seed32[32]) {
+bool mldsaWalletSeed(uint8_t seed32[32], MlDsaRecipe recipe) {
   if (!hasSeed()) return false;
   const uint32_t path[5] = {44, 501, 0, 0, kMlDsaPathIndex};  // all hardened (deriveKey adds ')
-  deriveKey(path, 5, seed32);
+  // Registry: the main account's own key, the first four levels of the same path.
+  deriveKey(path, recipe == MlDsaRecipe::kRegistry ? 4 : 5, seed32);
   return true;
 }
 
@@ -51,10 +52,36 @@ void mldsaXi(const uint8_t seed32[32], uint8_t xi[32]) {
   sha256Final(&h, xi);
 }
 
+// HKDF-SHA256 (RFC 5869) with L = 32: one Extract and a single Expand block.
+void mldsaRegistryXi(const uint8_t wallet[32], uint8_t xi[32]) {
+  static const char kSalt[] = "solana-pq-key-registry/v1/master";
+  static const char kInfo[] = "solana-pq-key-registry/v1/keygen";
+  static_assert(sizeof kSalt - 1 < 256 && sizeof kInfo - 1 < 256, "tag length is one byte");
+  uint8_t salt[1 + sizeof kSalt - 1];
+  salt[0] = sizeof kSalt - 1;
+  memcpy(salt + 1, kSalt, sizeof kSalt - 1);
+  uint8_t prk[32];
+  hmacSha256(salt, sizeof salt, wallet, 32, prk);
+  // info = tag(INFO) || scheme id 0x0101 as u16 little-endian, then HKDF's block counter 0x01
+  uint8_t info[1 + sizeof kInfo - 1 + 2 + 1];
+  info[0] = sizeof kInfo - 1;
+  memcpy(info + 1, kInfo, sizeof kInfo - 1);
+  const uint16_t kSchemeMlDsa44 = 0x0101;
+  info[sizeof info - 3] = kSchemeMlDsa44 & 0xff;
+  info[sizeof info - 2] = kSchemeMlDsa44 >> 8;
+  info[sizeof info - 1] = 0x01;
+  hmacSha256(prk, sizeof prk, info, sizeof info, xi);
+  wipe(prk, sizeof prk);
+}
+
 bool mldsaKeyPair(const uint8_t seed32[32], uint8_t publicKey[kMlDsaPublicKeySize],
-                  uint8_t secretKey[kMlDsaSecretKeySize]) {
+                  uint8_t secretKey[kMlDsaSecretKeySize], MlDsaRecipe recipe) {
   uint8_t xi[32];
-  mldsaXi(seed32, xi);
+  if (recipe == MlDsaRecipe::kRegistry) {
+    mldsaRegistryXi(seed32, xi);
+  } else {
+    mldsaXi(seed32, xi);
+  }
   int rc = mldsa_keypair_internal(publicKey, secretKey, xi);
   wipe(xi, sizeof xi);
   return rc == 0;
@@ -112,12 +139,14 @@ struct Job {
   uint8_t* address;    // public key request: 32 bytes
   uint8_t* bump;
   uint8_t* typedSig;   // sign request: 3734 bytes
+  MlDsaRecipe recipe;  // read once by the asking task, so the helper task never changes it
   volatile bool done;
   bool ok;
 };
 
 MlDsaStats gStats;
 void (*gWaitHook)() = nullptr;
+MlDsaRecipe gRecipe = MlDsaRecipe::kSigly;
 
 uint32_t nowMs() {
 #ifdef ARDUINO
@@ -136,9 +165,9 @@ void runJob(Job* job) {
   uint8_t* pk = job->typedSig ? job->typedSig + 2 : job->publicKey;
   uint8_t addr[32], bump = 0;
   gStats = MlDsaStats{};
-  if (sk && mldsaWalletSeed(seed32)) {
+  if (sk && mldsaWalletSeed(seed32, job->recipe)) {
     uint32_t t0 = nowMs();
-    ok = mldsaKeyPair(seed32, pk, sk) && typedSignerAddress(pk, addr, &bump);
+    ok = mldsaKeyPair(seed32, pk, sk, job->recipe) && typedSignerAddress(pk, addr, &bump);
     gStats.keygenMs = nowMs() - t0;
     if (ok && job->typedSig) {
       uint32_t t1 = nowMs();
@@ -163,6 +192,10 @@ void runJob(Job* job) {
 }  // namespace
 
 const MlDsaStats& mldsaLastStats() { return gStats; }
+void setMlDsaRecipe(MlDsaRecipe recipe) {
+  gRecipe = recipe == MlDsaRecipe::kRegistry ? MlDsaRecipe::kRegistry : MlDsaRecipe::kSigly;
+}
+MlDsaRecipe mldsaRecipe() { return gRecipe; }
 void setMlDsaWaitHook(void (*hook)()) { gWaitHook = hook; }
 
 #ifdef ARDUINO
@@ -205,11 +238,11 @@ static bool runInBigTask(Job* job) {  // computer tests: plenty of stack already
 
 bool mldsaWalletPublicKey(uint8_t publicKey[kMlDsaPublicKeySize], uint8_t address[32],
                           uint8_t* bump) {
-  Job job = {nullptr, 0, publicKey, address, bump, nullptr, false, false};
+  Job job = {nullptr, 0, publicKey, address, bump, nullptr, gRecipe, false, false};
   return runInBigTask(&job);
 }
 
 bool mldsaWalletSign(const uint8_t* message, size_t len, uint8_t typedSignature[kTypedSignatureSize]) {
-  Job job = {message, len, nullptr, nullptr, nullptr, typedSignature, false, false};
+  Job job = {message, len, nullptr, nullptr, nullptr, typedSignature, gRecipe, false, false};
   return runInBigTask(&job);
 }

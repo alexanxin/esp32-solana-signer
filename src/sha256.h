@@ -14,3 +14,7 @@ struct Sha256 {
 void sha256Init(Sha256* s);
 void sha256Update(Sha256* s, const void* data, size_t len);
 void sha256Final(Sha256* s, uint8_t out[32]);
+
+// HMAC-SHA256 (RFC 2104). Used for the registry's HKDF key recipe (mldsa_sign.cpp).
+void hmacSha256(const uint8_t* key, size_t keyLen, const uint8_t* data, size_t dataLen,
+                uint8_t out[32]);
