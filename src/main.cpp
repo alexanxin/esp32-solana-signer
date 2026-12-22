@@ -14,6 +14,7 @@
 #include "log.h"
 #include "falcon_sign.h"
 #include "mldsa_sign.h"
+#include "pq_recipe.h"
 #ifdef BLEND_CYD
 #include <esp_bt.h>  // esp_bt_controller_mem_release()
 
@@ -102,6 +103,7 @@ void setup() {
   pinMode(kBlueLed, OUTPUT);
   digitalWrite(kBlueLed, HIGH);  // off
 #endif
+  pqRecipeBegin();  // which post-quantum key recipe E0 42/43 use (Settings, default Sigly)
   bleTransportBegin(DEVICE_NAME);
 
   // After Bluetooth is on, so the random generator has radio noise to work with.

@@ -23,6 +23,21 @@
 //
 // The key is made again for every request and wiped right after: it never stays in RAM,
 // and a locked Sigly (no seed) can't make it at all.
+//
+// A second recipe, chosen in Settings ("Post-quantum key"), makes the same key the
+// pq-key-registry tools make (solana-program/pq-key-registry, clients/keys/src/derive.rs,
+// checked at c9fedb9):
+//
+//   wallet = SLIP-10 Ed25519 key at m/44'/501'/0'/0' (the main Solana account's 32-byte seed)
+//   prk    = HMAC-SHA256(key = tag("solana-pq-key-registry/v1/master"), wallet)  HKDF-Extract
+//   xi     = HMAC-SHA256(prk, tag("solana-pq-key-registry/v1/keygen") || 01 01 || 0x01)
+//                                                       HKDF-Expand, L = 32, scheme 0x0101 LE
+//   pk, sk = ML-DSA.KeyGen_internal(xi)                  (xi used as is, no extra hash)
+//   tag(t) = one length byte || t
+//
+// The trade-off: anyone who has the main account's private key (an "export private key" in
+// any wallet app) can also make this post-quantum key. The Sigly recipe stays the default.
+// Each recipe gives a different key, so a different post-quantum address.
 
 constexpr size_t kMlDsaPublicKeySize = 1312;
 constexpr size_t kMlDsaSecretKeySize = 2560;
@@ -31,13 +46,21 @@ constexpr size_t kMlDsaSignatureSize = 2420;
 constexpr size_t kTypedSignatureSize = 2 + kMlDsaPublicKeySize + kMlDsaSignatureSize;  // 3734
 constexpr uint32_t kMlDsaPathIndex = 759;
 
+enum class MlDsaRecipe : uint8_t {
+  kSigly = 0,     // m/44'/501'/0'/0'/759', then sha256 (the default)
+  kRegistry = 1,  // m/44'/501'/0'/0', then HKDF-SHA256 (pq-key-registry)
+};
+
 // --- Plain steps (unit-tested on the computer) ---
 
 // seed32 from the unlocked wallet. False when locked.
-bool mldsaWalletSeed(uint8_t seed32[32]);
-void mldsaXi(const uint8_t seed32[32], uint8_t xi[32]);
+// The recipe's 32-byte input key from the unlocked wallet. False when locked.
+bool mldsaWalletSeed(uint8_t seed32[32], MlDsaRecipe recipe = MlDsaRecipe::kSigly);
+void mldsaXi(const uint8_t seed32[32], uint8_t xi[32]);          // Sigly recipe
+void mldsaRegistryXi(const uint8_t wallet[32], uint8_t xi[32]);  // registry recipe (HKDF)
 bool mldsaKeyPair(const uint8_t seed32[32], uint8_t publicKey[kMlDsaPublicKeySize],
-                  uint8_t secretKey[kMlDsaSecretKeySize]);
+                  uint8_t secretKey[kMlDsaSecretKeySize],
+                  MlDsaRecipe recipe = MlDsaRecipe::kSigly);
 // False only if no bump works (never happens in practice).
 bool typedSignerAddress(const uint8_t publicKey[kMlDsaPublicKeySize], uint8_t address[32],
                         uint8_t* bump);
@@ -49,6 +72,11 @@ bool mldsaVerifyWithContext(const uint8_t publicKey[kMlDsaPublicKeySize], const 
                             const uint8_t signature[kMlDsaSignatureSize]);
 
 // --- The wallet's own key (on the board: in a helper task with a big stack) ---
+
+// Which recipe E0 42 and E0 43 use. RAM only: the saved choice lives in pq_recipe.cpp, which
+// calls this at boot and when Settings changes it. Default: kSigly.
+void setMlDsaRecipe(MlDsaRecipe recipe);
+MlDsaRecipe mldsaRecipe();
 
 // Public key, address and bump of the unlocked wallet. False when locked.
 bool mldsaWalletPublicKey(uint8_t publicKey[kMlDsaPublicKeySize], uint8_t address[32],

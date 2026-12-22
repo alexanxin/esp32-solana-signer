@@ -26,6 +26,7 @@
 #include "pin_screen.h"
 #include "pin_vault.h"
 #include "portfolio.h"
+#include "pq_recipe.h"
 #include "rgb_led.h"
 #include "seed_store.h"
 #include "tx_decode.h"
@@ -83,7 +84,7 @@ bool gAwaitingSig = false;    // approved, "Signing..." up, receipt follows with
 uint32_t gApprovedAt = 0;
 
 // Signer idle screen and its little sub-screens.
-enum Nav { kNavNone, kNavIdle, kNavReceive, kNavSettings, kNavWallets };
+enum Nav { kNavNone, kNavIdle, kNavReceive, kNavSettings, kNavWallets, kNavPqKey };
 Nav gNav = kNavNone;          // set by buttons, acted on in uiService (never delete inside an event)
 bool gIdleOpen = false;
 int gShownConnected = -1;     // what the pill shows now: -1 unknown, 0 waiting, 1 connected
@@ -688,6 +689,7 @@ void onSettings(lv_event_t*) { gNav = kNavSettings; }
 void onBack(lv_event_t*) { gNav = kNavIdle; }
 void onWallets(lv_event_t*) { gNav = kNavWallets; }
 void onBackToSettings(lv_event_t*) { gNav = kNavSettings; }
+void onPqKey(lv_event_t*) { gNav = kNavPqKey; }
 
 // Screens other than the idle one call this first, so stale pointers are never used.
 void leaveIdle() {
@@ -835,19 +837,45 @@ void onLockTap(lv_event_t*) {
   showLockValue();
 }
 
+// "Post-quantum key": which recipe makes the ML-DSA-44 key (pq_recipe.h). Two choices; the
+// chosen one is lime. A tap saves at once and redraws.
+void onPqChoice(lv_event_t* e) {
+  setPqRecipe((MlDsaRecipe)(intptr_t)lv_event_get_user_data(e));
+  gNav = kNavPqKey;  // redraw with the new choice
+}
+lv_obj_t* pqChoice(lv_obj_t* scr, int y, const char* label, bool chosen, MlDsaRecipe r) {
+  lv_obj_t* b = lv_button_create(scr);
+  lv_obj_set_pos(b, 16, y);
+  lv_obj_set_size(b, 208, 44);
+  lv_obj_set_style_pad_all(b, 0, 0);
+  lv_obj_set_style_bg_color(b, chosen ? kLime : kCard, 0);
+  lv_obj_set_style_radius(b, 22, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_center(text(b, label, &inter_16_semibold, chosen ? kGround : kText, 0, 0));
+  lv_obj_add_event_cb(b, onPqChoice, LV_EVENT_CLICKED, (void*)(intptr_t)r);
+  return b;
+}
+
+void showPqKey();  // below, after centeredText
+
 void showSettings() {
   leaveIdle();
   lv_obj_t* scr = newScreen();
   backHeader(scr, "Settings", onBack);
-  settingsRow(scr, 48, "Device name", gDeviceName);
+  // Six 44 px rows, 2 px apart, from just under the header to 2 px above the bottom.
+  settingsRow(scr, 44, "Device name", gDeviceName);
   // Auto-lock: each tap picks the next time (1 -> 2 -> 5 -> 10 -> 1 min). The network row
   // that was here went: the wallet picks the network (README "Networks").
-  lockRowValue = tapRow(scr, 94, "Auto-lock", "", onLockTap);
+  lockRowValue = tapRow(scr, 90, "Auto-lock", "", onLockTap);
   showLockValue();
   // Backup moved into the Wallets screen, to make room.
-  tapRow(scr, 140, "Wallets", "3 slots  " LV_SYMBOL_RIGHT, onWallets);
-  blindSigningRow(scr, 186);
-  brightnessRow(scr, 236);
+  tapRow(scr, 136, "Wallets", "3 slots  " LV_SYMBOL_RIGHT, onWallets);
+  blindSigningRow(scr, 182);
+  tapRow(scr, 228, "Post-quantum key",
+         pqRecipe() == MlDsaRecipe::kRegistry ? "Registry  " LV_SYMBOL_RIGHT
+                                              : "Sigly  " LV_SYMBOL_RIGHT,
+         onPqKey);
+  brightnessRowCompact(scr, 274);  // one line, to make room for the row above
   loadAndDropOld(scr);
 }
 
@@ -1734,6 +1762,25 @@ void showWallets() {
   loadAndDropOld(scr);
 }
 
+void showPqKey() {
+  leaveIdle();
+  lv_obj_t* scr = newScreen();
+  backHeader(scr, "Post-quantum key", onBackToSettings);
+  bool registry = pqRecipe() == MlDsaRecipe::kRegistry;
+  // Text heights at 208 px wide (inter_12, ~15 px a line): 2, then 3-4, then 2 lines.
+  centeredText(scr, "Which recipe makes your ML-DSA-44 key.", &inter_12, kMuted, 52);
+  pqChoice(scr, 92, "Sigly (default)", !registry, MlDsaRecipe::kSigly);
+  pqChoice(scr, 144, "Registry", registry, MlDsaRecipe::kRegistry);
+  centeredText(scr, registry ? "Registry: the key the pq-key-registry tools make. Anyone who "
+                               "exports this wallet's Solana private key can make it too."
+                             : "Sigly: a path of its own. Exporting this wallet's Solana "
+                               "private key never gives it away.",
+               &inter_12, registry ? kAmber : kMuted, 200);
+  centeredText(scr, "Each recipe has its own address. Coins at the other one stay there.",
+               &inter_12, kMuted, 272);
+  loadAndDropOld(scr);
+}
+
 void showSlotChoice() {
   wipe(gPassphrase, sizeof gPassphrase);  // back here = start this slot over
   lv_obj_t* scr = setupScreen();
@@ -1987,6 +2034,7 @@ void uiService() {
     if (go == kNavReceive) showReceive();
     if (go == kNavSettings) showSettings();
     if (go == kNavWallets) showWallets();
+    if (go == kNavPqKey) showPqKey();
   }
   if (gPinSubmit) handlePinSubmit();
   servicePairing();

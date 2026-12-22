@@ -40,6 +40,21 @@ static const char kMsg[] =
     "026b3ee6723dca660eccb51bf553aae9ede369bab9000000000000000000000000000000000000000000"
     "0000000000000000000000102700000000010002020c0000010200000040420f0000000000";
 
+static const size_t kMsgPayerOffset = 42;  // account 0, the fee payer, in kMsg
+
+// The registry recipe on the same test phrase (also in docs/post-quantum.md):
+//   wallet = SLIP-10 m/44'/501'/0'/0' (the main account; address HAgk14Jp...)
+//   xi     = HKDF-SHA256(salt = tag(".../master"), wallet, info = tag(".../keygen") || 01 01)
+// kRegAddress and kRegBump: Python, from the Rust public key (the curve test as above).
+// kRegXi and kRegPkHash come from the registry's Rust code (c9fedb9) run on kRegWallet.
+static const char kRegWallet[] = "37df573b3ac4ad5b522e064e25b63ea16bcbe79d449e81a0268d1047948bb445";
+static const char kRegXi[] = "83dafc82a3a092092140c37bfec9c33c76c51a7107335ef25a25753eb87e880c";
+static const char kRegPkHash[] = "f3a83cc9abc7795d49bafc3b31059142369eaa5b52f57abd379d4c7b99d0cf98";
+static const char kRegAddress[] = "f09a4fa77b35e07abd8aca4c2e2720c61a527c4a684c7018750af9fc94193632";
+static const uint8_t kRegBump = 255;
+// The registry's own test: WalletSeed::new([7; 32]).keygen_seed(MlDsa44)
+static const char kRegXiSeven[] = "08b6f1f28d374e1fe3a181dd5f7cb8bae246d21990ed2b8adf80754a6dddc68f";
+
 static size_t fromHex(const char* hex, uint8_t* out) {
   size_t n = strlen(hex) / 2;
   for (size_t i = 0; i < n; i++) {
@@ -55,6 +70,7 @@ static bool approve(const uint8_t*, size_t) { return gYes; }
 
 void setUp() {
   setSeed(kTestSeed);
+  setMlDsaRecipe(MlDsaRecipe::kSigly);  // the default; the registry tests switch it
   gYes = true;
   setPqApprovalCallback(approve);
 }
@@ -115,6 +131,95 @@ static void test_vector_seed_xi_key_address() {
   TEST_ASSERT_EQUAL_UINT8(kBump, bump);
   free(pk);
   free(sk);
+}
+
+static size_t sendSign(const uint8_t* msg, size_t len, size_t part, uint8_t* out, size_t cap);
+
+// ---- The registry recipe (pq-key-registry, clients/keys/src/derive.rs at c9fedb9) ----
+
+// HMAC-SHA256 itself: RFC 5869 test case 1 (HKDF-SHA256, L = 42; the first 32 bytes are T(1)).
+static void test_hmac_sha256_rfc5869_case1() {
+  uint8_t ikm[22], salt[13], info[10 + 1], prk[32], t1[32], want[32];
+  memset(ikm, 0x0b, sizeof ikm);
+  for (int i = 0; i < 13; i++) salt[i] = (uint8_t)i;
+  for (int i = 0; i < 10; i++) info[i] = (uint8_t)(0xf0 + i);
+  info[10] = 0x01;
+  hmacSha256(salt, sizeof salt, ikm, sizeof ikm, prk);
+  fromHex("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5", want);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, prk, 32);
+  hmacSha256(prk, sizeof prk, info, sizeof info, t1);
+  fromHex("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf", want);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, t1, 32);
+}
+
+// The registry's own pinned vector: WalletSeed::new([7; 32]).keygen_seed(MlDsa44).
+static void test_registry_xi_matches_their_vector() {
+  uint8_t wallet[32], xi[32], want[32];
+  memset(wallet, 7, sizeof wallet);
+  mldsaRegistryXi(wallet, xi);
+  fromHex(kRegXiSeven, want);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, xi, 32);
+}
+
+// The test phrase through the registry recipe, checked against their Rust code
+// (WalletSeed::new(main account seed) -> keygen_seed -> RustCryptoBackend::keypair_from_seed).
+static void test_registry_vector_seed_xi_key_address() {
+  uint8_t wallet[32], want[32], xi[32];
+  TEST_ASSERT_TRUE(mldsaWalletSeed(wallet, MlDsaRecipe::kRegistry));
+  fromHex(kRegWallet, want);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, wallet, 32);  // the main account at m/44'/501'/0'/0'
+  mldsaRegistryXi(wallet, xi);
+  fromHex(kRegXi, want);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, xi, 32);
+
+  uint8_t* pk = (uint8_t*)malloc(kMlDsaPublicKeySize);
+  uint8_t* sk = (uint8_t*)malloc(kMlDsaSecretKeySize);
+  TEST_ASSERT_TRUE(mldsaKeyPair(wallet, pk, sk, MlDsaRecipe::kRegistry));
+  uint8_t hash[32];
+  Sha256 h;
+  sha256Init(&h);
+  sha256Update(&h, pk, kMlDsaPublicKeySize);
+  sha256Final(&h, hash);
+  fromHex(kRegPkHash, want);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, hash, 32);  // same key as the registry's Rust code
+
+  uint8_t addr[32], bump = 0;
+  TEST_ASSERT_TRUE(typedSignerAddress(pk, addr, &bump));
+  fromHex(kRegAddress, want);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, addr, 32);
+  TEST_ASSERT_EQUAL_UINT8(kRegBump, bump);
+  free(pk);
+  free(sk);
+}
+
+// The setting reaches E0 42 and E0 43: registry address out, and a signature that verifies
+// under the registry key with that address as context.
+static void test_apdu_follows_the_recipe() {
+  setMlDsaRecipe(MlDsaRecipe::kRegistry);
+  const uint8_t cmd[] = {0xe0, 0x42, 0x00, 0x00, 0x00};
+  static uint8_t out[kTypedSignatureSize + 2];
+  size_t n = handleApdu(cmd, sizeof cmd, out, sizeof out);
+  TEST_ASSERT_EQUAL_UINT(kMlDsaPublicKeySize + 1 + 32 + 2, n);
+  TEST_ASSERT_EQUAL_UINT8(kRegBump, out[kMlDsaPublicKeySize]);
+  uint8_t want[32];
+  fromHex(kRegAddress, want);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out + kMlDsaPublicKeySize + 1, 32);
+
+  // The Sigly-address message is refused now: its fee payer is not this key's address.
+  uint8_t msg[256];
+  size_t len = fromHex(kMsg, msg);
+  n = sendSign(msg, len, 200, out, sizeof out);
+  TEST_ASSERT_EQUAL_UINT(2, n);
+  TEST_ASSERT_NOT_EQUAL(0x90, out[0]);
+
+  // The same message paid by the registry address signs, and verifies.
+  memcpy(msg + kMsgPayerOffset, want, 32);
+  n = sendSign(msg, len, 200, out, sizeof out);
+  TEST_ASSERT_EQUAL_UINT(kTypedSignatureSize + 2, n);
+  TEST_ASSERT_EQUAL_HEX8(0x90, out[n - 2]);
+  TEST_ASSERT_EQUAL_HEX8(0x01, out[0]);
+  TEST_ASSERT_TRUE(mldsaVerifyWithContext(out + 2, msg, len, want,
+                                          out + 2 + kMlDsaPublicKeySize));
 }
 
 static void test_locked_wallet_has_no_key() {
@@ -289,6 +394,10 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_curve_check_matches_python);
   RUN_TEST(test_vector_seed_xi_key_address);
+  RUN_TEST(test_hmac_sha256_rfc5869_case1);
+  RUN_TEST(test_registry_xi_matches_their_vector);
+  RUN_TEST(test_registry_vector_seed_xi_key_address);
+  RUN_TEST(test_apdu_follows_the_recipe);
   RUN_TEST(test_locked_wallet_has_no_key);
   RUN_TEST(test_decode_v2_transfer);
   RUN_TEST(test_decode_v2_rejects_broken);
