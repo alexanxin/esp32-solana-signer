@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lock, unlock and check a Sigly C3 over the USB cable.
+"""Lock, unlock and check a Sigly Mini (the C3 board) over the USB cable.
 
     pip install pyserial
     python3 scripts/c3_lock.py /dev/cu.usbmodem1101 status

@@ -105,6 +105,11 @@
   <section class="card" id="s-connect" hidden>
     <h2>Connect your Sigly</h2>
     <p>Plug in only the Sigly, with nobody looking at your screen, and have paper and a pen ready. The words travel over the USB cable only.</p>
+    <form id="form-pass" autocomplete="off" class="checks" onsubmit="return false">
+      <label><span>Choose a passphrase (8 to 64 characters; four random words work well)</span><input type="password" id="pass1" autocomplete="new-password" minlength="8" maxlength="64" /></label>
+      <label><span>Type it again</span><input type="password" id="pass2" autocomplete="new-password" minlength="8" maxlength="64" /></label>
+    </form>
+    <p style="margin-top:16px">It locks your board: without it, a stolen Sigly Mini is just a brick. Five wrong tries erase the board, and your 24 words bring the wallet back.</p>
     <div class="row"><button class="primary" id="btn-connect">Connect my Sigly</button></div>
     <div class="err" id="err-connect" role="alert"></div>
   </section>
@@ -269,21 +274,29 @@
     return new Promise(async (resolve, reject) => {
       let tries = 0, off;
       const timer = setInterval(async () => {
-        if (++tries > 4) { clearInterval(timer); off(); reject(new Error("The board did not answer. Is this a Sigly C3 with the newest firmware?")); return; }
-        try { await send("\nSETUP\n"); } catch (_) {}
+        if (++tries > 4) { clearInterval(timer); off(); reject(new Error("The board did not answer. Is this a Sigly Mini with the newest firmware?")); return; }
+        try { await send("\nSETUP " + setupPass + "\n"); } catch (_) {}
       }, 2500);
       off = onLine((l) => {
         if (l.startsWith("OK")) { clearInterval(timer); off(); resolve(); }
         else if (l.startsWith("ERR")) { clearInterval(timer); off(); reject(new Error(l.slice(4))); }
       });
-      try { await send("\nSETUP\n"); } catch (e) { clearInterval(timer); off(); reject(e); }
+      try { await send("\nSETUP " + setupPass + "\n"); } catch (e) { clearInterval(timer); off(); reject(e); }
     });
   }
 
   let ask = [];
   function parseCheck(l) { return l.split(":")[0].split(" ").slice(1, 4).map(Number); }
 
+  let setupPass = "";  // kept only until setup starts or fails
   async function run() {
+    const p1 = $("pass1").value, p2 = $("pass2").value;
+    if (p1.length < 8 || p1.length > 64 || p1 !== p2) {
+      $("err-connect").textContent = "Choose a passphrase of 8 to 64 characters and type it the same twice.";
+      return;
+    }
+    setupPass = p1;
+    $("pass1").value = $("pass2").value = "";
     finished = false;
     $("err-connect").textContent = "";
     try {
@@ -296,7 +309,9 @@
     status("Connected, talking to the board", true);
     try {
       await startSetup();
+      setupPass = "";
     } catch (e) {
+      setupPass = "";
       status("Not connected", false);
       $("err-connect").textContent = e.message;
       await closePort();

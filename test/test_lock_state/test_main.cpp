@@ -143,6 +143,34 @@ static void test_without_hooks_nothing_changes() {
   TEST_ASSERT_EQUAL_HEX16(0x6d00, sw(out, n));  // unknown instruction, as on the CYD
 }
 
+// Tally tells a Sigly Mini (C3) from a CYD by asking E0 52: it must answer in both states.
+static void test_status_answers_locked_and_unlocked() {
+  uint8_t out[900];
+  const uint8_t st[] = {0xe0, 0x52, 0, 0, 0};
+  gLocked = true; gTries = 2;
+  size_t n = run(st, sizeof st, out);
+  TEST_ASSERT_EQUAL_UINT(4, n);
+  TEST_ASSERT_EQUAL_UINT8(1, out[0]);
+  TEST_ASSERT_EQUAL_UINT8(2, out[1]);
+  TEST_ASSERT_EQUAL_HEX16(0x9000, sw(out, n));
+  gLocked = false; gTries = 5;
+  n = run(st, sizeof st, out);
+  TEST_ASSERT_EQUAL_UINT(4, n);
+  TEST_ASSERT_EQUAL_UINT8(0, out[0]);
+  TEST_ASSERT_EQUAL_UINT8(5, out[1]);
+  TEST_ASSERT_EQUAL_HEX16(0x9000, sw(out, n));
+}
+
+// The CYD has no lock hooks: E0 52 is "unknown instruction" there, which is how Tally knows.
+static void test_cyd_answers_unknown_to_status() {
+  setLockHooks(nullptr);
+  uint8_t out[900];
+  const uint8_t st[] = {0xe0, 0x52, 0, 0, 0};
+  size_t n = run(st, sizeof st, out);
+  TEST_ASSERT_EQUAL_UINT(2, n);
+  TEST_ASSERT_EQUAL_HEX16(0x6d00, sw(out, n));
+}
+
 static void test_passphrase_rules() {
   TEST_ASSERT_FALSE(c3PassphraseAllowed(nullptr));
   TEST_ASSERT_FALSE(c3PassphraseAllowed("1234567"));
@@ -197,6 +225,8 @@ int main() {
   RUN_TEST(test_lock_and_status);
   RUN_TEST(test_only_signatures_count_as_use);
   RUN_TEST(test_without_hooks_nothing_changes);
+  RUN_TEST(test_status_answers_locked_and_unlocked);
+  RUN_TEST(test_cyd_answers_unknown_to_status);
   RUN_TEST(test_passphrase_rules);
   RUN_TEST(test_secret_apdu_detection);
   RUN_TEST(test_auto_lock_timing);

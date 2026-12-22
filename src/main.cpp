@@ -33,7 +33,11 @@ static_assert(kMaxTries == kC3MaxTries, "seed_store.h and lock_state.h disagree"
 #endif
 
 // Name shown in the phone's Bluetooth scan. Deliberately not "Ledger".
+#ifdef BLEND_C3
+const char* DEVICE_NAME = "Sigly Mini";  // the screenless ESP32-C3 board; the CYD stays "Sigly"
+#else
 const char* DEVICE_NAME = "Sigly";
+#endif
 
 #ifdef BLEND_CYD
 // Which mode this start is in (see mode.h). Dashboard = Wi-Fi, no Bluetooth, seed locked.
@@ -47,9 +51,18 @@ ResetGesture gReset;
 // First-time setup over the USB cable (c3_setup.h): 24 recovery words, shown once.
 void setupSay(const char* line, void*) { Serial.println(line); }
 void setupRandom(uint8_t* out, size_t len, void*) { esp_fill_random(out, len); }
+// The passphrase chosen at the start of setup ("SETUP <passphrase>"). The wallet is saved
+// locked with it, so a new Sigly Mini never starts as an open wallet. Wiped as soon as setup
+// is over, whatever the outcome.
+char gSetupPass[65];
+bool gLocked = false;  // see "The lock" below
+AutoLock gAutoLock;
 bool setupSave(const uint8_t seed[64], void*) {
-  if (!savePlainSeed(seed)) return false;
-  setSeed(seed);  // signing works right away
+  if (!c3PassphraseAllowed(gSetupPass) || !saveVault(seed, gSetupPass)) return false;
+  setHasRecoveryWords(true);  // the seed came from the 24 words
+  setSeed(seed);              // signing works right away
+  gLocked = false;
+  gAutoLock.open(millis());
   return true;
 }
 RecoverySetup* gSetup = nullptr;
@@ -63,8 +76,6 @@ constexpr int kBlueLed = 8;  // SuperMini's blue LED, lit when LOW
 // Unlocking (USB lines below, or the E0 50 command over Bluetooth) opens it into RAM for
 // kC3AutoLockMs after the last signature; locking wipes the RAM copy. A board that still has
 // a plain seed (kPlain) is an open wallet until SETPASS locks it.
-bool gLocked = false;
-AutoLock gAutoLock;
 bool gRestartSoon = false;  // after the last wrong try wiped the board: restart for a clean setup
 
 void lockSay(const char* what) { Serial.printf("LOCK> %s\n", what); }
@@ -114,6 +125,19 @@ const LockHooks kLockHooks = {
 // One typed line from the computer. Lines look like "UNLOCK my passphrase words".
 // Returns true if it was a lock command (so the setup code never sees it).
 bool lockLine(const char* line) {
+  if (strncmp(line, "SETUP", 5) == 0 && (line[5] == 0 || line[5] == ' ')) {
+    // "SETUP <passphrase>": the passphrase that will lock the new wallet. Without one, no setup.
+    const char* pass = line[5] == ' ' ? line + 6 : "";
+    if (!c3PassphraseAllowed(pass)) {
+      Serial.println("SETUP> ERR choose a passphrase first: 8 to 64 letters, digits, spaces or symbols");
+    } else {
+      strncpy(gSetupPass, pass, sizeof gSetupPass - 1);
+      gSetupPass[sizeof gSetupPass - 1] = 0;
+      gSetup->onLine("SETUP", millis());
+      if (!gSetup->busy()) wipe(gSetupPass, sizeof gSetupPass);  // refused, e.g. a wallet exists
+    }
+    return true;
+  }
   if (strncmp(line, "UNLOCK ", 7) == 0) {
     if (!gLocked) lockSay("already unlocked");
     else if (!c3PassphraseAllowed(line + 7)) lockSay("not allowed (8 to 64 letters, digits, spaces, symbols)");
@@ -299,6 +323,7 @@ void loop() {
   }
   if (gSetupBoot.update(down, now) && gSetup->busy()) gSetup->onBoot(now);
   gSetup->tick(now);
+  if (!gSetup->busy() && gSetupPass[0]) wipe(gSetupPass, sizeof gSetupPass);  // done, failed or timed out
   if (gSetup->busy()) digitalWrite(kBlueLed, (now / 500) % 2 ? LOW : HIGH);  // slow blink
   else if (gLocked && !gReset.isArmed(now)) digitalWrite(kBlueLed, now % 2000 < 100 ? LOW : HIGH);  // locked: short flash every 2 s
 #endif

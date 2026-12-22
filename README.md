@@ -181,20 +181,20 @@ it cannot show you what you sign.
 | Board | Approve with | Status |
 |---|---|---|
 | Cheap Yellow Display (ESP32, 2.8" touchscreen, ~$10) | Read the screen, press and hold | Working |
-| ESP32-C3 SuperMini (no screen) | BOOT button | Working, at your own risk (you sign blindly) |
+| Sigly Mini: ESP32-C3 SuperMini (no screen) | BOOT button | Working, at your own risk (you sign blindly) |
 
 The board used for development is [this one on Temu](https://share.temu.com/XUkkYBght1B).
 
-> **Use the C3 at your own risk: you sign transactions blindly.** It has no screen, so you
+> **Use the Sigly Mini (the C3 board) at your own risk: you sign transactions blindly.** It has no screen, so you
 > can't see the amount or the recipient on the board. You press BOOT and have to trust what
 > your phone shows. The CYD shows both on its own screen, so a hacked phone can't fool you.
 > Two smaller things: at setup the 24 recovery words pass through your computer's screen,
 > and someone with lab equipment can attack the C3 chip more easily. The C3 still keeps the
 > key off your phone. For real money, use the CYD. Details in [the C3 guide](docs/c3.md).
 
-**Sigly on the C3.** It pairs with Phantom, Jupiter Mobile and Solflare like the CYD does.
+**Sigly Mini** (Sigly on the ESP32-C3 board). It pairs with Phantom, Jupiter Mobile and Solflare like the CYD does.
 You approve a transaction by pressing the BOOT button, and a new wallet gets 24 recovery words
-over the USB cable. **Full guide: [how to flash and use Sigly on the C3](docs/c3.md).**
+over the USB cable. **Full guide: [how to flash and use the Sigly Mini](docs/c3.md).**
 
 ## Install
 
