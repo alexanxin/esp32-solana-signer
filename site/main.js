@@ -107,6 +107,14 @@
     }, { rootMargin: "0px 0px -15% 0px" }).observe(foot);
   }
 
+  // The pinned device is the Sigly with a screen, so it also steps aside beside the Sigly Mini section.
+  var miniScene = document.getElementById("mini");
+  if (stage && miniScene && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      stage.classList.toggle("is-mini", entries[0].isIntersecting);
+    }, { rootMargin: "-35% 0px -35% 0px" }).observe(miniScene);
+  }
+
   // Light parallax: deeper layers drift a few pixels as a scene passes. Wide screens only.
   var scenes = Array.prototype.slice.call(document.querySelectorAll("[data-scene]"));
   var ticking = false;
