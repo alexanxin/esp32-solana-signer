@@ -94,10 +94,6 @@
             <li>Not audited. Beta.</li>
           </ul>
         </div>
-        <div class="preview" role="note">
-          <strong>Half released</strong>
-          The passphrase lock and auto-lock are in Sigly firmware <a href="https://github.com/alexanxin/esp32-solana-signer/releases/tag/v0.6.0">v0.6.0</a>. Unlocking from the Tally app is not in a public Tally release yet. Until it is, you unlock over the USB cable.
-        </div>
       </div>
 
       <!-- A drawing of the board, not a photo. -->
@@ -139,7 +135,7 @@
       <h2 class="title" id="use-title">Unlock, use your wallet as usual, press the button.</h2>
       <p>Think of a hotel safe. You open it once, you use it, and it locks itself again. The Mini works the same way.</p>
       <ol class="steps">
-        <li><div><b>Unlock it in Tally.</b><span>Type your passphrase in the Tally app (coming in the next Tally update; until then, unlock over USB with the script in the guide). The Mini opens in about five and a half seconds. That wait is on purpose: it makes guessing slow.</span></div></li>
+        <li><div><b>Unlock it in Tally.</b><span>Type your passphrase in the Tally app, or unlock over USB with the script in the guide. The Mini opens in about five and a half seconds. That wait is on purpose: it makes guessing slow.</span></div></li>
         <li><div><b>Use Phantom or Jupiter as usual.</b><span>Pick Sigly as your hardware wallet and start a transaction.</span></div></li>
         <li><div><b>Check it in your wallet, then press BOOT.</b><span>You have 30 seconds. If you do nothing, the transaction is refused.</span></div></li>
       </ol>
@@ -161,8 +157,8 @@
         <div><dt>New boards</dt><dd>Setup asks for the passphrase first, so a new Mini never starts as an open wallet.</dd></div>
       </dl>
       <div class="preview" role="note">
-        <strong>Tally part not released yet</strong>
-        The lock is in firmware v0.6.0. The Tally unlock screen is still waiting for the next Tally update. A Mini that still runs older firmware has no passphrase and is an open wallet, so update it and set one.
+        <strong>If you already own a Mini</strong>
+        A Mini that still runs firmware older than v0.6.0 has no passphrase and is an open wallet. Update it and set one.
       </div>
     </div>
   </section>
