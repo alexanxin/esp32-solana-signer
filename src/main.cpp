@@ -11,6 +11,7 @@
 #include "ble_transport.h"
 #include "keys.h"
 #include "seed_store.h"
+#include "lock_state.h"
 #include "log.h"
 #include "falcon_sign.h"
 #include "mldsa_sign.h"
@@ -26,10 +27,17 @@
 #include <esp_random.h>
 
 #include "c3_setup.h"
+#include "pin_vault.h"
+
+static_assert(kMaxTries == kC3MaxTries, "seed_store.h and lock_state.h disagree");
 #endif
 
 // Name shown in the phone's Bluetooth scan. Deliberately not "Ledger".
+#ifdef BLEND_C3
+const char* DEVICE_NAME = "Sigly Mini";  // the screenless ESP32-C3 board; the CYD stays "Sigly"
+#else
 const char* DEVICE_NAME = "Sigly";
+#endif
 
 #ifdef BLEND_CYD
 // Which mode this start is in (see mode.h). Dashboard = Wi-Fi, no Bluetooth, seed locked.
@@ -43,9 +51,27 @@ ResetGesture gReset;
 // First-time setup over the USB cable (c3_setup.h): 24 recovery words, shown once.
 void setupSay(const char* line, void*) { Serial.println(line); }
 void setupRandom(uint8_t* out, size_t len, void*) { esp_fill_random(out, len); }
+// The passphrase chosen at the start of setup ("SETUP <passphrase>"). The wallet is saved
+// locked with it, so a new Sigly Mini never starts as an open wallet. Wiped as soon as setup
+// is over, whatever the outcome.
+char gSetupPass[65];
+bool gLocked = false;  // see "The lock" below
+AutoLock gAutoLock;
+// Opens the idle timer with the time the user chose (1, 2, 5 or 10 minutes; default 5).
+void openAutoLock() {
+  gAutoLock.setIdleMs(autoLockMs(storedAutoLockMinutes()));
+  gAutoLock.open(millis());
+}
+int currentAutoLockMinutes() {
+  uint8_t m = storedAutoLockMinutes();
+  return autoLockMinutesAllowed(m) ? m : kC3AutoLockDefaultMin;
+}
 bool setupSave(const uint8_t seed[64], void*) {
-  if (!savePlainSeed(seed)) return false;
-  setSeed(seed);  // signing works right away
+  if (!c3PassphraseAllowed(gSetupPass) || !saveVault(seed, gSetupPass)) return false;
+  setHasRecoveryWords(true);  // the seed came from the 24 words
+  setSeed(seed);              // signing works right away
+  gLocked = false;
+  openAutoLock();
   return true;
 }
 RecoverySetup* gSetup = nullptr;
@@ -53,6 +79,139 @@ FreshPress gSetupBoot;
 char gLine[96];
 size_t gLineLen = 0;
 constexpr int kBlueLed = 8;  // SuperMini's blue LED, lit when LOW
+
+// ---- The lock (lock_state.h) ----
+// kVault at boot = locked: the seed stays in flash, encrypted, and is not loaded into RAM.
+// Unlocking (USB lines below, or the E0 50 command over Bluetooth) opens it into RAM for
+// the chosen time (default 5 minutes) after the last signature; locking wipes the RAM copy. A board that still has
+// a plain seed (kPlain) is an open wallet until SETPASS locks it.
+
+void lockSay(const char* what) { Serial.printf("LOCK> %s\n", what); }
+
+void lockNow(const char* why) {
+  if (seedState() != SeedState::kVault) return;  // no vault = nothing to lock back into
+  clearSeed();
+  gLocked = true;
+  gAutoLock.close();
+  Serial.printf("LOCK> locked (%s)\n", why);
+}
+
+// 0 ok, 1 wrong, 2 wiped, 3 no memory, 4 no vault. Never prints the passphrase.
+int lockUnlock(const char* pass, size_t) {
+  uint8_t seed[64];
+  UnlockResult r = unlockVault(pass, seed);
+  if (r == UnlockResult::kOk) {
+    setSeed(seed);
+    gLocked = false;
+    openAutoLock();
+  }
+  wipe(seed, sizeof seed);  // keys.cpp keeps its own copy
+  switch (r) {
+    case UnlockResult::kOk: lockSay("unlocked"); return 0;
+    case UnlockResult::kWrongPin:
+      Serial.printf("LOCK> wrong passphrase, %d tries left\n", triesLeft());
+      return 1;
+    case UnlockResult::kWiped:
+      clearSeed();
+      gLocked = false;
+      gSetup->setWalletExists(false);  // a new setup may start now
+      lockSay("wrong too many times: the board is erased. Restore with your 24 words");
+      return 2;
+    case UnlockResult::kNoMemory: lockSay("not enough memory right now, try again"); return 3;
+    default: return 4;
+  }
+}
+
+const LockHooks kLockHooks = {
+    [] { return gLocked; },
+    lockUnlock,
+    [] { lockNow("asked to"); },
+    [] { gAutoLock.used(millis()); },
+    [] { return triesLeft(); },
+    currentAutoLockMinutes,
+    [](uint8_t minutes) {
+      if (!storeAutoLockMinutes(minutes)) return false;
+      gAutoLock.setIdleMs(autoLockMs(minutes));
+      gAutoLock.used(millis());  // choosing it counts as use
+      return true;
+    },
+};
+
+// One typed line from the computer. Lines look like "UNLOCK my passphrase words".
+// Returns true if it was a lock command (so the setup code never sees it).
+bool lockLine(const char* line) {
+  if (strncmp(line, "SETUP", 5) == 0 && (line[5] == 0 || line[5] == ' ')) {
+    // "SETUP <passphrase>": the passphrase that will lock the new wallet. Without one, no setup.
+    const char* pass = line[5] == ' ' ? line + 6 : "";
+    if (!c3PassphraseAllowed(pass)) {
+      Serial.println("SETUP> ERR choose a passphrase first: 8 to 64 letters, digits, spaces or symbols");
+    } else {
+      strncpy(gSetupPass, pass, sizeof gSetupPass - 1);
+      gSetupPass[sizeof gSetupPass - 1] = 0;
+      gSetup->onLine("SETUP", millis());
+      if (!gSetup->busy()) wipe(gSetupPass, sizeof gSetupPass);  // refused, e.g. a wallet exists
+    }
+    return true;
+  }
+  if (strncmp(line, "UNLOCK ", 7) == 0) {
+    if (!gLocked) lockSay("already unlocked");
+    else if (!c3PassphraseAllowed(line + 7)) lockSay("not allowed (8 to 64 letters, digits, spaces, symbols)");
+    else lockUnlock(line + 7, strlen(line + 7));
+    return true;
+  }
+  if (strcmp(line, "LOCK") == 0) {
+    if (seedState() == SeedState::kVault) lockNow("asked to");
+    else lockSay("nothing to lock: no passphrase set yet");
+    return true;
+  }
+  if (strncmp(line, "AUTOLOCK", 8) == 0 && (line[8] == 0 || line[8] == ' ')) {
+    if (gLocked) {
+      lockSay("unlock first");
+    } else if (line[8] == ' ') {
+      int m = atoi(line + 9);
+      if (m < 1 || m > 255 || !autoLockMinutesAllowed((uint8_t)m)) {
+        lockSay("choose 1, 2, 5 or 10 minutes");
+      } else if (!storeAutoLockMinutes((uint8_t)m)) {
+        lockSay("could not save, nothing changed");
+      } else {
+        gAutoLock.setIdleMs(autoLockMs((uint8_t)m));
+        gAutoLock.used(millis());
+        Serial.printf("LOCK> autolock=%d minutes\n", m);
+      }
+    } else {
+      Serial.printf("LOCK> autolock=%d minutes\n", currentAutoLockMinutes());
+    }
+    return true;
+  }
+  if (strcmp(line, "STATUS") == 0) {
+    SeedState st = seedState();
+    Serial.printf("LOCK> state=%s tries_left=%d\n",
+                  st == SeedState::kVault ? (gLocked ? "locked" : "unlocked")
+                  : st == SeedState::kPlain ? "open-wallet-no-passphrase" : "no-wallet",
+                  triesLeft());
+    return true;
+  }
+  if (strncmp(line, "SETPASS ", 8) == 0) {
+    if (seedState() != SeedState::kPlain) {
+      lockSay("SETPASS only works on a wallet with no passphrase yet");
+    } else if (!c3PassphraseAllowed(line + 8)) {
+      lockSay("not allowed (8 to 64 letters, digits, spaces, symbols)");
+    } else {
+      uint8_t seed[64];
+      bool ok = loadPlainSeed(seed) && saveVault(seed, line + 8);
+      if (ok) {
+        setSeed(seed);
+        gLocked = false;
+        openAutoLock();
+      }
+      wipe(seed, sizeof seed);
+      lockSay(ok ? "passphrase set. The wallet is unlocked now and locks itself later"
+                 : "could not set the passphrase, nothing changed");
+    }
+    return true;
+  }
+  return false;
+}
 
 void factoryReset() {
   Serial.println("!!! factory reset: erasing the key and all paired phones");
@@ -62,6 +221,12 @@ void factoryReset() {
   if (nvs_flash_erase() != ESP_OK) Serial.println("!!! erase failed");
   ESP.restart();  // the next start makes a new key
 }
+#endif
+
+#ifdef BLEND_C3
+// Unlocking runs Argon2 and the Ed25519 code from loop(): measured on the board, the default
+// 8 KB left only ~1.3 KB spare after one unlock. There is plenty of heap, so give it 12 KB.
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 #endif
 
 void setup() {
@@ -113,10 +278,17 @@ void setup() {
   // C3: no screen to type a PIN on, so the seed stays unlocked in flash (but see
   // sigly_c3_partitions.csv: flash encryption can lock it). A board with no wallet makes
   // one only when you run the USB setup (c3_setup.h), so you get 24 recovery words.
+  SeedState st = seedState();
   static RecoverySetup setup(SetupHooks{setupSay, setupRandom, setupSave, nullptr},
-                             seedState() != SeedState::kNone);
+                             st != SeedState::kNone);
   gSetup = &setup;
-  if (seedState() != SeedState::kNone) {
+  setLockHooks(&kLockHooks);
+  if (st == SeedState::kVault) {
+    // Locked. Never call loadOrCreateSeed() here: it would make a second, plain seed.
+    gLocked = true;
+    lockSay("locked. Unlock over USB (scripts/c3_lock.py) or from a phone that is already paired");
+  } else if (st == SeedState::kPlain) {
+    lockSay("WARNING: no passphrase set, anyone holding this board can sign. Run scripts/c3_lock.py setpass");
     uint8_t seed[64];
     if (loadOrCreateSeed(seed)) {
       setSeed(seed);
@@ -164,7 +336,9 @@ void loop() {
   if (gReset.update(down, now)) factoryReset();
   // Fast blink = "press BOOT again to erase".
   digitalWrite(kBlueLed, gReset.isArmed(now) && (now / 100) % 2 ? LOW : HIGH);
-  bleSetPairing(gPairWindow.isOpen(millis()));
+  // A locked board pairs nobody: a thief holding it cannot connect a phone.
+  bleSetPairing(gPairWindow.isOpen(millis()) && !gLocked);
+  if (gAutoLock.due(now)) lockNow("idle");
 
   // USB setup: lines typed on the computer, and the BOOT press that confirms.
   while (Serial.available()) {
@@ -172,8 +346,9 @@ void loop() {
     if (c == '\n' || c == '\r') {
       if (gLineLen) {
         gLine[gLineLen] = 0;
-        gSetup->onLine(gLine, millis());
+        if (!lockLine(gLine)) gSetup->onLine(gLine, millis());
       }
+      wipe(gLine, sizeof gLine);  // may have held a passphrase
       gLineLen = 0;
     } else if (gLineLen < sizeof gLine - 1) {
       gLine[gLineLen++] = (char)c;
@@ -181,7 +356,9 @@ void loop() {
   }
   if (gSetupBoot.update(down, now) && gSetup->busy()) gSetup->onBoot(now);
   gSetup->tick(now);
+  if (!gSetup->busy() && gSetupPass[0]) wipe(gSetupPass, sizeof gSetupPass);  // done, failed or timed out
   if (gSetup->busy()) digitalWrite(kBlueLed, (now / 500) % 2 ? LOW : HIGH);  // slow blink
+  else if (gLocked && !gReset.isArmed(now)) digitalWrite(kBlueLed, now % 2000 < 100 ? LOW : HIGH);  // locked: short flash every 2 s
 #endif
   memoryReport();
 
@@ -192,7 +369,12 @@ void loop() {
       Serial.printf("[%6lu ms] APDU <- (%u bytes): e0 43 %02x %02x ...\n", millis(), (unsigned)len,
                     apdu[2], apdu[3]);
     } else {
-      logHex("APDU <-", apdu, len);
+      if (isSecretApdu(apdu, len)) {
+        Serial.printf("[%6lu ms] APDU <- (%u bytes, passphrase: not logged)\n", millis(),
+                      (unsigned)len);
+      } else {
+        logHex("APDU <-", apdu, len);
+      }
     }
 #ifdef BLEND_C3
     // A paired phone is at work, so nobody else needs to get in.
@@ -210,6 +392,7 @@ void loop() {
       bleTransportSend(busy, sizeof busy);
     } else {
       size_t n = handleApdu(apdu, len, response, cap > sizeof small ? cap : sizeof small);
+      if (isSecretApdu(apdu, len)) wipe((void*)apdu, len);  // the passphrase must not linger in RAM
       if (n > sizeof small) {  // a full dump would block the serial port for ~2 s
         Serial.printf("[%6lu ms] APDU -> (%u bytes): ... %02x %02x\n", millis(), (unsigned)n,
                       response[n - 2], response[n - 1]);

@@ -271,3 +271,19 @@ UnlockResult unlockVault(const char* pin, uint8_t seed[64], int* slot) {
   if (slot != nullptr) *slot = opened;
   return ok ? UnlockResult::kOk : UnlockResult::kWrongPin;
 }
+
+uint8_t storedAutoLockMinutes() {
+  SignerPrefs prefs;
+  prefs.begin(kNamespace, true);
+  uint8_t m = prefs.getUChar("autolock", 0);
+  prefs.end();
+  return m;
+}
+
+bool storeAutoLockMinutes(uint8_t minutes) {
+  SignerPrefs prefs;
+  prefs.begin(kNamespace, false);
+  bool ok = prefs.putUChar("autolock", minutes) > 0;
+  prefs.end();
+  return ok;
+}

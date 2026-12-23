@@ -38,6 +38,9 @@ class RecoverySetup {
   // Call every loop: handles the timeouts.
   void tick(uint32_t now);
 
+  // The wallet was erased (5 wrong passphrases): a new setup is allowed again, no restart needed.
+  void setWalletExists(bool exists) { exists_ = exists; }
+
   bool busy() const { return state_ == State::kWaitBoot || state_ == State::kVerify; }
   bool done() const { return state_ == State::kDone; }
 

@@ -64,6 +64,15 @@ static void test_board_with_a_wallet_refuses() {
   TEST_ASSERT_FALSE(saw("WORDS"));
 }
 
+static void test_setup_allowed_again_after_the_wallet_is_erased() {
+  RecoverySetup s(hooks(), true);
+  s.onLine("SETUP", 0);
+  TEST_ASSERT_TRUE(saw("ERR"));
+  s.setWalletExists(false);  // e.g. 5 wrong passphrases wiped the board
+  s.onLine("SETUP", 10);
+  TEST_ASSERT_TRUE(s.busy());
+}
+
 static void test_boot_without_setup_shows_nothing() {
   RecoverySetup s(hooks(), false);
   s.onBoot(5);
@@ -119,6 +128,7 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_full_flow_saves_the_seed_from_the_shown_words);
   RUN_TEST(test_board_with_a_wallet_refuses);
+  RUN_TEST(test_setup_allowed_again_after_the_wallet_is_erased);
   RUN_TEST(test_boot_without_setup_shows_nothing);
   RUN_TEST(test_three_wrong_checks_wipe_and_save_nothing);
   RUN_TEST(test_boot_not_pressed_in_time_times_out);

@@ -47,6 +47,7 @@ class SignerStore {
     uint8_t present;  // bit 0-2: vault slots, bit 3: plain seed
     uint8_t fails;
     uint8_t words;
+    uint8_t autolock;  // auto-lock minutes chosen by the user (0 = default)
   };
   bool load();
   bool save();

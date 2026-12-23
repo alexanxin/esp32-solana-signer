@@ -45,6 +45,17 @@ static void test_values_survive_a_restart() {
   TEST_ASSERT_EQUAL(0, t.getBytesLength("vault"));
 }
 
+static void test_auto_lock_choice_survives_a_restart_and_a_wipe() {
+  { SignerStore s(gF); s.begin("signer", false);
+    TEST_ASSERT_EQUAL(0, s.getUChar("autolock", 0));  // never chosen
+    TEST_ASSERT_EQUAL(1, s.putUChar("autolock", 2)); s.end(); }
+  { SignerStore t(gF); t.begin("signer", true);
+    TEST_ASSERT_EQUAL(2, t.getUChar("autolock", 0)); }
+  { SignerStore w(gF); w.begin("signer", false); TEST_ASSERT_TRUE(w.clear()); w.end(); }
+  SignerStore u(gF); u.begin("signer", true);
+  TEST_ASSERT_EQUAL(0, u.getUChar("autolock", 0));  // a wiped board forgets it
+}
+
 static void test_read_only_cannot_write() {
   SignerStore s(gF); s.begin("signer", true);
   uint8_t v[kStoreVaultLen]; fill(v, 1);
@@ -107,6 +118,7 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_blank_flash_is_an_empty_store);
   RUN_TEST(test_values_survive_a_restart);
+  RUN_TEST(test_auto_lock_choice_survives_a_restart_and_a_wipe);
   RUN_TEST(test_read_only_cannot_write);
   RUN_TEST(test_only_one_sector_holds_data_at_rest);
   RUN_TEST(test_clear_leaves_no_vault_bytes_in_flash);

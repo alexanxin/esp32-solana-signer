@@ -22,6 +22,31 @@
 // Anything else is logged and answered "unknown instruction" (0x6D00), so the serial
 // log tells us exactly which extra commands a wallet expects.
 
+// ---- The C3's lock (lock_state.h) ----
+// Optional. Without hooks (the CYD, the tests) nothing below changes. With hooks:
+//   locked   -> every command answers 0x5515, like a locked Ledger ("unlock your device"),
+//               even B0 01, except E0 50 (unlock), E0 51 (lock) and E0 52 (status);
+//   unlocked -> as usual, and E0 51 locks again;
+//   no wallet yet -> as usual (isLocked is false, key requests get 0x6985).
+//   E0 50 00 00 Lc <passphrase>   unlock. 9000 ok | 6982 wrong, data = tries left |
+//                                 6a88 wiped, no wallet left | 6a84 no memory | 6a80 not allowed
+//   E0 51 00 00 00                lock now
+//   E0 52 00 00 00                status: [locked 1/0][tries left]
+//   E0 53 00 00 00                auto-lock time: [minutes] (1, 2, 5 or 10). Only while unlocked.
+//   E0 53 00 00 01 <minutes>      set it (1, 2, 5 or 10; kept after a restart) -> [minutes] 9000;
+//                                 6a80 not on the list; 6f00 could not be saved
+struct LockHooks {
+  bool (*isLocked)();
+  // 0 ok, 1 wrong passphrase, 2 wiped (last try), 3 no memory, 4 no vault
+  int (*unlock)(const char* passphrase, size_t len);
+  void (*lockNow)();
+  void (*used)();      // a signature was made: restart the idle timer
+  int (*triesLeft)();
+  int (*autoLockMinutes)();           // the current choice: 1, 2, 5 or 10
+  bool (*setAutoLockMinutes)(uint8_t minutes);  // false = could not be saved
+};
+void setLockHooks(const LockHooks* hooks);  // nullptr = no lock feature
+
 size_t handleApdu(const uint8_t* apdu, size_t len, uint8_t* out, size_t outCap);
 
 // How big `out` must be for this command. Most answers fit 900 bytes; the post-quantum ones
