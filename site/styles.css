@@ -296,7 +296,7 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
     width: clamp(220px, 19vw, 280px);
     transform: translateY(-46%);
   }
-  .stage.is-away { opacity: 0; transform: translateY(-40%); pointer-events: none; }
+  .stage.is-away, .stage.is-mini { opacity: 0; transform: translateY(-40%); pointer-events: none; }
   .scene--hero { min-height: 100vh; min-height: 100svh; display: flex; align-items: center; padding-top: 96px; }
   .scene--split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 56px; align-items: start; }
   .scene--split .scene__col--body { padding-top: 34px; }
