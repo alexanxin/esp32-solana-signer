@@ -162,7 +162,7 @@ async function install() {
     await closePort();
     $("nextSteps").innerHTML = board === "cyd"
       ? "<li><i>1</i><span>Unplug the board and plug it in again.</span></li><li><i>2</i><span><b>Sigly:</b> the device screen asks you to choose a PIN and shows 24 recovery words. Everything happens on the device. Write the words on paper.</span></li>"
-      : `<li><i>1</i><span>Unplug the board and plug it in again.</span></li><li><i>2</i><span><b>Sigly Mini</b> has no screen, so it works differently: follow the <a href="${ISSUES}">Mini setup guide</a>. You type a passphrase (8 or more characters) and the 24 recovery words appear once on that computer screen. Write them on paper. They pass through this computer, so use your own.</span></li>`;
+      : `<li><i>1</i><span>Unplug the board and plug it in again.</span></li><li><i>2</i><span><b>Sigly Mini</b> has no screen, so it works differently: open the <a href="../mini/setup/">Mini setup page</a>. You type a passphrase (8 or more characters) and the 24 recovery words appear once on that computer screen. Write them on paper. They pass through this computer, so use your own.</span></li>`;
     show("s5");
   } catch (e) {
     await closePort();
