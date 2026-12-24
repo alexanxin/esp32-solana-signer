@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install Sigly on your own board</title>
+<meta name="description" content="Put Sigly on your own ESP32 board from your browser, with a USB cable. Nobody else touches your board.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0b0d"><meta name="color-scheme" content="dark">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://alexanxin.github.io/esp32-solana-signer/install/">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0a0b0d;--vault:#14161b;--vault2:#1a1d23;--line:rgba(242,239,232,.09);--line2:rgba(242,239,232,.16);--lime:#a3e635;--paper:#f2efe8;--muted:#8a8f98;--amber:#e8b583;--red:#ee7b72;
+--sans:"Schibsted Grotesk",ui-sans-serif,system-ui,sans-serif;--mono:"Azeret Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:var(--paper);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:3px;text-decoration-color:rgba(242,239,232,.35)}
+.bar{display:flex;align-items:center;gap:10px;padding:18px clamp(20px,4vw,48px);font:500 13px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.bar b{color:var(--paper);font-weight:500}.dot{width:10px;height:10px;border-radius:50%;background:var(--lime)}
+main{max-width:720px;margin:0 auto;padding:12px clamp(20px,4vw,48px) 80px}
+.eyebrow{font:500 12px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--lime);margin:0 0 10px}
+h1+.note{margin-top:18px}h1{font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0 0 14px;font-weight:600;letter-spacing:-.02em}
+.lede{color:rgba(242,239,232,.8);margin:0 0 28px}
+.prog{display:flex;gap:6px;margin:0 0 22px;padding:0;list-style:none}.prog li{flex:1;height:4px;border-radius:2px;background:var(--line2)}.prog li.on{background:var(--lime)}
+.prog-l{font:500 12px var(--mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin:-10px 0 22px}
+.card{background:var(--vault);border:1px solid var(--line2);border-radius:16px;padding:22px}.card+.card{margin-top:14px}
+.card h2{margin:0 0 8px;font-size:19px;font-weight:600}.card p{margin:0 0 12px;color:rgba(242,239,232,.82)}.card p:last-child{margin:0}
+.pick{display:grid;gap:12px;margin:0 0 6px}
+.opt{display:grid;grid-template-columns:56px 1fr;gap:14px;align-items:center;text-align:left;width:100%;font:inherit;color:inherit;background:var(--vault);border:1px solid var(--line2);border-radius:16px;padding:16px;cursor:pointer}
+.opt:hover,.opt[aria-checked=true]{border-color:var(--lime)}
+.opt svg{width:56px;height:56px}.opt b{display:block;font-weight:600}.opt small{color:var(--muted);font-size:14px;line-height:1.4;display:block}
+.btn{font:600 16px var(--sans);background:var(--lime);color:var(--ink);border:0;border-radius:12px;padding:14px 22px;min-height:48px;cursor:pointer}
+.btn.ghost{background:none;color:var(--paper);border:1px solid var(--line2)}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.note{border-radius:14px;padding:16px 18px;margin:0 0 16px;font-size:15.5px;line-height:1.55}
+.note strong{display:block;font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+.note.warn{border:1px solid rgba(232,181,131,.45);background:rgba(232,181,131,.07)}.note.warn strong{color:var(--amber)}
+.note.bad{border:1px solid rgba(238,123,114,.5);background:rgba(238,123,114,.07)}.note.bad strong{color:var(--red)}
+.note.ok{border:1px solid rgba(163,230,53,.4);background:rgba(163,230,53,.07)}.note.ok strong{color:var(--lime)}
+ul.t{list-style:none;margin:0;padding:0}ul.t li{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:9px 0;border-top:1px solid var(--line);font-size:15.5px}ul.t li:first-child{border-top:0}
+ul.t i{font:normal 500 14px var(--mono);color:var(--lime)}ul.t i.n{color:var(--amber)}ul.t i.x{color:var(--red)}
+.mono{font:400 13px var(--mono);color:var(--muted);word-break:break-all}
+.bar-p{height:10px;border-radius:5px;background:var(--line2);overflow:hidden;margin:14px 0 8px}.bar-p i{display:block;height:100%;width:62%;background:var(--lime)}
+details{margin-top:14px;color:var(--muted);font-size:15px}summary{cursor:pointer;color:var(--paper)}
+.fp{font:400 12.5px/1.5 var(--mono);color:var(--muted);background:#0e1013;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;word-break:break-all}
+section[hidden]{display:none}
+@media(max-width:560px){.opt{grid-template-columns:44px 1fr}.opt svg{width:44px;height:44px}.btn{width:100%}.card{padding:18px}}
+
+.opt:focus-visible,.btn:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.bar-p i{transition:width .2s}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+h1:focus{outline:none}
+.err{color:var(--red);min-height:1.4em;margin-top:10px;font-size:15px}
+</style></head><body>
+<div class="bar"><span class="dot"></span><b>Sigly</b> / <a href="../" style="text-decoration:none">Install</a></div>
+<main id="main">
+<noscript><div class="note bad"><strong>JavaScript is off</strong>The installer needs JavaScript. Without it you can still install by hand: see <a href="https://github.com/alexanxin/esp32-solana-signer/blob/main/docs/c3.md">the guide</a>.</div></noscript>
+
+<section id="s1" hidden>
+<p class="eyebrow">Install Sigly</p><h1 id="h-s1" tabindex="-1">Put Sigly on your own board.</h1>
+<p class="lede">You do it yourself, in your browser, with a USB cable. Nobody else ever touches your board, and this page never asks for your PIN or recovery words.</p>
+<ol class="prog"><li class="on"></li><li></li><li></li><li></li></ol><p class="prog-l">Step 1 of 4 &middot; Choose your board</p>
+<div class="note warn"><strong>Test version</strong>This installer has not been tried on a real board yet. Until it has, use it only on a spare board with nothing on it.</div>
+<div class="pick" role="radiogroup" aria-label="Board">
+<button class="opt" role="radio" aria-checked="true" data-board="cyd"><svg viewBox="0 0 56 56" fill="none" stroke="#a3e635" stroke-width="2" aria-hidden="true"><rect x="10" y="4" width="36" height="48" rx="4"/><rect x="15" y="10" width="26" height="20" rx="2" stroke="#8a8f98"/><circle cx="28" cy="42" r="3"/></svg><span><b>Sigly</b><small>The board with the touchscreen (ESP32-2432S028R, "CYD").</small></span></button>
+<button class="opt" role="radio" aria-checked="false" data-board="c3"><svg viewBox="0 0 56 56" fill="none" stroke="#8a8f98" stroke-width="2" aria-hidden="true"><rect x="14" y="14" width="28" height="28" rx="4"/><rect x="22" y="8" width="12" height="6" rx="1"/><circle cx="28" cy="30" r="3" stroke="#a3e635"/></svg><span><b>Sigly Mini</b><small>The tiny board with no screen (ESP32-C3 SuperMini).</small></span></button></div>
+<div class="note warn" style="margin-top:18px"><strong>Good to know</strong>Both boards start with no memory protection. Someone who holds the board can copy its memory with a computer. Your wallet inside is locked with your PIN (Sigly) or passphrase (Sigly Mini), but they can try guesses on their own computer, as many as they like. <b>A long PIN or passphrase is your protection</b> (Sigly takes a PIN or passphrase of 6 to 64 characters, Sigly Mini 8 to 64). You type it once, then the board stays open for the time you choose (1, 2, 5 or 10 minutes without use), not for every signature. Use small amounts until protection is on.</div>
+<div class="note warn"><strong>Turning protection on later is one-way</strong>It cannot be undone, and a board that is protected can no longer be installed from this page. Read the <a href="https://github.com/alexanxin/esp32-solana-signer/blob/main/docs/c3.md">guide</a> before you ever do it.</div>
+<div class="row"><button class="btn" id="go1">Continue</button></div>
+</section>
+
+<section id="s2" hidden>
+<p class="eyebrow">Install Sigly</p><h1 id="h-s2" tabindex="-1">Plug in your board.</h1>
+<ol class="prog"><li class="on"></li><li class="on"></li><li></li><li></li></ol><p class="prog-l">Step 2 of 4 &middot; Connect and check</p>
+<div class="card"><h2>Connect with a USB cable that carries data</h2><p>Some cables only charge. If your computer shows no board in the next step, try another cable. <span id="miniHint" hidden>Sigly Mini: if it is not listed, unplug it, hold <b>BOOT</b>, plug it in, then let go.</span></p>
+<div class="row" style="margin-top:14px"><button class="btn" id="connect">Choose the board</button><button class="btn ghost" id="back2">Back</button></div><div class="err" id="err2" role="alert"></div></div>
+<div class="card"><h2>What the page checks first</h2>
+<ul class="t"><li><i>&#10003;</i><span>It is the right chip for the board you picked.</span></li><li><i>&#10003;</i><span>Memory protection is not already switched on (a protected board needs a different method).</span></li><li><i>&#10003;</i><span>It looks at the wallet area (read only) and tells you whether it is empty, before anything is written.</span></li><li><i>&#10003;</i><span>It downloads the files and checks them against their fingerprints.</span></li></ul><p style="margin-top:10px;font-size:14px;color:var(--muted)">Nothing is written during this check.</p></div>
+</section>
+
+<section id="s3" hidden>
+<p class="eyebrow">Install Sigly</p><h1 id="h-s3" tabindex="-1">Read this, then install.</h1>
+<ol class="prog"><li class="on"></li><li class="on"></li><li class="on"></li><li></li></ol><p class="prog-l">Step 3 of 4 &middot; Before anything is written</p>
+<div class="note ok"><strong>Board found</strong><span id="found"></span></div>
+<div class="card"><h2>What happens to your board</h2>
+<ul class="t"><li><i>+</i><span>Sigly <b id="ver"></b> is written: start-up code, the flash map and the program.</span></li><li><i class="n">!</i><span>Whatever program was on the board before is replaced.</span></li><li><i>&#10003;</i><span id="walletLine"></span></li><li><i>&#10003;</i><span>This page never asks for a PIN, passphrase or recovery words, and never sees them.</span></li></ul></div>
+<div class="card"><h2>Is this the real file?</h2><p>The page checked every file against the fingerprints published with the release. That only shows the page is consistent with itself. For a check you do not have to trust us for, compare with GitHub's own copy of the release.</p>
+<div class="fp" id="fp"></div>
+<details><summary>How to check it yourself</summary><p style="margin-top:8px">Open the release on GitHub and compare its <code>SHA256SUMS</code> with the list above. You can also verify GitHub's build record, and for releases from v0.7.0 on, rebuild the firmware on Linux and get the same file. <a href="https://github.com/alexanxin/esp32-solana-signer/blob/main/docs/check-a-release.md">Step by step</a>.</p></details></div>
+<label style="display:flex;gap:12px;margin:18px 0 0;font-size:15.5px;cursor:pointer"><input type="checkbox" id="ack" style="width:22px;height:22px;accent-color:#a3e635;flex:none;margin-top:3px"><span>I understand this board has no memory protection yet. I will choose a long PIN or passphrase and use small amounts only.</span></label>
+<div class="row"><button class="btn" id="install" disabled>Install Sigly</button><button class="btn ghost" id="back3">Back</button></div>
+</section>
+
+<section id="s4" hidden>
+<p class="eyebrow">Install Sigly</p><h1 id="h-s4" tabindex="-1">Installing. Keep the cable plugged in.</h1>
+<ol class="prog"><li class="on"></li><li class="on"></li><li class="on"></li><li class="on"></li></ol><p class="prog-l">Step 4 of 4 &middot; Writing</p>
+<div class="card"><h2>Writing the program</h2><p>This takes about a minute. Do not close this tab or unplug the board.</p>
+<div class="bar-p" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="pbar"><i id="pfill" style="width:0"></i></div><div class="mono" id="plabel" aria-live="polite">starting</div></div>
+</section>
+
+<section id="s5" hidden>
+<p class="eyebrow">Installed</p><h1 id="h-s5" tabindex="-1">Sigly is on your board.</h1>
+<p class="lede">The page read everything back from the board and it matches the file.</p>
+<div class="card"><h2>Next, on the device</h2><ul class="t" id="nextSteps"></ul></div>
+<div class="note warn" style="margin-top:14px"><strong>Memory protection is not on yet</strong>Someone who holds this board can copy its memory and try guesses at your PIN or passphrase on their own computer. Choose a long one (up to 64 characters) and keep amounts small.</div>
+</section>
+
+<section id="sn" hidden>
+<p class="eyebrow">Install Sigly</p><h1 id="h-sn" tabindex="-1">This browser cannot install Sigly.</h1>
+<div class="note warn"><strong>Why</strong>Installing needs a browser feature called Web Serial. Safari, Firefox and all browsers on iPhone do not have it.</div>
+<div class="card"><h2>What works</h2><ul class="t"><li><i>&#10003;</i><span>Chrome, Edge or Brave on a Windows, Mac or Linux computer.</span></li><li><i class="n">?</i><span>Android phones: not supported yet. Chrome on Android only recently added the feature and we have not tested it with these boards.</span></li><li><i class="x">&times;</i><span>iPhone and iPad: not possible, any browser.</span></li></ul></div>
+<p style="margin-top:16px;color:var(--muted);font-size:15px">Prefer the command line? <a href="https://github.com/alexanxin/esp32-solana-signer/blob/main/docs/c3.md">The manual way</a> uses the same files.</p>
+</section>
+
+<section id="sx" hidden>
+<p class="eyebrow" style="color:var(--red)" id="x-eyebrow">Stopped before writing</p><h1 id="h-sx" tabindex="-1"></h1>
+<div class="note bad"><strong>Nothing was written</strong><span id="x-text"></span></div>
+<div class="card" id="x-card"></div>
+<div class="row"><button class="btn ghost" id="x-back">Start again</button></div>
+</section>
+
+<section id="sf" hidden>
+<p class="eyebrow" style="color:var(--red)">Install stopped</p><h1 id="h-sf" tabindex="-1">The install did not finish.</h1>
+<div class="note bad"><strong id="f-title"></strong><span id="f-text"></span></div>
+<div class="card"><h2>Try again</h2><ul class="t"><li><i>1</i><span>Plug the cable back in. Try another cable or another USB port.</span></li><li><i>2</i><span>Sigly Mini: hold BOOT while plugging in.</span></li><li><i>3</i><span>Press the button below. This page only ever writes outside the wallet area, at every step, so a wallet that was on the board is still there.</span></li></ul>
+<div class="row"><button class="btn" id="again">Try again</button><a class="btn ghost" style="text-decoration:none;display:inline-flex;align-items:center" href="https://github.com/alexanxin/esp32-solana-signer/issues">Get help</a></div></div>
+</section>
+</main>
+<script type="module" src="./main.js"></script>
+</body></html>

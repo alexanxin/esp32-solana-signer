@@ -10,11 +10,15 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "scripts/site_firmware.mjs"
+      - "tests-web/**"
       - ".github/workflows/pages.yml"
+  release:
+    types: [published]      # a new release goes onto the install page by itself
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: read      # reading releases needs nothing more
   pages: write
   id-token: write
 
@@ -30,6 +34,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install-page tests (no hardware needed)
+        run: node --test tests-web/installer/installer.test.mjs
+      - name: Put the newest published release next to the install page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/site_firmware.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

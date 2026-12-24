@@ -5,3 +5,4 @@ src/icons/avatar.c
 
 .DS_Store
 programs/fortress/client/canary.json
+site/firmware/
