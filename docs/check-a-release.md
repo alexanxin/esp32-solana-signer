@@ -44,8 +44,13 @@ the free GitHub command line tool (`gh`).
 
 ## Level 3: build it yourself and compare
 
-You need Python and [PlatformIO](https://platformio.org). Use the version the project's
-build uses (`pip install platformio==6.1.16`, see `.github/workflows/build.yml`).
+Releases are built by GitHub on **Linux (Ubuntu 24.04, 64-bit Intel/AMD)** with the exact
+tool versions written in `platformio.ini` and `.github/workflows/build.yml`. To get the
+**same bytes**, build the same way:
+
+- Easiest: on GitHub, fork this repository, check out the release tag and run the "Build"
+  workflow (Actions tab). Compare the fingerprints in its log with `SHA256SUMS`.
+- Or on your own Ubuntu 24.04 (x86-64) computer, with Python and `pip install platformio==6.1.16`:
 
 ```
 git clone https://github.com/alexanxin/esp32-solana-signer
@@ -53,11 +58,17 @@ cd esp32-solana-signer
 git checkout vX.Y.Z          # the release you want to check
 pio run -e cyd -e c3
 cd .pio/build
-shasum -a 256 cyd/firmware.bin c3/firmware.bin cyd/bootloader.bin c3/bootloader.bin cyd/partitions.bin c3/partitions.bin
+sha256sum cyd/firmware.bin c3/firmware.bin cyd/bootloader.bin c3/bootloader.bin cyd/partitions.bin c3/partitions.bin
 ```
 
-Compare these with the lines in the release's `SHA256SUMS` (the file names there carry
-the release name and board, for example `sigly-vX.Y.Z-cyd-firmware.bin`).
+Compare with the lines in the release's `SHA256SUMS` (the names there carry the release
+and board, for example `sigly-vX.Y.Z-cyd-firmware.bin`).
+
+**Building on a Mac gives a working firmware, but not the same bytes.** The compiler and its
+C++ library are shipped as separate builds for macOS and for Linux, and they pull in a
+slightly different set of small library pieces. The program is the same; the file is not.
+A Mac rebuilt twice, from any folder, gives the same file every time. Only Mac against
+Linux differs.
 
 ## What this does and does not prove
 
@@ -66,6 +77,5 @@ the release name and board, for example `sigly-vX.Y.Z-cyd-firmware.bin`).
   files, or the change is rejected (the "reproducible" job in `.github/workflows/build.yml`).
 - It does not prove the code is free of bugs, or that the toolchain it is built with is
   trustworthy. Those need a security review.
-- Releases published before this change (v0.6.0 and earlier) were built with the old
-  folder labels, so a rebuild of those will not match them. That starts with the first
-  release after this change.
+- Releases published before this change (v0.6.0 and earlier) carried the old folder labels,
+  so a rebuild of those will not match them. This starts with the first release after this change.
