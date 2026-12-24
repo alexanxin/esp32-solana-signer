@@ -194,7 +194,8 @@ The board used for development is [this one on Temu](https://share.temu.com/XUkk
 
 **Sigly Mini** (Sigly on the ESP32-C3 board). It pairs with Phantom, Jupiter Mobile and Solflare like the CYD does.
 You approve a transaction by pressing the BOOT button, and a new wallet gets 24 recovery words
-over the USB cable. **Full guide: [how to flash and use the Sigly Mini](docs/c3.md).**
+over the USB cable. It locks with a passphrase and erases itself after 5 wrong tries (firmware v0.6.0 and newer);
+the [Tally](https://tally.lll.mk) app can unlock it for you. **Full guide: [how to flash and use the Sigly Mini](docs/c3.md).**
 
 ## Install
 
@@ -252,9 +253,9 @@ secure chip).
 
 - Done: real signing, touchscreen, PIN, recovery words, Dashboard, token sends,
   Jupiter swaps, phone pairing, checked releases, post-quantum signing with ML-DSA-44
-  (Edgenet, v0.5.0) and Falcon-512.
-- Next: post-quantum sends from the Tally phone app; a second key half from your bank
-  card, read by Sigly itself.
+  (Edgenet, v0.5.0) and Falcon-512, and the passphrase lock for Sigly Mini (v0.6.0).
+  The Tally phone app unlocks the Mini and has a post-quantum send preview (Edgenet only).
+- Next: a second key half from your bank card, read by Sigly itself.
 - Then: full protection of the board's memory.
 
 ---
