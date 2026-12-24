@@ -27,11 +27,10 @@ v2 transaction with ML-DSA-44, approved on its screen, and Solana's Edgenet fina
 it ([transaction](https://explorer.solana.com/tx/12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990?cluster=custom&customUrl=https%3A%2F%2Fedgenet.solana.com)). Details in
 [Post-quantum signing](#post-quantum-signing-ml-dsa-44-and-falcon-512).
 
-> **Not technical?** I can buy a board, put Sigly on it and mail it to you for a small
-> fee (board, postage and a little for my time). Email
-> [aleksandar@lll.mk](mailto:aleksandar@lll.mk) with your country and I'll reply with
-> a price. Every board is tested before posting and arrives empty: you create your own
-> recovery words on the device, so I never see them.
+> **Not technical?** Setting it up yourself is the safest way, because then nobody else
+> ever touches your board. If you get stuck, email
+> [aleksandar@lll.mk](mailto:aleksandar@lll.mk) and I'll help you through it. I never
+> handle your board, and I will never ask for your PIN or your recovery words.
 
 ---
 
@@ -201,12 +200,12 @@ the [Tally](https://tally.lll.mk) app can unlock it for you. **Full guide: [how 
 
 Download the firmware from this repository's **Releases** page only. Each release
 comes with checksums and a GitHub build proof, so you can check that nobody changed
-the file. Then flash it to the board over USB (the C3 has [its own step-by-step guide](docs/c3.md)). Or email me and I'll send you a board
-that's ready to go.
+the file. Then flash it to the board over USB (the C3 has [its own step-by-step guide](docs/c3.md)). Stuck? Email
+[aleksandar@lll.mk](mailto:aleksandar@lll.mk) and I'll help you through it.
 
 **Never install a Sigly firmware someone sends you**, and don't buy a board that comes
-"with Sigly on it" from a stranger. A fake Sigly could look the same and steal your
-words.
+"with Sigly on it" from anyone, me included. A fake Sigly could look the same and steal
+your words. Set up your own board, so you are the only one who ever touches it.
 
 ---
 
