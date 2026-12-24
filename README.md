@@ -37,9 +37,9 @@ it ([transaction](https://explorer.solana.com/tx/12a30c59d4daa2b7f4722290f73a441
 ## Status: beta
 
 **Sigly works on mainnet and devnet, and is still in beta. On mainnet, keep only
-amounts you could afford to lose on it for now.** The final protection of the board's memory is not
-switched on yet. Until it is, someone who steals the board has a better chance of
-breaking your PIN than they would with a finished product.
+amounts you could afford to lose on it, on either board.** A new board has no protection
+for its memory (see [Honest about security](#honest-about-security)), and no outside
+security review has been done.
 
 ---
 
@@ -189,7 +189,7 @@ The board used for development is [this one on Temu](https://share.temu.com/XUkk
 > your phone shows. The CYD shows both on its own screen, so a hacked phone can't fool you.
 > Two smaller things: at setup the 24 recovery words pass through your computer's screen,
 > and someone with lab equipment can attack the C3 chip more easily. The C3 still keeps the
-> key off your phone. For real money, use the CYD. Details in [the C3 guide](docs/c3.md).
+> key off your phone. The CYD's screen helps you check what you sign, but keep small amounts on both boards. Details in [the C3 guide](docs/c3.md).
 
 **Sigly Mini** (Sigly on the ESP32-C3 board). It pairs with Phantom, Jupiter Mobile and Solflare like the CYD does.
 You approve a transaction by pressing the BOOT button, and a new wallet gets 24 recovery words
@@ -212,16 +212,30 @@ your words. Set up your own board, so you are the only one who ever touches it.
 ## Honest about security
 
 Sigly sits between a phone wallet (key on the phone) and a Ledger (key in a special
-secure chip).
+secure chip). No outside security review has been done. Keep small amounts on either board.
 
-- **A hacked phone** can't read your key and can't sign without your thumb on Sigly.
-  Always check the address on Sigly's screen against where it came from, not against
-  your phone.
-- **A lost board** is protected by your PIN, but not yet as strongly as it will be.
-  Move your funds with your recovery words if it goes missing.
-- **Flash encryption is not on yet.** Someone with a stolen board can copy its flash and
-  guess the PIN offline, on their own computer, where the 3-try erase doesn't apply. Use a
-  long PIN, and until flash encryption is on, keep only small amounts on Sigly.
+- **The screen (Sigly).** It shows a plain SOL transfer on its own screen, so you can check
+  the amount and address there instead of trusting your phone. Anything it can't read
+  (swaps, token approvals, sign-in messages) is blocked by default. If you switch on
+  "Unknown transactions", you sign those after a 3 second hold, without seeing the details,
+  and a hacked phone could dress a drain up as a swap.
+- **No screen (Sigly Mini).** You can't check what you sign on the board; you trust your
+  phone's screen. At setup the 24 recovery words pass through your computer.
+- **A lost or stolen board.** Your PIN (Sigly, 6 to 64 characters) or passphrase (Sigly Mini,
+  8 to 64) locks the wallet. Wrong tries erase the board (3 on Sigly, 5 on the Mini). But a
+  new board has **no memory protection**: a thief can copy its memory to a computer and
+  guess your PIN there, as often as they like, and the wipe doesn't apply. Think of a
+  thief who photocopies your locked diary and tries keys at home, where no alarm goes off.
+  The defence is a long PIN or passphrase. You type it once, then the board stays open until
+  its auto-lock time passes (1, 2, 5 or 10 minutes; Sigly's default is 2 without a touch,
+  the Mini's is 5 after your last signature). It is not typed for every signature.
+- **A Mini made before v0.6.0** has no passphrase and is an open wallet. Write down and
+  check your 24 words, note your address, update with an official release, set a passphrase,
+  and check the address is the same before you add funds.
+- **Turning on memory protection (flash encryption) is possible but one-way.** It can't be
+  undone, and a protected board can no longer be updated from the web install page. Even
+  then, USB/JTAG stays open and secure boot is off, so it raises the bar for a thief and
+  is not Ledger-grade. A guide is planned. Read it before you do it.
 - **A lab with special equipment** can get the key out of any ordinary chip, and the
   ESP32 is an ordinary chip. A Ledger is built to resist that. Sigly is not trying to
   beat it there: it's a wallet you actually look at every day.
@@ -255,7 +269,7 @@ secure chip).
   (Edgenet, v0.5.0) and Falcon-512, and the passphrase lock for Sigly Mini (v0.6.0).
   The Tally phone app unlocks the Mini and has a post-quantum send preview (Edgenet only).
 - Next: a second key half from your bank card, read by Sigly itself.
-- Then: full protection of the board's memory.
+- Then: a guide for turning on memory protection (one-way, for people who like to experiment).
 
 ---
 
