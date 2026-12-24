@@ -33,6 +33,11 @@ jobs:
         run: pip install platformio==6.1.16
       - name: Host tests
         run: pio test -e native
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install-page tests (no hardware needed)
+        run: node --test tests-web/installer/installer.test.mjs
       - name: Build CYD and C3 firmware
         run: pio run -e cyd -e c3
       - name: Collect files and fingerprints
