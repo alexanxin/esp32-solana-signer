@@ -9,5 +9,15 @@ blender -b -P blender/make_mini.py     # writes ../site/assets/3d/mini.glb
 npm ci --ignore-scripts && npm run build
 ```
 
+The light layers behind the hero are rendered the same way, on pure black, and stacked with
+`mix-blend-mode: screen`:
+
+```bash
+blender -b -P blender/make_layers.py   # renders beam, lime and dust into ../site/assets/
+```
+
+The share image `site/assets/og-v2.png` is `og/og.html` opened at 1200x630 and screenshotted. Its
+`device.png` is a render of the concept case.
+
 esbuild needs its platform binary, which `npm ci --ignore-scripts` installs as an optional package.
 three.js is MIT licensed; its licence is in `site/assets/3d/THREE-LICENSE.txt`.

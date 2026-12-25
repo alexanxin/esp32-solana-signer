@@ -112,7 +112,7 @@
   if (stage && miniScene && "IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
       stage.classList.toggle("is-mini", entries[0].isIntersecting);
-    }, { rootMargin: "-35% 0px -35% 0px" }).observe(miniScene);
+    }, { rootMargin: "-50% 0px -49% 0px" }).observe(miniScene);
   }
 
   // Light parallax: deeper layers drift a few pixels as a scene passes. Wide screens only.
@@ -139,3 +139,56 @@
   window.addEventListener("resize", onScroll, { passive: true });
   parallax();
 })();
+
+/* Screenshot strips become one-at-a-time swipes on phones (the CSS decides when). Without this script the
+   whole strip still shows. */
+(function () {
+  document.querySelectorAll("img[data-panels]").forEach(function (img) {
+    var n = +img.dataset.panels, box = document.createElement("div"), inner = document.createElement("div"),
+      dots = document.createElement("div");
+    box.className = "swipe"; inner.className = "swipe__inner"; dots.className = "swipe__dots";
+    dots.setAttribute("aria-hidden", "true");
+    box.style.setProperty("--panels", n);
+    img.before(box); box.appendChild(inner); inner.appendChild(img); box.after(dots);
+    for (var i = 0; i < n; i++) {
+      var snap = document.createElement("span");
+      snap.style.left = (100 * i / n) + "%";
+      inner.appendChild(snap);
+      dots.appendChild(document.createElement("i"));
+    }
+    function mark() {
+      var max = box.scrollWidth - box.clientWidth, at = max > 0 ? Math.round(box.scrollLeft / max * (n - 1)) : 0;
+      for (var j = 0; j < n; j++) dots.children[j].classList.toggle("is-on", j === at);
+    }
+    box.addEventListener("scroll", mark, { passive: true });
+    var narrow = matchMedia("(max-width: 719px)");
+    function reach() {   // keyboard users can scroll it with the arrow keys
+      if (narrow.matches) { box.tabIndex = 0; box.setAttribute("role", "region"); box.setAttribute("aria-label", "Screens, scroll sideways"); }
+      else { box.removeAttribute("tabindex"); box.removeAttribute("role"); box.removeAttribute("aria-label"); }
+    }
+    narrow.addEventListener("change", reach); reach(); mark();
+  });
+})();
+
+
+
+/* screenshots fade in from the bottom edge and out under the header */
+(function () {
+  var shots = document.querySelectorAll(".shot, .scene__figure"), queued = false;
+  if (!shots.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  function paint() {
+    queued = false;
+    var h = innerHeight, band = h * 0.15;
+    shots.forEach(function (el) {
+      var r = el.getBoundingClientRect(),
+        t = Math.max(0, Math.min(1, (h - r.top) / band, (r.bottom - 72) / band));
+      (el.querySelector("img") || el).style.opacity = (0.3 + 0.7 * t * t * (3 - 2 * t)).toFixed(3);
+    });
+  }
+  function ask() { if (!queued) { queued = true; requestAnimationFrame(paint); } }
+  addEventListener("scroll", ask, { passive: true });
+  addEventListener("resize", ask);
+  paint();
+})();
+
+

@@ -19,14 +19,14 @@
 <meta property="og:url" content="https://alexanxin.github.io/esp32-solana-signer/" />
 <meta property="og:title" content="Sigly: open-source post-quantum Solana wallet on a $10 ESP32" />
 <meta property="og:description" content="A cheap ESP32 touchscreen that Phantom and Solflare see as a Ledger. On 21 December 2026 it signed a Solana transaction with ML-DSA-44, and Edgenet finalized it." />
-<meta property="og:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og.png" />
+<meta property="og:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og-v2.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Sigly: a post-quantum ML-DSA-44 signature for Solana, signed on a ten dollar ESP32 board." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Sigly: open-source post-quantum Solana wallet on a $10 ESP32" />
 <meta name="twitter:description" content="A cheap ESP32 touchscreen signed a Solana transaction with ML-DSA-44 (FIPS 204, SIMD-0759). Edgenet finalized it." />
-<meta name="twitter:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og.png" />
+<meta name="twitter:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og-v2.png" />
 <meta name="twitter:image:alt" content="Sigly: a post-quantum ML-DSA-44 signature for Solana, signed on a ten dollar ESP32 board." />
 
 <script type="application/ld+json">
@@ -48,7 +48,7 @@
       "downloadUrl": "https://github.com/alexanxin/esp32-solana-signer/releases/tag/v0.6.0",
       "url": "https://alexanxin.github.io/esp32-solana-signer/",
       "sameAs": ["https://github.com/alexanxin/esp32-solana-signer"],
-      "image": "https://alexanxin.github.io/esp32-solana-signer/assets/og.png",
+      "image": "https://alexanxin.github.io/esp32-solana-signer/assets/og-v2.png",
       "screenshot": "https://alexanxin.github.io/esp32-solana-signer/assets/screens/sign-flow.png",
       "keywords": "post-quantum Solana wallet, quantum-resistant hardware wallet, ML-DSA-44, Dilithium, SIMD-0759, ESP32 hardware wallet",
       "featureList": [
@@ -121,8 +121,18 @@
   <a class="btn btn--ghost topbar__cta" href="#get">Get a board</a>
 </header>
 
-<!-- Pinned device. On wide screens it stays on the right while the page scrolls past it. -->
-<div class="stage" data-stage>
+<main id="main">
+
+  <!-- 01 hero -->
+  <section class="scene scene--hero has-inline-stage" data-scene id="top">
+    <div class="rays" aria-hidden="true"><i data-ray="lime"></i><i data-ray="beam"></i><i data-ray="dust"></i></div>
+    <div class="scene__inner">
+      <p class="eyebrow" data-depth="0.3">Solana hardware wallet · ESP32 · beta</p>
+      <h1 class="display" data-depth="0.5">Post-quantum Solana signing, ahead of mainnet.</h1>
+      <p class="lede" data-depth="0.75">Sigly is a ten dollar hardware wallet that already signs with ML-DSA-44, tested on Edgenet. Mainnet doesn't accept it yet, so transactions there use Ed25519. Your key never leaves the board, and nothing is signed until your thumb stays on the screen. Beta, not audited.</p>
+      <div class="actions actions--hero" data-depth="0.6"><a class="btn" href="#get">Set up your own Sigly</a><a class="btn btn--ghost" href="#screen">See what it shows</a></div>
+      <!-- Pinned device. On wide screens it stays on the right while the page scrolls past it. -->
+<div class="stage stage--inline" data-stage>
   <div class="stage__glow" aria-hidden="true"></div>
   <div class="stage__tilt" data-tilt>
     <div class="device" data-device role="button" tabindex="0"
@@ -184,15 +194,22 @@
   <p class="stage__hint" aria-hidden="true">Press and hold the device</p>
   <p class="stage__note">Case design is a concept</p>
 </div>
-
-<main id="main">
-
-  <!-- 01 hero -->
-  <section class="scene scene--hero" data-scene id="top">
-    <div class="scene__inner">
-      <p class="eyebrow" data-depth="0.3">Solana hardware wallet · ESP32 · beta</p>
-      <h1 class="display" data-depth="0.5">Post-quantum Solana signing on a ten dollar hardware wallet.</h1>
-      <p class="lede" data-depth="0.75">Your key never leaves the room. Sigly turns a cheap ESP32 touchscreen into a Solana hardware wallet. It shows you the transaction on its own screen, and signs nothing until your thumb stays on it.</p>
+      <!-- The device sits in the hero for narrow screens. Wide screens pin it beside the page: moving it there causes no layout shift, because it is fixed. -->
+      <script>
+(function () {
+  var stage = document.querySelector("[data-stage]"), main = document.getElementById("main"),
+    hero = document.getElementById("top"), actions = document.querySelector(".actions--hero");
+  var wideQ = matchMedia("(min-width: 1080px)");
+  function place() {
+    var inline = !wideQ.matches;
+    if (inline) actions.after(stage); else main.before(stage);
+    stage.classList.toggle("stage--inline", inline);
+    hero.classList.toggle("has-inline-stage", inline);
+  }
+  wideQ.addEventListener("change", place);
+  place();
+})();
+      </script>
       <ul class="ticker" data-depth="0.9" aria-label="Works with">
         <li>Phantom</li><li>Solflare</li><li>Jupiter Mobile</li>
         <li class="ticker__sep" aria-hidden="true">·</li>
@@ -209,10 +226,8 @@
   <!-- 02 post-quantum -->
   <section class="scene scene--pq" data-scene id="post-quantum" aria-labelledby="pq-title">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">01 — Post-quantum</p>
       <h2 class="title" id="pq-title" data-depth="0.45">Post-quantum Solana signing with ML-DSA-44.</h2>
       <p data-depth="0.6">On 21 December 2026 Sigly signed a Solana v2 transaction with ML-DSA-44. That is FIPS 204, formerly CRYSTALS-Dilithium, the post-quantum signature in Solana's SIMD-0759 typed-signer proposal.</p>
-      <p data-depth="0.65">The transfer was shown on the board's screen and approved with a press and hold, like any other send. Sigly sent it over Bluetooth, and Solana's Edgenet finalized the transaction.</p>
     </div>
 
     <div class="pq" data-depth="0.5">
@@ -221,11 +236,8 @@
         <p class="pq__board">Classic ESP32 · 240 MHz · no PSRAM</p>
       </div>
       <dl class="pq__stats">
-        <div><dt>Signing</dt><dd><span class="num">~60</span> ms</dd><dd class="pq__sub">36 to 302 ms over 5 runs</dd></div>
+        <div><dt>Signing</dt><dd><span class="num">~60</span> ms</dd><dd class="pq__sub">Typical. 36 to 302 ms over 5 runs, as ML-DSA retries vary</dd></div>
         <div><dt>Key from your 24 words</dt><dd><span class="num">~100</span> ms</dd><dd class="pq__sub">No second backup</dd></div>
-        <div><dt>Stack</dt><dd><span class="num">~12</span> KB</dd><dd class="pq__sub">Peak, while signing</dd></div>
-        <div><dt>Firmware</dt><dd><span class="num">+24</span> KB</dd><dd class="pq__sub">About, for ML-DSA</dd></div>
-        <div><dt>Signed transaction</dt><dd><span class="num">3,898</span> bytes</dd><dd class="pq__sub">A Solana v2 transaction</dd></div>
       </dl>
       <a class="pq__tx" href="https://explorer.solana.com/tx/12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990?cluster=custom&amp;customUrl=https%3A%2F%2Fedgenet.solana.com" rel="noopener">
         <span class="pq__txlabel">Finalized on Edgenet · view in Solana Explorer <span aria-hidden="true">↗</span></span>
@@ -234,11 +246,6 @@
     </div>
 
     <div class="pq__notes" data-depth="0.6">
-      <dl class="facts">
-        <div><dt>The secret key</dt><dd>Made from your 24 words for one signature, then wiped. A locked Sigly cannot make it.</dd></div>
-        <div><dt>What it signs</dt><dd>Plain SOL transfers only, shown on the screen. No blind signing with this key.</dd></div>
-        <div><dt>Falcon-512 too</dt><dd>Sigly also signs Falcon-512 (FIPS 206, still a draft) for an experimental vault on devnet.</dd></div>
-      </dl>
       <div class="limits" role="note" aria-label="Limits">
         <p class="limits__title">Limits, plainly</p>
         <ul>
@@ -247,6 +254,20 @@
           <li>Not audited. Beta.</li>
         </ul>
       </div>
+      <details class="more">
+        <summary>More measurements and how it works</summary>
+      <p>The transfer was shown on the board's screen and approved with a press and hold, like any other send. Sigly sent it over Bluetooth, and Solana's Edgenet finalized the transaction.</p>
+        <dl class="pq__stats pq__stats--more">
+        <div><dt>Stack</dt><dd><span class="num">~12</span> KB</dd><dd class="pq__sub">Peak, while signing</dd></div>
+        <div><dt>Firmware</dt><dd><span class="num">+24</span> KB</dd><dd class="pq__sub">About, for ML-DSA</dd></div>
+        <div><dt>Signed transaction</dt><dd><span class="num">3,898</span> bytes</dd><dd class="pq__sub">A Solana v2 transaction</dd></div>
+        </dl>
+      <dl class="facts">
+        <div><dt>The secret key</dt><dd>Made from your 24 words for one signature, then wiped. A locked Sigly cannot make it.</dd></div>
+        <div><dt>What it signs</dt><dd>Plain SOL transfers only, shown on the screen. No blind signing with this key.</dd></div>
+        <div><dt>Falcon-512 too</dt><dd>Sigly also signs Falcon-512 (FIPS 206, still a draft) for an experimental vault on devnet.</dd></div>
+      </dl>
+      </details>
       <p class="pq__links">
         <a href="https://github.com/alexanxin/esp32-solana-signer/releases/tag/v0.6.0">Release v0.6.0</a>
         <a href="https://github.com/alexanxin/esp32-solana-signer/blob/main/docs/post-quantum.md">How the key is made</a>
@@ -256,9 +277,8 @@
   </section>
 
   <!-- 03 two modes -->
-  <section class="scene scene--modes" data-scene id="modes">
+  <section class="scene scene--modes" data-scene id="modes" data-device-src="assets/screens/dashboard.png" data-device-shot="20 10 480 640">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">02 — Two modes</p>
       <h2 class="title" data-depth="0.45">One ESP32 hardware wallet, two jobs, never at once.</h2>
     </div>
     <div class="scene__col scene__col--body">
@@ -272,36 +292,33 @@
   </section>
 
   <!-- 04 the screen -->
-  <section class="scene scene--screen" data-scene id="screen">
+  <section class="scene scene--screen" data-scene id="screen" data-device-src="assets/screens/sign-flow.png" data-device-shot="40 40 480 640">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">03 — The screen</p>
       <h2 class="title" data-depth="0.45">See what you sign. Read the address in groups.</h2>
       <p data-depth="0.7">Sends show the amount, the token and the full recipient address, with the first and last characters highlighted so a swapped digit is visible. Swaps on Jupiter show what leaves, the least you get back, slippage and fees. Anything Sigly cannot fully read says so, and unknown transactions are blocked by default.</p>
     </div>
     <div class="scene__gallery" data-depth="0.5">
-      <figure class="shot">
-        <img src="assets/screens/sign-flow.png" alt="Four Sigly screens: review a 0.01 SOL send with the address in groups, keep holding, signing, and the signed receipt." width="2120" height="720" loading="lazy" decoding="async" />
-        <figcaption>A send, from review to receipt</figcaption>
-      </figure>
-      <figure class="shot shot--half">
-        <img src="assets/screens/swap.png" alt="A Jupiter swap on the Sigly sign screen, showing the least you get back and slippage, next to the receipt." width="1000" height="640" loading="lazy" decoding="async" />
-        <figcaption>A Jupiter swap</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="assets/screens/red-flags.png" alt="Sigly blocking an unknown transaction and flagging red flags and a very high fee in red." width="1992" height="640" loading="lazy" decoding="async" />
-        <figcaption>Unknown transaction, blocked</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="assets/screens/dashboard.png" alt="Sigly dashboard over Wi-Fi: net worth, all tokens, activity and market, with the wallet locked." width="2016" height="660" loading="lazy" decoding="async" />
-        <figcaption>Dashboard, wallet locked</figcaption>
-      </figure>
+      <div class="shotrow" tabindex="0" role="group" aria-label="A send and a swap">
+        <figure class="shot"><img src="assets/screens/card-1.webp" data-device-shot="0 0 480 640" alt="Sigly reviewing a 0.01 SOL send with the recipient address in groups." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A send: check every group</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-2.webp" data-device-shot="0 0 480 640" alt="A Jupiter swap on the sign screen with the least you get back and slippage." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A swap: the least you get</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-3.webp" data-device-shot="0 0 480 640" alt="The signed receipt on Sigly." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Signed, with a receipt</figcaption></figure>
+      </div>
+      <div class="shotrow" tabindex="0" role="group" aria-label="What it stops">
+        <figure class="shot"><img src="assets/screens/card-4.webp" data-device-shot="0 0 480 640" alt="Sigly blocking a transaction it cannot read." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Unreadable: blocked</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-5.webp" data-device-shot="0 0 480 640" alt="Sigly listing red flags in red before a three second hold." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Red flags, hold 3 s</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-6.webp" data-device-shot="0 0 480 640" alt="A send with a very high network fee flagged in red." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A very high fee</figcaption></figure>
+      </div>
+      <div class="shotrow" tabindex="0" role="group" aria-label="The dashboard, wallet locked">
+        <figure class="shot"><img src="assets/screens/card-7.webp" data-device-shot="0 0 480 640" alt="Sigly dashboard with net worth and tokens." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Net worth and tokens</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-8.webp" data-device-shot="0 0 480 640" alt="Recent activity on the Sigly dashboard." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Activity</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-9.webp" data-device-shot="0 0 480 640" alt="Market prices on the Sigly dashboard." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Market</figcaption></figure>
+      </div>
     </div>
   </section>
 
   <!-- 05 hold -->
   <section class="scene scene--hold" data-scene id="hold">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">04 — The thumb</p>
       <h2 class="title" data-depth="0.45">A tap is not enough.</h2>
       <p data-depth="0.7">Hold until the ring closes. Let go early and nothing is signed. Try it here: it runs on the same 1.5 seconds as the board.</p>
       <button class="holdbtn" type="button" data-hold-button data-depth="0.8" aria-describedby="hold-state">
@@ -315,13 +332,12 @@
   <!-- 06 pairing -->
   <section class="scene scene--split scene--pair" data-scene id="pair">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">05 — Pairing</p>
       <h2 class="title" data-depth="0.45">Your phone, and only your phone.</h2>
       <p data-depth="0.65">A phone asks to pair. Sigly and the phone each show the same six digits. Tap Pair only if they match. A stranger's phone nearby gets nowhere.</p>
       <p data-depth="0.7">Then the board is yours: a PIN of 6 to 64 characters, three wrong tries erase it, and 24 recovery words bring it back. The words are the standard kind, so they also restore in Phantom, Solflare or a Ledger.</p>
     </div>
     <figure class="scene__col scene__figure" data-depth="0.55">
-      <img src="assets/screens/pair.png" alt="Sigly asking Pair this phone? and showing a six digit code." width="240" height="320" loading="lazy" decoding="async" />
+      <img src="assets/screens/pair.png" data-device-shot="0 0 240 320" alt="Sigly asking Pair this phone? and showing a six digit code." width="240" height="320" loading="lazy" decoding="async" />
       <figcaption>Same six digits on both screens, or no pair</figcaption>
     </figure>
   </section>
@@ -329,49 +345,22 @@
   <!-- 06 mini -->
   <section class="scene scene--split" data-scene id="mini" aria-labelledby="mini-title">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">06 — Sigly Mini</p>
       <h2 class="title" id="mini-title" data-depth="0.45">No screen? Sigly Mini is the thumb-sized one.</h2>
       <p data-depth="0.65">The same Sigly on a small ESP32-C3 board. It has no screen, so you check the amount and address in your wallet app and press one button to approve. It locks with a passphrase and wipes itself after 5 wrong tries.</p>
       <p data-depth="0.7">Keep small amounts on either board: neither has memory protection yet, and no outside security review has been done.</p>
       <div class="actions" data-depth="0.8">
-        <a class="btn" href="mini/">Meet the Sigly Mini</a>
+        <a class="btn btn--ghost" href="mini/">Meet the Sigly Mini</a>
       </div>
     </div>
     <figure class="scene__col scene__figure" data-depth="0.55" style="max-width:260px">
-      <svg style="width:100%;height:auto;display:block;overflow:visible" viewBox="0 0 240 300" role="img" aria-label="Drawing of a small circuit board with a USB-C port at the bottom and a BOOT button.">
-          <defs>
-            <linearGradient id="mpcb" x1="0.1" y1="0" x2="0.9" y2="1">
-              <stop offset="0" stop-color="#1d2128"/><stop offset="1" stop-color="#0d0f13"/>
-            </linearGradient>
-            <radialGradient id="mglow" cx="0.5" cy="0.45" r="0.6">
-              <stop offset="0" stop-color="#e8b583" stop-opacity="0.16"/><stop offset="1" stop-color="#e8b583" stop-opacity="0"/>
-            </radialGradient>
-          </defs>
-          <ellipse cx="120" cy="150" rx="150" ry="150" fill="url(#mglow)"/>
-          <rect x="52" y="14" width="136" height="272" rx="14" fill="url(#mpcb)" stroke="#e8b583" stroke-opacity="0.45" stroke-width="1.4"/>
-          <g fill="#05060a" stroke="#2a2d33" stroke-width="1">
-            <rect x="88" y="236" width="64" height="40" rx="6"/>
-          </g>
-          <rect x="98" y="248" width="44" height="16" rx="8" fill="none" stroke="#6b7078" stroke-width="1.2"/>
-          <rect x="82" y="46" width="76" height="76" rx="6" fill="#0a0b0d" stroke="#2a2d33"/>
-          <text x="120" y="88" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="11" fill="#8a8f98" letter-spacing="1">ESP32-C3</text>
-          <g stroke="#2a2d33" stroke-width="2" stroke-linecap="round">
-            <path d="M64 56v10M64 76v10M64 96v10M64 116v10M64 136v10M176 56v10M176 76v10M176 96v10M176 116v10M176 136v10"/>
-          </g>
-          <circle cx="120" cy="180" r="18" fill="#0a0b0d" stroke="#a3e635" stroke-width="1.8"/>
-          <circle cx="120" cy="180" r="5" fill="#a3e635"/>
-          <text x="120" y="216" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">BOOT</text>
-          <circle cx="84" cy="142" r="3.4" fill="#8ab4ff" opacity="0.8"/>
-          <text x="84" y="160" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">LED</text>
-        </svg>
-      <figcaption style="text-align:center">One button: BOOT is your “yes”</figcaption>
+      <img src="assets/mini-case.webp" width="239" height="320" alt="Concept case for Sigly Mini: one button, a light above it and a keyring hole." loading="lazy" />
+      <figcaption style="text-align:center">One button: BOOT is your “yes”. Case design is a concept</figcaption>
     </figure>
   </section>
 
   <!-- 07 questions -->
   <section class="scene scene--faq" data-scene id="faq">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">07 — Questions</p>
       <h2 class="title" data-depth="0.45">Quantum-resistant hardware wallet: what that means here.</h2>
     </div>
     <div class="faq" data-depth="0.6">
@@ -401,19 +390,20 @@
   <!-- 08 get -->
   <section class="scene scene--get" data-scene id="get">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.2">08 — Get one</p>
       <h2 class="title" data-depth="0.35">About the price of a sandwich.</h2>
-      <p data-depth="0.5">The board is a Cheap Yellow Display: ESP32, 2.8 inch touchscreen, around ten dollars. Set it up yourself from the Releases page, so nobody else ever touches your board. If you get stuck, email me and I will help you through it. I never handle your board and never ask for your PIN or recovery words.</p>
+      <p data-depth="0.5">The board is a Cheap Yellow Display, model ESP32-2432S024R: ESP32, 2.4 inch resistive touchscreen, around ten dollars. Set it up yourself from the Releases page, so nobody else ever touches your board. If you get stuck, email me and I will help you through it. I never handle your board and never ask for your PIN or recovery words.</p>
+      <p class="safety">Beta. Mainnet works; keep only what you could afford to lose on it for now. Flash encryption is not on yet, so a stolen board is easier to attack than a finished product.</p>
       <div class="actions" data-depth="0.6">
-        <a class="btn" href="mailto:aleksandar@lll.mk?subject=Sigly%20setup%20help">Email for setup help</a>
+        <a class="btn" href="https://github.com/alexanxin/esp32-solana-signer/releases/tag/v0.6.0">Get the firmware</a>
         <a class="btn btn--ghost" href="https://github.com/alexanxin/esp32-solana-signer">Read the open-source code on GitHub</a>
+        <a class="actions__mail" href="mailto:aleksandar@lll.mk?subject=Sigly%20setup%20help">Email for setup help</a>
       </div>
     </div>
     <div class="scene__col scene__specs" data-depth="0.45">
       <table>
         <caption class="visually-hidden">Sigly specifications</caption>
         <tbody>
-          <tr><th scope="row">Board</th><td>ESP32 CYD, 2.8" 320×240 touch</td></tr>
+          <tr><th scope="row">Board</th><td>ESP32-2432S024R, 2.4" 320×240 resistive touch</td></tr>
           <tr><th scope="row">Wallets</th><td>Phantom, Solflare, Jupiter Mobile, as a Ledger over Bluetooth</td></tr>
           <tr><th scope="row">Everyday key</th><td>Ed25519, on the board, never on the phone</td></tr>
           <tr><th scope="row">Post-quantum</th><td>ML-DSA-44 (FIPS 204, SIMD-0759), Edgenet only</td></tr>
@@ -450,6 +440,7 @@
 </footer>
 
 <script src="main.js" defer></script>
+<script src="rays.js" defer></script>
 <script type="module">
   // The page is complete without this. The 3D device loads once the text is up, and only on a connection that allows it.
   (function () {
