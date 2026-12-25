@@ -30,6 +30,7 @@
 
   function start(e) {
     if (holding) return;
+    if (document.querySelector("[data-stage]").classList.contains("is-support")) return;   // the code is on screen: no demo press
     if (e && e.type === "pointerdown" && e.button !== 0) return;
     clearTimeout(resetTimer);
     holding = true;
@@ -107,12 +108,28 @@
     }, { rootMargin: "0px 0px -15% 0px" }).observe(foot);
   }
 
+  // While the support section is in the middle of the window the device shows the payment code and holds still.
+  var supportScene = document.getElementById("support");
+  if (stage && supportScene && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      stage.classList.toggle("is-support", entries[0].isIntersecting);
+    }, { rootMargin: "-50% 0px -49% 0px" }).observe(supportScene);
+  }
+
   // The pinned device is the Sigly with a screen, so it also steps aside beside the Sigly Mini section.
   var miniScene = document.getElementById("mini");
   if (stage && miniScene && "IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
       stage.classList.toggle("is-mini", entries[0].isIntersecting);
     }, { rootMargin: "-50% 0px -49% 0px" }).observe(miniScene);
+  }
+
+  // The pinned device also steps aside while the exploded view has the middle of the screen.
+  var insideScene = document.getElementById("inside");
+  if (stage && insideScene && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      stage.classList.toggle("is-exploded", entries[0].isIntersecting);
+    }, { rootMargin: "-30% 0px -30% 0px" }).observe(insideScene);
   }
 
   // Light parallax: deeper layers drift a few pixels as a scene passes. Wide screens only.
