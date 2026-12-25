@@ -10,7 +10,7 @@ const readme = read("README.md").match(/## Donations[\s\S]*?`([1-9A-HJ-NP-Za-km-
 test("README address is a plausible Solana address", () => assert.match(readme, /^[1-9A-HJ-NP-Za-km-z]{32,44}$/));
 test("site page shows the README address", () => {
   const html = read("site/index.html");
-  assert.ok(html.includes(`<code>${readme}</code>`));
+  assert.ok(html.includes(`<code data-support-address>${readme}</code>`));
   for (const m of html.matchAll(/solana:([1-9A-HJ-NP-Za-km-z]+)\?amount=/g)) assert.equal(m[1], readme);
 });
 test("support.js uses the README address", () => {

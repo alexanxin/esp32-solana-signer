@@ -7,8 +7,32 @@
   var ADDRESS = "soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs";
 
   var scene = document.getElementById("support");
+  if (!scene) return;
+
+  // Copy button: puts the address on the clipboard exactly as shown on the page.
+  var copyBtn = scene.querySelector("[data-copy-address]");
+  var addrEl = scene.querySelector("[data-support-address]");
+  if (copyBtn && addrEl) {
+    var copyLabel = copyBtn.querySelector("[data-copy-label]"), resetTimer = 0;
+    var shown = function (text) {
+      copyLabel.textContent = text;
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () { copyLabel.textContent = ""; }, 2000);
+    };
+    var selectAddress = function () {   // fallback: select the text so Ctrl/Cmd+C works
+      var range = document.createRange(); range.selectNodeContents(addrEl);
+      var sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    };
+    copyBtn.addEventListener("click", function () {
+      var text = addrEl.textContent.trim();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { shown("Copied"); }, function () { selectAddress(); shown("Press Ctrl+C"); });
+      } else { selectAddress(); shown("Press Ctrl+C"); }
+    });
+  }
+
   var slider = document.getElementById("support-amount");
-  if (!scene || !slider || typeof qrcode !== "function") return;
+  if (!slider || typeof qrcode !== "function") return;
 
   var out = scene.querySelectorAll("[data-support-amount]");
   var link = scene.querySelector("[data-support-link]");

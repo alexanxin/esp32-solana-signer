@@ -431,7 +431,11 @@
     </div>
     <div class="scene__col scene__specs" data-depth="0.45" id="donate">
       <p><strong>Donate on Solana mainnet</strong><br>SOL or tokens, to this address:</p>
-      <p class="support__addr"><code>soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs</code></p>
+      <p class="support__addr"><code data-support-address>soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs</code>
+        <button type="button" class="copybtn" data-copy-address aria-label="Copy the address">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
+          <span data-copy-label></span>
+        </button></p>
       <p class="support__amount"><label for="support-amount">Amount: <strong><span data-support-amount>0.05</span> SOL</strong></label>
         <input type="range" id="support-amount" min="1" max="100" step="1" value="5" aria-describedby="support-amount-note"></p>
       <p id="support-amount-note"><a data-support-link href="solana:soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs?amount=0.05">Open this in your wallet app</a>, or scan the code on the device. The code changes with the slider.</p>

@@ -454,3 +454,14 @@ body { overflow-x: clip; }
 .stage.is-support .device { pointer-events: none; }
 .support__amount { margin-bottom: 4px; }
 .support__amount input[type="range"] { display: block; width: 100%; margin-top: 10px; accent-color: #a3e635; }
+.support__addr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.copybtn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 999px;
+  background: transparent; color: var(--paper); font: inherit; font-size: 14px; cursor: pointer; transition: border-color 160ms ease; }
+.copybtn:hover { border-color: var(--paper); }
+.copybtn:focus-visible { outline: 2px solid #a3e635; outline-offset: 2px; }
+.support__addr code { font-size: 13px; }
+.copybtn { padding: 7px 9px; }
+.copybtn span:not(:empty) { padding-right: 3px; font-size: 13px; }
+.support__addr { gap: 8px; }
+.support__addr code { font-size: 12.5px; letter-spacing: -0.01em; }
+.copybtn { padding: 6px 8px; flex: none; }
