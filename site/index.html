@@ -182,6 +182,7 @@
     </div>
   </div>
   <p class="stage__hint" aria-hidden="true">Press and hold the device</p>
+  <p class="stage__note">Case design is a concept</p>
 </div>
 
 <main id="main">
@@ -357,11 +358,11 @@
           <g stroke="#2a2d33" stroke-width="2" stroke-linecap="round">
             <path d="M64 56v10M64 76v10M64 96v10M64 116v10M64 136v10M176 56v10M176 76v10M176 96v10M176 116v10M176 136v10"/>
           </g>
-          <circle cx="154" cy="172" r="9" fill="#0a0b0d" stroke="#a3e635" stroke-width="1.6"/>
-          <circle cx="154" cy="172" r="3" fill="#a3e635"/>
-          <text x="154" y="198" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">BOOT</text>
-          <circle cx="86" cy="172" r="3.2" fill="#8ab4ff" opacity="0.8"/>
-          <text x="86" y="198" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">LED</text>
+          <circle cx="120" cy="180" r="18" fill="#0a0b0d" stroke="#a3e635" stroke-width="1.8"/>
+          <circle cx="120" cy="180" r="5" fill="#a3e635"/>
+          <text x="120" y="216" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">BOOT</text>
+          <circle cx="84" cy="142" r="3.4" fill="#8ab4ff" opacity="0.8"/>
+          <text x="84" y="160" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">LED</text>
         </svg>
       <figcaption style="text-align:center">One button: BOOT is your “yes”</figcaption>
     </figure>
@@ -449,5 +450,14 @@
 </footer>
 
 <script src="main.js" defer></script>
+<script type="module">
+  // The page is complete without this. The 3D device loads once the text is up, and only on a connection that allows it.
+  (function () {
+    var c = navigator.connection || {};
+    if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) return;
+    function go() { import("./assets/3d/device3d.js").catch(function () {}); }
+    if (document.readyState === "complete") go(); else addEventListener("load", function () { if (window.requestIdleCallback) requestIdleCallback(go); else setTimeout(go, 1); });
+  })();
+</script>
 </body>
 </html>
