@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: "22"
       - name: Install-page tests (no hardware needed)
-        run: node --test tests-web/installer/installer.test.mjs
+        run: node --test tests-web/installer/installer.test.mjs tests-web/support/support.test.mjs
       - name: Put the newest published release next to the install page
         env:
           GH_TOKEN: ${{ github.token }}
