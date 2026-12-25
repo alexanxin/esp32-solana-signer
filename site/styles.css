@@ -452,3 +452,5 @@ body { overflow-x: clip; }
 .stage.is-support .stage__hint { display: none; }
 .stage.is-support .stage__scan { display: block; }
 .stage.is-support .device { pointer-events: none; }
+.support__amount { margin-bottom: 4px; }
+.support__amount input[type="range"] { display: block; width: 100%; margin-top: 10px; accent-color: #a3e635; }

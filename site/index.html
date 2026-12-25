@@ -432,7 +432,9 @@
     <div class="scene__col scene__specs" data-depth="0.45" id="donate">
       <p><strong>Donate on Solana mainnet</strong><br>SOL or tokens, to this address:</p>
       <p class="support__addr"><code>soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs</code></p>
-      <p><a href="solana:soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs?amount=0.05">Open 0.05 SOL in your wallet app</a>, or scan the code on the device.</p>
+      <p class="support__amount"><label for="support-amount">Amount: <strong><span data-support-amount>0.05</span> SOL</strong></label>
+        <input type="range" id="support-amount" min="1" max="100" step="1" value="5" aria-describedby="support-amount-note"></p>
+      <p id="support-amount-note"><a data-support-link href="solana:soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs?amount=0.05">Open this in your wallet app</a>, or scan the code on the device. The code changes with the slider.</p>
       <p class="safety">Check this address against the one in the <a href="https://github.com/alexanxin/esp32-solana-signer#donations">README on GitHub</a> before you send. Only send on Solana mainnet.</p>
     </div>
   </section>
@@ -459,7 +461,9 @@
   </div>
 </footer>
 
+<script src="assets/qr/qrcode.js" defer></script>
 <script src="main.js" defer></script>
+<script src="support.js" defer></script>
 <script src="rays.js" defer></script>
 <script type="module">
   // The page is complete without this. The 3D device loads once the text is up, and only on a connection that allows it.
