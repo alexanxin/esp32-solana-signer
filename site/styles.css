@@ -308,7 +308,7 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
   .pq__links { grid-column: 1 / -1; }
   .scene__gallery { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .scene__gallery .shot { grid-column: 1 / -1; }
-  .scene--get { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 56px; }
+  .scene--get, .scene--support { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 56px; }
   .scene--get .scene__specs { margin-top: 34px; }
 }
 
@@ -391,17 +391,17 @@ body { overflow-x: clip; }
 
 /* one lime action per place */
 .actions--hero { margin-top: 26px; }
-.actions__mail { flex-basis: 100%; font-size: 15px; color: var(--paper); }
+.actions__mail { flex-basis: 100%; font-size: 14px; color: var(--paper); }
 
 /* ---------- review fixes ---------- */
-.safety { max-width: 40em; margin: 22px 0 0; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 14px; font-size: 15px; color: var(--paper); }
+.safety { max-width: 40em; margin: 22px 0 0; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 14px; font-size: 14px; color: var(--paper); }
 .stage__hint, .stage.is-3d .stage__note { font-size: 12px; }
 .scene p.lede:not(.note) { max-width: 33em; }
 .topbar__cta { min-height: 44px; }
 .stage { transition: opacity 320ms ease, transform 320ms var(--ease), visibility 0s; }
 .stage.is-away { visibility: hidden; transition: opacity 320ms ease, transform 320ms var(--ease), visibility 0s 320ms; }
 .more { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 15px; color: var(--paper); }
+.more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 14px; color: var(--paper); }
 .more summary::after { content: "+"; margin-left: auto; color: var(--lime); }
 .more[open] summary::after { content: "–"; }
 .more > * + * { margin-top: 18px; }
@@ -442,3 +442,7 @@ body { overflow-x: clip; }
   .shotrow .shot { flex: 0 0 76%; scroll-snap-align: center; }
   [id] { scroll-margin-top: 112px; }
 }
+
+/* support */
+.support__addr { overflow-wrap: anywhere; }
+.support__addr code { font-size: 14px; color: var(--paper); }
