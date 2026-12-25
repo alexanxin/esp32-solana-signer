@@ -115,6 +115,14 @@
     }, { rootMargin: "-50% 0px -49% 0px" }).observe(miniScene);
   }
 
+  // The pinned device also steps aside while the exploded view has the middle of the screen.
+  var insideScene = document.getElementById("inside");
+  if (stage && insideScene && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      stage.classList.toggle("is-exploded", entries[0].isIntersecting);
+    }, { rootMargin: "-30% 0px -30% 0px" }).observe(insideScene);
+  }
+
   // Light parallax: deeper layers drift a few pixels as a scene passes. Wide screens only.
   var scenes = Array.prototype.slice.call(document.querySelectorAll("[data-scene]"));
   var ticking = false;
