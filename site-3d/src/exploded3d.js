@@ -6,6 +6,7 @@ import {
   DirectionalLight, PMREMGenerator, MeshPhysicalMaterial, MeshBasicMaterial, Mesh, BufferAttribute, LinearFilter,
   PlaneGeometry, DoubleSide, MathUtils, EdgesGeometry, LineSegments, LineDashedMaterial, Vector3, Box3
 } from "three";
+import { TURN } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
@@ -21,7 +22,7 @@ const PARTS = [
   { id: "back",    nodes: ["back"],                                          off: -1.85 },
   { id: "button",  nodes: ["button"],                                        off: -3.0 }
 ];
-const POSE = { x: -0.92, y: -0.95 }, FILL = 0.94, FILL_CLOSED = 0.7;   // how far it tips back, how it turns, how much of the picture the stack fills
+const POSE = { x: -0.92, y: 0.55 }, FILL = 0.94, FILL_CLOSED = 0.7;   // how far it tips back, how it turns, how much of the picture the stack fills
 const ease = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => MathUtils.clamp(t, 0, 1);
 
@@ -106,22 +107,9 @@ async function start() {
   screen.material = new MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.1, roughness: 0.05, envMapIntensity: 0.9 });
   if (node.led) node.led.material = new MeshBasicMaterial({ color: 0xe8b583 });
 
-  // the back shell and the BOOT button turn over together about the case's height axis, so the outside of the back (the pattern) can be shown
-  const spin = {};
-  {
-    model.updateMatrixWorld(true);
-    const bb = new Box3().setFromObject(node.back), mid = bb.getCenter(new Vector3());
-    const pivot = model.worldToLocal(mid);
-    for (const id of ["back", "button"]) {
-      const g = new Group(); g.position.copy(pivot); model.add(g);
-      const n = node[id]; g.add(n); n.position.sub(pivot);
-      spin[id] = g; spin[id].pivot = pivot;
-    }
-  }
   // each part keeps its home place; the scroll only moves it along the stack
   for (const p of PARTS) {
     p.objs = p.nodes.map((n) => node[n]).filter(Boolean);
-    if (spin[p.id]) p.objs = [spin[p.id]];
     if (p.id === "battery") p.objs = [cell];
     p.home = p.objs.map((o) => o.position.y);
     // where its label points: the middle of its right-hand edge, in the model's own axes
@@ -136,11 +124,7 @@ async function start() {
         lo.min(bb.min); hi.max(bb.max);
       });
     }
-    p.anchor = new Vector3(hi.x, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);
-    if (spin[p.id]) {   // these turn over: once turned, the edge that faces right is the one that faced left
-      const c = spin[p.id].pivot;
-      p.anchorFlip = new Vector3(2 * c.x - lo.x, 2 * c.y - p.anchor.y, p.anchor.z);
-    }
+    p.anchor = new Vector3(lo.x, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // the edge facing the list, which is on the left
   }
 
   // ---- size ----
@@ -168,10 +152,8 @@ async function start() {
     const span = t.height - innerHeight;
     return span > 0 ? clamp01(-t.top / span) : 1;
   }
-    let flip = 0;   // 0 = inside of the back showing, 1 = turned over to show the outside
-  const tourOf = (p) => still() ? -1 : (p < 0.58 ? -1 : Math.min(PARTS.length - 1, Math.floor(clamp01((p - 0.58) / 0.4) * PARTS.length)));
-  const flipFor = (p) => { const t = tourOf(p); return t === 3 || t === 4 ? 1 : 0; };
-  function pose(p, f = flip) {
+    const tourOf = (p) => still() ? -1 : (p < 0.58 ? -1 : Math.min(PARTS.length - 1, Math.floor(clamp01((p - 0.58) / 0.4) * PARTS.length)));
+  function pose(p) {
     const open = ease(clamp01((p - 0.06) / 0.46));                 // 0.06..0.52 the parts slide apart
     const lay = ease(clamp01(p / 0.4));                            // the device tips back while that starts
     PARTS.forEach((part, i) => {
@@ -180,16 +162,16 @@ async function start() {
       part.objs.forEach((o, k) => { o.position.y = part.home[k] + part.off * e; });
     });
     turn.rotation.x = MathUtils.lerp(0.04, POSE.x, lay);
-    turn.rotation.y = MathUtils.lerp(-0.5, POSE.y, lay) + (still() ? 0 : (p - 0.5) * 0.2);
+    // counter-clockwise only: start where the page's turn is, settle into the pose, then keep turning slowly to where the page picks up
+    turn.rotation.y = still() ? POSE.y : MathUtils.lerp(TURN.expStart, POSE.y, lay) + (TURN.expEnd - POSE.y) * clamp01((p - 0.4) / 0.6);
     turn.rotation.z = 0;
-    spin.back.rotation.z = spin.button.rotation.z = Math.PI * ease(f);
     turn.updateMatrixWorld(true);
     return open;
   }
   // choose the camera so the stack fills the picture whatever its shape: once while closed (close up), once fully open (pulled back)
   const camClosed = new Vector3(), camOpen = new Vector3();
   function fitAt(p, fill, out) {
-    pose(p, 0);
+    pose(p);
     camera.position.set(0, 0, 18); camera.updateProjectionMatrix();
     const half = () => camera.position.z * Math.tan(MathUtils.degToRad(camera.fov) / 2);
     for (let n = 0; n < 4; n++) {
@@ -211,7 +193,7 @@ async function start() {
   }
   function fit() {
     // a tall picture (a phone) gets a steeper tip, so the stack runs up and down instead of across
-    if (camera.aspect < 0.95) { POSE.x = -1.12; POSE.y = 0.42; } else { POSE.x = -0.92; POSE.y = -0.95; }
+    if (camera.aspect < 0.95) { POSE.x = -1.12; POSE.y = 0.42; } else { POSE.x = -0.92; POSE.y = 0.55; }
     fitAt(0, FILL_CLOSED, camClosed); fitAt(1, FILL, camOpen);
   }
   function draw(force) {
@@ -224,7 +206,6 @@ async function start() {
     const hostBox = holder.getBoundingClientRect(), pin = svg.getBoundingClientRect();   // the pin is sticky, so read it fresh
     PARTS.forEach((part, i) => {
       v.copy(part.anchor);
-      if (part.anchorFlip) v.lerp(part.anchorFlip, ease(flip));
       v.y += part.off * part.e; model.localToWorld(v); v.project(camera);
       const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
       const px = x + hostBox.left - pin.left, py = y + hostBox.top - pin.top;
@@ -251,12 +232,9 @@ async function start() {
     const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
     target = scrollP();
     cur = still() ? target : cur + (target - cur) * Math.min(1, dt * 7);
-    const ft = flipFor(cur);
-    flip = still() ? 0 : flip + (ft - flip) * Math.min(1, dt * 4);
-    if (Math.abs(ft - flip) < 0.003) flip = ft;
     if (Math.abs(target - cur) < 0.0004) cur = target;
     draw();
-    if (live && (cur !== target || flip !== flipFor(cur))) raf = requestAnimationFrame(frame);
+    if (live && cur !== target) raf = requestAnimationFrame(frame);
   }
   function wake() { if (!raf && live) { last = performance.now(); raf = requestAnimationFrame(frame); } }
 

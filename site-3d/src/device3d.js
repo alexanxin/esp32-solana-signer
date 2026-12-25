@@ -5,6 +5,7 @@ import {
   ACESFilmicToneMapping, DirectionalLight, PointLight, PMREMGenerator, MeshPhysicalMaterial,
   MeshBasicMaterial, Mesh, BufferAttribute, LinearFilter, PlaneGeometry, RingGeometry, AdditiveBlending, DoubleSide, MathUtils
 } from "three";
+import { TURN, thetaAt, centre } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 const HOLD_MS = 1500;
@@ -87,7 +88,9 @@ async function start() {
     mini.keyHome = mini.key.position.y; mini.ready = true; stage.classList.add("has-mini"); wake();
   }).catch(() => {});
   if (wide.matches) loadMini(); else wide.addEventListener("change", loadMini, { once: true });
-  const inMini = () => mini.ready && wide.matches && stage.classList.contains("is-mini");
+  const HALF = Math.PI / 2;
+  let theta = TURN.top;   // the running turn, see turn.js
+  const inMini = () => mini.ready && wide.matches && theta > HALF && theta < 3 * HALF;
   // In Mini mode a press is one click of BOOT, so it never reaches the page's hold-to-sign handlers.
   function pressMini(e) {
     if (!inMini()) return;
@@ -208,7 +211,7 @@ async function start() {
 
   let visible = true, raf = 0, last = performance.now(), idleFrames = 0, shown = false;
   // ---- state: the page's hold logic (main.js) flips classes; we read them, we don't duplicate the timer ----
-  const S = { mix: 0, pressAt: -1e9, holding: false, signed: false, t0: 0, p: 0, signedAt: -1, flash: 0, waveT: 1 };
+  const S = { mix: 0, pressAt: -1e9, holding: false, signed: false, t0: 0, p: 0, signedAt: -1, flash: 0, waveT: 1, round: 0 };
   function readClasses(now) {
     const h = device.classList.contains("is-holding"), s = device.classList.contains("is-signed");
     if (h && !S.holding) S.t0 = now;
@@ -233,9 +236,9 @@ async function start() {
   // ---- beside "About the price of a sandwich" the pinned device turns round and shows the back of the case ----
   const backScene = document.querySelector("[data-device-back]");
   const showsBack = () => {
-    if (!backScene || !wide.matches || S.holding || S.signed || S.p > 0) return false;
+    if (!backScene || !wide.matches) return "";
     const r = backScene.getBoundingClientRect(), c = innerHeight / 2;
-    return r.top < c && r.bottom > c;
+    return r.top < c && r.bottom > c ? "back" : "";
   };
 
   // ---- size ----
@@ -269,14 +272,23 @@ async function start() {
     cur.x += (tgt.x - cur.x) * Math.min(1, dt * 4); cur.y += (tgt.y - cur.y) * Math.min(1, dt * 4);
     const t = now / 1000, float = reduce.matches ? 0 : Math.sin(t * 0.9) * 0.05;
     const press = S.holding ? MathUtils.smoothstep(S.p, 0, 0.2) : 0;
-    const back = showsBack();
+    // the turn: one angle that only grows with the page (turn.js). Damped so it glides, never so it swings back.
+    const want = thetaAt(centre(), reduce.matches);
+    theta = reduce.matches ? want : theta + (want - theta) * Math.min(1, dt * 5);
+    // pressing on the back turns it on round to the front, the same way (counter-clockwise)
+    const onBack = showsBack(), pressing = S.holding || S.signed || S.p > 0;
+    S.round += ((onBack && pressing ? TURN.qr - TURN.back : 0) - S.round) * (reduce.matches ? 1 : Math.min(1, dt * 5));
+    const back = onBack && !pressing;
     if (hint && !inMini()) {   // from behind there is no screen to press: say what a press does
       const text = back ? "Hold to turn it round" : HINT;
       if (hint.textContent !== text) hint.textContent = text;
     }
-    const yaw = back ? -Math.PI + 0.62 + cur.x * 0.5 : -0.5 + scrollP * 1.1 + cur.x * 0.5 * (S.holding ? 0.2 : 1);
+    const sway = cur.x * 0.3 * (S.holding ? 0.2 : 1);
+    const t2 = theta + S.round;
+    const yaw = (wide.matches ? (t2 > 3 * HALF ? t2 - 2 * Math.PI : t2) : Math.min(t2, 0.6)) + sway;
     const pitch = 0.1 - cur.y * 0.35 + Math.sin(scrollP * 6.0) * 0.05;
-    rig.rotation.y += (yaw - rig.rotation.y) * (reduce.matches ? 1 : Math.min(1, dt * 5));
+    rig.rotation.y = yaw;
+    if (location.hash === "#debug") document.documentElement.dataset.theta = theta.toFixed(4);
     rig.rotation.x += (pitch - rig.rotation.x) * (reduce.matches ? 1 : Math.min(1, dt * 5));
     rig.position.y = float - press * 0.0;
     rig.position.z += ((-press * 0.35) - rig.position.z) * Math.min(1, dt * 10);
@@ -301,17 +313,12 @@ async function start() {
       wave.scale.setScalar(1.15 + e * 0.95); wave.material.opacity = Math.pow(1 - S.waveT, 1.6) * 0.5;
     } else wave.material.opacity = 0;
 
-    // swap: the Sigly turns edge-on and the Mini turns in from the same spot
-    const want = inMini() ? 1 : 0;
-    S.mix = reduce.matches ? want : S.mix + Math.sign(want - S.mix) * Math.min(Math.abs(want - S.mix), dt * 2.2);
-    const k = MathUtils.smoothstep(S.mix, 0, 1);
-    rig.visible = k < 0.5; miniRig.visible = k >= 0.5;
-    const turn = Math.sin(Math.min(k, 1 - k) * Math.PI) * 1.5;   // 0 at rest, edge-on at the middle
-    if (rig.visible) { rig.scale.multiplyScalar(1 - k * 0.3); }
+    // swap: the Sigly is edge-on when the Mini takes over, and the Mini is edge-on when the Sigly returns (angles in turn.js)
+    rig.visible = !inMini(); miniRig.visible = inMini();
     const since = now - S.pressAt;
     if (mini.ready) {
-      miniRig.rotation.set(pitch * 1.2, -0.42 + cur.x * 0.6 - turn, 0.06);
-      miniRig.position.y = float; miniRig.scale.setScalar(0.7 + 0.3 * MathUtils.clamp((k - 0.5) * 2, 0, 1));
+      miniRig.rotation.set(pitch * 1.2, theta - Math.PI + cur.x * 0.3, 0.06);
+      miniRig.position.y = float; miniRig.scale.setScalar(1);
       mini.key.position.y = mini.keyHome - (since < 220 ? 0.7 * U_MM : 0);   // model space: +Y is the front
       const blink = since < 900 && Math.floor(since / 150) % 2 === 0;
       mini.led.material.color.setHex(blink ? 0x5b8cff : 0x1a2233);
@@ -320,12 +327,10 @@ async function start() {
     const away = Math.max(0, -Math.cos(rig.rotation.y));   // 0 while the screen faces us, 1 from behind
     backLight.intensity = away * 9; fill.intensity = away * 1.1; if (part.back) part.back.material.envMapIntensity = 1 + away * 1.8; rim.intensity = 1.0 + away * 1.0;
     bleed.visible = Math.cos(rig.rotation.y) > 0.25;   // the glow ignores depth, so it must not shine through the back
-    const spin = turn; rig.rotation.y += spin;
     renderer.render(scene, camera);
-    rig.rotation.y -= spin;
     if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => stage.classList.add("is-3d")); }
 
-    const moving = Math.abs(S.mix - (inMini() ? 1 : 0)) > 0.001 || now - S.pressAt < 1000 || S.holding || S.flash > 0.01 || S.waveT < 1 || S.p > 0 && !S.signed ||
+    const moving = Math.abs(theta - want) > 0.002 || Math.abs(S.round) > 0.002 || now - S.pressAt < 1000 || S.holding || S.flash > 0.01 || S.waveT < 1 || S.p > 0 && !S.signed ||
       Math.abs(tgt.x - cur.x) > 0.002 || Math.abs(tgt.y - cur.y) > 0.002 ||
       Math.abs(yaw - rig.rotation.y) > 0.002 || Math.abs(pitch - rig.rotation.x) > 0.002;
     if (moving || !reduce.matches) idleFrames = 0; else idleFrames++;

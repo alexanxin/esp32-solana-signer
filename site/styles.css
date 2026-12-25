@@ -497,25 +497,27 @@ body { overflow-x: clip; }
 .xv__line.is-on { stroke: var(--lime); stroke-width: 1.4; }
 .xv.is-still .xv__stage { height: min(70vw, 520px); }
 
-/* phone: picture on top, the list under it. Only the part in focus shows its sentence. */
+/* in the live view the list shows names only, and one sentence for the part in focus sits under it */
+.xv.is-live:not(.is-still) .xv__legend li { padding: 7px 0 7px 4px; gap: 12px; align-items: center; }
+.xv.is-live:not(.is-still) .xv__legend p { display: none; }
+.xv.is-live:not(.is-still) .xv__legend h3 { font-size: 0.98rem; }
+.xv.is-live:not(.is-still) .xv__caption { display: block; margin: 0; min-height: 2.8em; font-size: 0.9rem; line-height: 1.4; color: var(--paper); }
+/* phone: picture on top, the list under it */
 @media (max-width: 1079px) {
   .xv.is-live:not(.is-still) .xv__pin { gap: 10px; padding-top: 78px; }
   .xv.is-live:not(.is-still) .xv__head .title { font-size: 1.55rem; margin-bottom: 6px; }
   .xv.is-live:not(.is-still) .xv__head .note { font-size: 11.5px; line-height: 1.4; }
-  .xv.is-live:not(.is-still) .xv__legend li { padding: 7px 0 7px 4px; gap: 12px; align-items: center; }
-  .xv.is-live:not(.is-still) .xv__legend p { display: none; }
-  .xv.is-live:not(.is-still) .xv__caption { display: block; margin: 0; min-height: 2.8em; font-size: 0.9rem; line-height: 1.4; color: var(--paper); }
-  .xv.is-live:not(.is-still) .xv__legend h3 { font-size: 0.98rem; }
-  .xv.is-live:not(.is-still) .xv__legend li:not(.is-on) { align-items: center; }
   .xv__line { display: none; }
 }
+/* wide: the list on the left, the picture on the right, because the Sigly turns counter-clockwise and the stack leans toward the list */
 @media (min-width: 1080px) {
-  .xv__pin { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.8fr); column-gap: 56px; align-items: center; }
-  .xv__head { grid-column: 1; grid-row: 1; align-self: start; }
-  .xv__stage { grid-column: 1; grid-row: 2; }
-  .xv__legend { grid-column: 2; grid-row: 1 / span 2; }
-  .xv:not(.is-live) .xv__legend { grid-row: 1; }
-  .xv.is-live:not(.is-still) .xv__pin { grid-template-rows: auto minmax(0, 1fr); padding-top: 92px; padding-bottom: 40px; }
+  .xv__pin { grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.35fr); column-gap: 48px; align-items: start; }
+  .xv__head { grid-column: 1; grid-row: 1; }
+  .xv__legend { grid-column: 1; grid-row: 2; align-content: start; margin-top: 8px; }
+  .xv__caption { grid-column: 1; grid-row: 3; }
+  .xv__stage { grid-column: 2; grid-row: 1 / span 3; align-self: stretch; }
+  .xv.is-live:not(.is-still) .xv__pin { grid-template-rows: auto auto 1fr; padding-top: 92px; padding-bottom: 40px; }
+  .xv.is-still .xv__stage { height: min(48vw, 560px); }
   .stage.is-exploded { opacity: 0; transform: translateY(-40%); pointer-events: none; visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
