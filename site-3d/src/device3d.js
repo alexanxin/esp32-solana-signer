@@ -8,10 +8,12 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 const HOLD_MS = 1500;
+const HINT = "Press and hold the device";
 const U_MM = 1 / 20;   // model units per millimetre, as in the Blender scripts
 const LIME = 0xa3e635;
 const stage = document.querySelector("[data-stage]");
 const device = document.querySelector("[data-device]");
+const hint = stage && stage.querySelector(".stage__hint");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const coarse = matchMedia("(pointer: coarse)");
 
@@ -58,6 +60,11 @@ async function start() {
   const rim = new DirectionalLight(0xb9ccee, 1.0); rim.position.set(7, 2, -1.5); scene.add(rim);
   const glow = new PointLight(LIME, 0, 9, 1.6); glow.position.set(-0.8, 1.9, 1.8); scene.add(glow);
 
+  // a low side light that only comes up when the back is showing, so the curve and the lettering read
+  const backLight = new DirectionalLight(0xdfe8ff, 0); backLight.position.set(-4.5, 6.5, 2.4); scene.add(backLight);
+
+  const fill = new DirectionalLight(0xf3e2d0, 0); fill.position.set(2, 1, 8); scene.add(fill);
+
   const rig = new Group(); scene.add(rig);
 
   // ---- the model ----
@@ -67,6 +74,7 @@ async function start() {
   rig.add(model);
   const part = {}; model.traverse((o) => { if (o.name) part[o.name] = o; });
   for (const m of [part.front, part.back]) if (m) m.material.envMapIntensity = 1.0;
+  if (part.front) part.front.material.envMapIntensity = 1.7;
 
   // ---- the Mini: the same case language, shown where the Sigly was once the page reaches its section ----
   const miniRig = new Group(); miniRig.visible = false; scene.add(miniRig);
@@ -90,8 +98,8 @@ async function start() {
   stage.addEventListener("pointerdown", pressMini, true);
   stage.addEventListener("keydown", pressMini, true);
   new MutationObserver(() => {
-    const on = inMini(), hint = stage.querySelector(".stage__hint");
-    if (hint) hint.textContent = on ? "One button: BOOT is your yes" : "Press and hold the device";
+    const on = inMini();
+    if (hint) hint.textContent = on ? "One button: BOOT is your yes" : HINT;
     device.setAttribute("aria-label", on ? "Demo: Sigly Mini. Press the BOOT button. Nothing is sent."
       : "Demo: press and hold for 1.5 seconds to sign. Nothing is sent.");
     wake();
@@ -222,6 +230,14 @@ async function start() {
   }
   addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
+  // ---- beside "About the price of a sandwich" the pinned device turns round and shows the back of the case ----
+  const backScene = document.querySelector("[data-device-back]");
+  const showsBack = () => {
+    if (!backScene || !wide.matches || S.holding || S.signed || S.p > 0) return false;
+    const r = backScene.getBoundingClientRect(), c = innerHeight / 2;
+    return r.top < c && r.bottom > c;
+  };
+
   // ---- size ----
   function resize() {
     const r = device.getBoundingClientRect();
@@ -253,7 +269,12 @@ async function start() {
     cur.x += (tgt.x - cur.x) * Math.min(1, dt * 4); cur.y += (tgt.y - cur.y) * Math.min(1, dt * 4);
     const t = now / 1000, float = reduce.matches ? 0 : Math.sin(t * 0.9) * 0.05;
     const press = S.holding ? MathUtils.smoothstep(S.p, 0, 0.2) : 0;
-    const yaw = -0.5 + scrollP * 1.1 + cur.x * 0.5 * (S.holding ? 0.2 : 1);
+    const back = showsBack();
+    if (hint && !inMini()) {   // from behind there is no screen to press: say what a press does
+      const text = back ? "Hold to turn it round" : HINT;
+      if (hint.textContent !== text) hint.textContent = text;
+    }
+    const yaw = back ? -Math.PI + 0.62 + cur.x * 0.5 : -0.5 + scrollP * 1.1 + cur.x * 0.5 * (S.holding ? 0.2 : 1);
     const pitch = 0.1 - cur.y * 0.35 + Math.sin(scrollP * 6.0) * 0.05;
     rig.rotation.y += (yaw - rig.rotation.y) * Math.min(1, dt * 5);
     rig.rotation.x += (pitch - rig.rotation.x) * Math.min(1, dt * 5);
@@ -296,6 +317,9 @@ async function start() {
       mini.led.material.color.setHex(blink ? 0x5b8cff : 0x1a2233);
       mini.ring.material.color.set(LIME).multiplyScalar(since < 900 ? 1.2 : reduce.matches ? 0.7 : 0.55 + 0.25 * Math.sin(now / 500));
     }
+    const away = Math.max(0, -Math.cos(rig.rotation.y));   // 0 while the screen faces us, 1 from behind
+    backLight.intensity = away * 9; fill.intensity = away * 1.1; if (part.back) part.back.material.envMapIntensity = 1 + away * 1.8; rim.intensity = 1.0 + away * 1.0;
+    bleed.visible = Math.cos(rig.rotation.y) > 0.25;   // the glow ignores depth, so it must not shine through the back
     const spin = turn; rig.rotation.y += spin;
     renderer.render(scene, camera);
     rig.rotation.y -= spin;
