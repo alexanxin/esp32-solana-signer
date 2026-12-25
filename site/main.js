@@ -112,7 +112,7 @@
   if (stage && miniScene && "IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
       stage.classList.toggle("is-mini", entries[0].isIntersecting);
-    }, { rootMargin: "-35% 0px -35% 0px" }).observe(miniScene);
+    }, { rootMargin: "-50% 0px -49% 0px" }).observe(miniScene);
   }
 
   // Light parallax: deeper layers drift a few pixels as a scene passes. Wide screens only.
@@ -169,3 +169,26 @@
     narrow.addEventListener("change", reach); reach(); mark();
   });
 })();
+
+
+
+/* screenshots fade in from the bottom edge and out under the header */
+(function () {
+  var shots = document.querySelectorAll(".shot, .scene__figure"), queued = false;
+  if (!shots.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  function paint() {
+    queued = false;
+    var h = innerHeight, band = h * 0.15;
+    shots.forEach(function (el) {
+      var r = el.getBoundingClientRect(),
+        t = Math.max(0, Math.min(1, (h - r.top) / band, (r.bottom - 72) / band));
+      (el.querySelector("img") || el).style.opacity = (0.3 + 0.7 * t * t * (3 - 2 * t)).toFixed(3);
+    });
+  }
+  function ask() { if (!queued) { queued = true; requestAnimationFrame(paint); } }
+  addEventListener("scroll", ask, { passive: true });
+  addEventListener("resize", ask);
+  paint();
+})();
+
+

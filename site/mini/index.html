@@ -25,7 +25,7 @@
   .mini-hero { min-height: 0; display: block; padding-top: 112px; }
   .mini-hero__grid { display: grid; gap: 40px; align-items: center; }
   .board { width: min(100%, 300px); justify-self: center; }
-  .board svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .board img { width: min(100%, 250px); height: auto; display: block; margin: 0 auto; filter: drop-shadow(0 24px 30px rgba(0,0,0,.55)); }
   .preview {
     margin-top: 28px; padding: 16px 18px; border-radius: 14px;
     border: 1px solid rgba(232, 181, 131, 0.45); background: rgba(232, 181, 131, 0.07);
@@ -81,11 +81,13 @@
 <main id="main">
 
   <section class="scene scene--hero mini-hero" id="top">
+    <div class="rays" aria-hidden="true"><i data-ray="lime"></i><i data-ray="beam"></i><i data-ray="dust"></i></div>
     <div class="mini-hero__grid">
       <div>
         <p class="eyebrow">Sigly Mini · ESP32-C3 · beta</p>
         <h1 class="display">Sigly Mini: the thumb-sized signer with no screen.</h1>
         <p class="lede">Sigly Mini is the same Sigly firmware on a small ESP32-C3 SuperMini board. It is a small, cheap board, and it is seen by Phantom, Jupiter Mobile and Solflare as a Ledger over Bluetooth.</p>
+        <div class="actions actions--hero"><a class="btn" href="#get">Set up your own Mini</a><a class="btn btn--ghost" href="#status">See what is tested</a></div>
         <div class="limits" role="note" style="margin-top:24px;max-width:40em">
           <p class="limits__title">Read this first</p>
           <ul>
@@ -96,42 +98,16 @@
         </div>
       </div>
 
-      <!-- A drawing of the board, not a photo. -->
+      <!-- A render of a concept case, not a photo. -->
       <figure class="board" style="margin:0">
-        <svg viewBox="0 0 240 300" role="img" aria-label="Drawing of a small circuit board with a USB-C port at the bottom and a BOOT button.">
-          <defs>
-            <linearGradient id="pcb" x1="0.1" y1="0" x2="0.9" y2="1">
-              <stop offset="0" stop-color="#1d2128"/><stop offset="1" stop-color="#0d0f13"/>
-            </linearGradient>
-            <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
-              <stop offset="0" stop-color="#e8b583" stop-opacity="0.16"/><stop offset="1" stop-color="#e8b583" stop-opacity="0"/>
-            </radialGradient>
-          </defs>
-          <ellipse cx="120" cy="150" rx="150" ry="150" fill="url(#glow)"/>
-          <rect x="52" y="14" width="136" height="272" rx="14" fill="url(#pcb)" stroke="#e8b583" stroke-opacity="0.45" stroke-width="1.4"/>
-          <g fill="#05060a" stroke="#2a2d33" stroke-width="1">
-            <rect x="88" y="236" width="64" height="40" rx="6"/>
-          </g>
-          <rect x="98" y="248" width="44" height="16" rx="8" fill="none" stroke="#6b7078" stroke-width="1.2"/>
-          <rect x="82" y="46" width="76" height="76" rx="6" fill="#0a0b0d" stroke="#2a2d33"/>
-          <text x="120" y="88" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="11" fill="#8a8f98" letter-spacing="1">ESP32-C3</text>
-          <g stroke="#2a2d33" stroke-width="2" stroke-linecap="round">
-            <path d="M64 56v10M64 76v10M64 96v10M64 116v10M64 136v10M176 56v10M176 76v10M176 96v10M176 116v10M176 136v10"/>
-          </g>
-          <circle cx="154" cy="172" r="9" fill="#0a0b0d" stroke="#a3e635" stroke-width="1.6"/>
-          <circle cx="154" cy="172" r="3" fill="#a3e635"/>
-          <text x="154" y="198" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">BOOT</text>
-          <circle cx="86" cy="172" r="3.2" fill="#8ab4ff" opacity="0.8"/>
-          <text x="86" y="198" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="9" fill="#8a8f98" letter-spacing="1">LED</text>
-        </svg>
-        <figcaption style="text-align:center">One button: BOOT is your “yes”</figcaption>
+        <img src="../assets/mini-case.webp" width="239" height="320" alt="Concept case for Sigly Mini: one button, a light above it and a keyring hole." />
+        <figcaption style="text-align:center">One button: BOOT is your “yes”. Case design is a concept</figcaption>
       </figure>
     </div>
   </section>
 
   <section class="scene" id="use" aria-labelledby="use-title">
     <div class="scene__col">
-      <p class="kicker">01 — Using it</p>
       <h2 class="title" id="use-title">Unlock, use your wallet as usual, press the button.</h2>
       <p>Think of a hotel safe. You open it once, you use it, and it locks itself again. The Mini works the same way.</p>
       <ol class="steps">
@@ -145,7 +121,6 @@
 
   <section class="scene" id="lock" aria-labelledby="lock-title">
     <div class="scene__col">
-      <p class="kicker">02 — The lock</p>
       <h2 class="title" id="lock-title">A stolen Mini is locked, not unbreakable.</h2>
       <p>Without a lock, anyone holding the board could pair a phone and sign. With a passphrase, the board won't sign for a thief. But a thief can still copy its memory and guess the passphrase at home, so make it long.</p>
       <dl class="facts">
@@ -165,7 +140,6 @@
 
   <section class="scene" id="status" aria-labelledby="status-title">
     <div class="scene__col">
-      <p class="kicker">03 — What is tested</p>
       <h2 class="title" id="status-title">What works, and what we have not checked yet.</h2>
       <p>On 22 December 2026, on a real Mini and a real phone.</p>
       <div class="status">
@@ -192,7 +166,6 @@
 
   <section class="scene" id="compare" aria-labelledby="cmp-title">
     <div class="scene__col">
-      <p class="kicker">04 — Mini or Sigly</p>
       <h2 class="title" id="cmp-title">Which one should you pick?</h2>
       <p>If you can afford the screen, take it. The Mini is for trying Sigly out, or for small everyday amounts.</p>
       <table class="cmp">
@@ -211,7 +184,6 @@
 
   <section class="scene" id="get" aria-labelledby="get-title">
     <div class="scene__col">
-      <p class="kicker">05 — Set up</p>
       <h2 class="title" id="get-title">Flash it, write down 24 words, pair your phone.</h2>
       <p>The full guide has every step: flashing a release, making your wallet over USB, pairing, the lock and starting over. It also covers optional flash encryption for people who like to experiment.</p>
       <div class="actions">
@@ -240,5 +212,6 @@
     </div>
   </div>
 </footer>
+<script src="../rays.js" defer></script>
 </body>
 </html>

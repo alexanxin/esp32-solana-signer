@@ -125,13 +125,26 @@ async function start() {
     if (!img) { img = new Image(); img.onload = () => wake(); img.src = src; images.set(src, img); }
     return img.complete && img.naturalWidth ? img : null;
   }
+  const prev = document.createElement("canvas");
+  let shownFace = "", fadeFrom = 0;
   function drawScreen(p, signed, label) {
     const el = p > 0.002 || signed ? null : currentShot();   // the hold demo always wins
     const img = el && shotImage(el.dataset.deviceSrc || el.getAttribute("src"));
-    const k = p.toFixed(3) + signed + label + (img ? img.src + el.dataset.deviceShot : "");
+    const face = img ? img.src + el.dataset.deviceShot : "demo";
+    if (face !== shownFace) {   // cross-fade from whatever is on the glass now
+      if (shownFace) { prev.width = sc.width; prev.height = sc.height; prev.getContext("2d").drawImage(sc, 0, 0); fadeFrom = performance.now(); }
+      shownFace = face;
+    }
+    const mix = fadeFrom ? Math.min(1, (performance.now() - fadeFrom) / 450) : 1;
+    const k = p.toFixed(3) + signed + label + face + mix.toFixed(3);
     if (k === shownKey) return; shownKey = k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (img) { ctx.drawImage(img, ...el.dataset.deviceShot.split(" ").map(Number), 0, 0, 500, 680); tex.needsUpdate = true; return; }
+    const finish = () => {
+      if (mix < 1) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - mix; ctx.drawImage(prev, 0, 0); ctx.globalAlpha = 1; idleFrames = 0; }
+      else fadeFrom = 0;
+      tex.needsUpdate = true;
+    };
+    if (img) { ctx.drawImage(img, ...el.dataset.deviceShot.split(" ").map(Number), 0, 0, 500, 680); finish(); return; }
     const g = ctx.createLinearGradient(0, 0, 500, 680);
     g.addColorStop(0, "#0d1014"); g.addColorStop(0.55, "#05060a"); g.addColorStop(1, "#0a0d12");
     ctx.fillStyle = g; ctx.fillRect(0, 0, 500, 680);
@@ -148,7 +161,7 @@ async function start() {
     else { ctx.globalAlpha = 0.9; glyph.forEach((s) => { ctx.lineWidth = 4; ctx.stroke(s); }); ctx.globalAlpha = 1; }
     ctx.fillStyle = signed ? "#a3e635" : "#8a8f98"; ctx.font = '12px "Azeret Mono", ui-monospace, monospace';
     ctx.textAlign = "center"; ctx.fillText(label, 145, 290);
-    tex.needsUpdate = true;
+    finish();
   }
   const screen = part.screen;
   {   // glTF drops UVs when a material has no texture, so build them from the flat panel's own bounds

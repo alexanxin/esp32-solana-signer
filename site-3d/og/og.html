@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Source of site/assets/og.png: open at 1200x630 and screenshot. device.png is a render of the concept case. -->
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #0a0b0d; color: #f2efe8; font-family: "Schibsted Grotesk", sans-serif; }
+  .ray { position: absolute; inset: 0; background: right top / cover no-repeat; mix-blend-mode: screen; }
+  .brand { position: absolute; left: 72px; top: 62px; font: 500 28px "Azeret Mono", monospace; letter-spacing: .04em; display: flex; gap: 12px; align-items: center; }
+  .brand svg { width: 30px; height: 30px; color: #a3e635; }
+  .tag { position: absolute; left: 72px; top: 140px; padding: 7px 14px; border-radius: 8px; background: rgba(163,230,53,.14); color: #a3e635; font: 500 18px "Azeret Mono", monospace; }
+  h1 { position: absolute; left: 72px; top: 196px; width: 750px; margin: 0; font-size: 66px; line-height: 1.04; letter-spacing: -.035em; font-weight: 600; }
+  p { position: absolute; left: 72px; top: 432px; width: 640px; margin: 0; font-size: 24px; line-height: 1.45; color: rgba(242,239,232,.82); }
+  .url { position: absolute; left: 72px; bottom: 50px; font: 400 16px "Azeret Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: #8a8f98; }
+  .device { position: absolute; right: 80px; top: 52px; height: 500px; -webkit-mask-image: linear-gradient(transparent, #000 40px); mask-image: linear-gradient(transparent, #000 40px); }
+  .note { position: absolute; right: 80px; width: 320px; bottom: 36px; text-align: center; font: 400 13px "Azeret Mono", monospace; color: #8a8f98; }
+</style>
+<i class="ray" style="background-image:url(../../site/assets/lime.webp)"></i>
+<i class="ray" style="background-image:url(../../site/assets/beam.webp)"></i>
+<i class="ray" style="background-image:url(../../site/assets/dust.webp)"></i>
+<div class="brand"><svg viewBox="0 0 24 24"><path d="M12 2.6 20.1 7v10L12 21.4 3.9 17V7Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8.6 12.2l2.3 2.3 4.5-4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>sigly</div>
+<div class="tag">ML-DSA-44 · SIMD-0759 · Edgenet</div>
+<h1>Post-quantum Solana signing, ahead of mainnet.</h1>
+<p>A ten dollar ESP32 hardware wallet. Tested on Edgenet. Beta, not audited.</p>
+<div class="url">alexanxin.github.io/esp32-solana-signer</div>
+<img class="device" src="device.png" alt="">
+<div class="note">Case design is a concept</div>
