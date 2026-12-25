@@ -19,14 +19,14 @@
 <meta property="og:url" content="https://alexanxin.github.io/esp32-solana-signer/" />
 <meta property="og:title" content="Sigly: open-source post-quantum Solana wallet on a $10 ESP32" />
 <meta property="og:description" content="A cheap ESP32 touchscreen that Phantom and Solflare see as a Ledger. On 21 December 2026 it signed a Solana transaction with ML-DSA-44, and Edgenet finalized it." />
-<meta property="og:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og-v2.png" />
+<meta property="og:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og-v3.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Sigly: a post-quantum ML-DSA-44 signature for Solana, signed on a ten dollar ESP32 board." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Sigly: open-source post-quantum Solana wallet on a $10 ESP32" />
 <meta name="twitter:description" content="A cheap ESP32 touchscreen signed a Solana transaction with ML-DSA-44 (FIPS 204, SIMD-0759). Edgenet finalized it." />
-<meta name="twitter:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og-v2.png" />
+<meta name="twitter:image" content="https://alexanxin.github.io/esp32-solana-signer/assets/og-v3.png" />
 <meta name="twitter:image:alt" content="Sigly: a post-quantum ML-DSA-44 signature for Solana, signed on a ten dollar ESP32 board." />
 
 <script type="application/ld+json">
@@ -48,7 +48,7 @@
       "downloadUrl": "https://github.com/alexanxin/esp32-solana-signer/releases/tag/v0.6.0",
       "url": "https://alexanxin.github.io/esp32-solana-signer/",
       "sameAs": ["https://github.com/alexanxin/esp32-solana-signer"],
-      "image": "https://alexanxin.github.io/esp32-solana-signer/assets/og-v2.png",
+      "image": "https://alexanxin.github.io/esp32-solana-signer/assets/og-v3.png",
       "screenshot": "https://alexanxin.github.io/esp32-solana-signer/assets/screens/sign-flow.png",
       "keywords": "post-quantum Solana wallet, quantum-resistant hardware wallet, ML-DSA-44, Dilithium, SIMD-0759, ESP32 hardware wallet",
       "featureList": [
@@ -164,8 +164,8 @@
         </defs>
 
         <ellipse cx="145" cy="446" rx="118" ry="16" fill="#000" opacity="0.55" filter="url(#soft)"/>
-        <rect x="11" y="11" width="268" height="428" rx="26" fill="url(#body)"/>
-        <rect x="13.2" y="13.2" width="263.6" height="423.6" rx="24" fill="none" stroke="url(#rim)" stroke-width="1.6"/>
+        <rect x="17" y="11" width="256" height="428" rx="24" fill="url(#body)"/>
+        <rect x="19.2" y="13.2" width="251.6" height="423.6" rx="22" fill="none" stroke="url(#rim)" stroke-width="1.6"/>
         <rect x="45" y="48" width="200" height="272" rx="9" fill="url(#glass)"/>
         <rect x="45" y="48" width="200" height="272" rx="9" fill="url(#sheen)"/>
         <rect x="46" y="49" width="198" height="270" rx="8" fill="none" stroke="#ffffff" stroke-opacity="0.07"/>
@@ -184,9 +184,8 @@
         <path class="device__check" d="M122 185l15 15 31-32" fill="none" stroke="#a3e635" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
         <text class="device__label" x="145" y="290" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="12" fill="#8a8f98" letter-spacing="1" data-device-label>hold to sign</text>
 
-        <text x="145" y="352" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="15" fill="#6b7078" letter-spacing="1.5">sigly</text>
-        <circle cx="243" cy="34" r="3.2" fill="#e8b583" opacity="0.75"/>
-        <rect x="277" y="196" width="4" height="26" rx="2" fill="#0a0b0d" stroke="#2a2d33" stroke-width="0.8"/>
+        <rect x="62" y="24" width="35" height="12" rx="6" fill="#e8b583" opacity="0.85"/>
+        <rect x="270" y="300" width="4" height="30" rx="2" fill="#0a0b0d" stroke="#2a2d33" stroke-width="0.8"/>
         <rect x="136" y="428" width="20" height="7" rx="3.5" fill="#05060a" stroke="#2a2d33" stroke-width="0.8"/>
       </svg>
     </div>
@@ -388,7 +387,7 @@
   </section>
 
   <!-- 08 get -->
-  <section class="scene scene--get" data-scene id="get">
+  <section class="scene scene--get" data-scene id="get" data-device-back>
     <div class="scene__col">
       <h2 class="title" data-depth="0.35">About the price of a sandwich.</h2>
       <p data-depth="0.5">The board is a Cheap Yellow Display, model ESP32-2432S024R: ESP32, 2.4 inch resistive touchscreen, around ten dollars. Set it up yourself from the Releases page, so nobody else ever touches your board. If you get stuck, email me and I will help you through it. I never handle your board and never ask for your PIN or recovery words.</p>

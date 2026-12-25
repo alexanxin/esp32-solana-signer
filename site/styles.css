@@ -352,7 +352,7 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
 }
 /* neither case exists yet: say so wherever the 3D cases are on screen */
 .stage__note { display: none; }
-.stage.is-3d .stage__note { display: block; margin: 6px 0 0; text-align: center; white-space: nowrap; font: 11px "Azeret Mono", monospace; color: #8a8f98; }
+.stage.is-3d .stage__note { display: block; margin: 6px -40px 0; text-align: center; white-space: nowrap; font: 11px "Azeret Mono", monospace; color: #8a8f98; }
 /* narrow footer: let long words and the wallet address wrap instead of pushing the page sideways */
 .foot__grid > * { min-width: 0; }
 .foot p { overflow-wrap: anywhere; }
