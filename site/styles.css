@@ -338,3 +338,18 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
 .scene--get .scene__specs th { width: 38%; }
 
 .stage__hint { white-space: nowrap; margin-left: -40px; margin-right: -40px; }
+
+/* ---------- 3D device (assets/3d/device3d.js). The flat SVG stays as the fallback. ---------- */
+.device { position: relative; }
+.device__gl { position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; pointer-events: none; opacity: 0; transition: opacity 500ms ease; }
+.stage.is-3d .device__gl { opacity: 1; }
+.stage.is-3d .device { transform: none !important; }
+.stage.is-3d .device__svg { opacity: 0; }
+/* the Mini takes the Sigly's place in the pinned stage; the flat drawing stays for narrow screens and no-WebGL */
+@media (min-width: 1080px) {
+  .stage.is-3d.has-mini.is-mini { opacity: 1; transform: translateY(-46%); pointer-events: auto; }
+  .stage.is-3d.has-mini ~ main #mini .scene__figure { visibility: hidden; }
+}
+/* neither case exists yet: say so wherever the 3D cases are on screen */
+.stage__note { display: none; }
+.stage.is-3d .stage__note { display: block; margin: 6px 0 0; text-align: center; white-space: nowrap; font: 11px "Azeret Mono", monospace; color: #8a8f98; }

@@ -1,0 +1,12 @@
+{
+  "name": "sigly-site-3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/device3d.js --bundle --minify --format=esm --target=es2020 --outfile=../site/assets/3d/device3d.js --legal-comments=none"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}

@@ -1,0 +1,277 @@
+// Sigly 3D device. Loaded after the page is readable; the SVG device stays as the fallback.
+// Blender made the shape (assets/3d/sigly.glb). This file only does light, camera and motion.
+import {
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Color, CanvasTexture, SRGBColorSpace,
+  ACESFilmicToneMapping, DirectionalLight, PointLight, PMREMGenerator, MeshPhysicalMaterial,
+  MeshBasicMaterial, Mesh, BufferAttribute, LinearFilter, PlaneGeometry, RingGeometry, AdditiveBlending, DoubleSide, MathUtils
+} from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+
+const HOLD_MS = 1500;
+const U_MM = 1 / 20;   // model units per millimetre, as in the Blender scripts
+const LIME = 0xa3e635;
+const stage = document.querySelector("[data-stage]");
+const device = document.querySelector("[data-device]");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+const coarse = matchMedia("(pointer: coarse)");
+
+function webglOK() {
+  try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); }
+  catch (_) { return false; }
+}
+
+async function start() {
+  if (!stage || !device || !webglOK()) return;
+
+  // ---- renderer: one transparent canvas laid over the SVG, which stays underneath until we paint ----
+  const canvas = document.createElement("canvas");
+  canvas.className = "device__gl";
+  canvas.setAttribute("aria-hidden", "true");
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
+  const scene = new Scene();
+  const pmrem = new PMREMGenerator(renderer);
+  // A tiny photo studio that only exists to be reflected: one long soft-box, one thin warm strip, one weak cool fill.
+  // The glass and the metal frame show these as streaks that slide across as the device turns.
+  const studio = new Scene(); studio.background = new Color(0x030405);
+  function strip(w, h, rgb, k, x, y, z) {
+    const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(...rgb).multiplyScalar(k), side: DoubleSide, toneMapped: false }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); studio.add(m);
+  }
+  strip(9, 1.6, [1, 1, 1], 7, -3.5, 4.5, 3.5);           // soft-box, upper left
+  strip(0.7, 8, [1, 0.8, 0.6], 3, 6, 0.5, 2.5);        // warm edge strip, right
+  strip(7, 0.9, [0.55, 0.7, 1], 0.8, 0, -5, 3);            // cool fill, below
+  // the glass is flat and mirrors what sits about 55 degrees to the left at the resting angle: put the big light there, tilted, so it reads as a diagonal streak
+  const key_ = new Mesh(new PlaneGeometry(1.1, 12), new MeshBasicMaterial({ color: new Color(1, 1, 1).multiplyScalar(2.0), side: DoubleSide, toneMapped: false }));
+  key_.position.set(-5.75, 1.4, 2.55); key_.lookAt(0, 0, 0); key_.rotateZ(-0.45); studio.add(key_);
+  scene.environment = pmrem.fromScene(studio, 0.02).texture;
+  scene.environmentIntensity = 0.7;
+
+  const camera = new PerspectiveCamera(24, 1, 2, 40);
+  camera.position.set(0, 0, 18);
+
+  const key = new DirectionalLight(0xf3e2d0, 1.6); key.position.set(-5, 4, 6); scene.add(key);
+  const rim = new DirectionalLight(0xb9ccee, 1.0); rim.position.set(7, 2, -1.5); scene.add(rim);
+  const glow = new PointLight(LIME, 0, 9, 1.6); glow.position.set(-0.8, 1.9, 1.8); scene.add(glow);
+
+  const rig = new Group(); scene.add(rig);
+
+  // ---- the model ----
+  const loader = new GLTFLoader();
+  const gltf = await loader.loadAsync(new URL("./sigly.glb", import.meta.url).href);
+  const model = gltf.scene; model.rotation.x = Math.PI / 2;   // Blender is Z-up: height ran along -Z, front along +Y
+  rig.add(model);
+  const part = {}; model.traverse((o) => { if (o.name) part[o.name] = o; });
+  for (const m of [part.front, part.back]) if (m) m.material.envMapIntensity = 1.0;
+
+  // ---- the Mini: the same case language, shown where the Sigly was once the page reaches its section ----
+  const miniRig = new Group(); miniRig.visible = false; scene.add(miniRig);
+  const mini = {}, wide = matchMedia("(min-width: 1080px)");
+  loader.loadAsync(new URL("./mini.glb", import.meta.url).href).then((g) => {
+    const m2 = g.scene; m2.rotation.x = Math.PI / 2; m2.scale.setScalar(2.15); miniRig.add(m2);
+    m2.traverse((o) => { if (o.name) mini[o.name] = o; });
+    mini.led.material = new MeshBasicMaterial({ color: 0x1a2233 });
+    mini.ring.material = new MeshBasicMaterial({ color: new Color(LIME) });
+    mini.keyHome = mini.key.position.y; mini.ready = true; stage.classList.add("has-mini"); wake();
+  }).catch(() => {});
+  const inMini = () => mini.ready && wide.matches && stage.classList.contains("is-mini");
+  // In Mini mode a press is one click of BOOT, so it never reaches the page's hold-to-sign handlers.
+  function pressMini(e) {
+    if (!inMini()) return;
+    if (e.type === "keydown" && !(e.key === " " || e.key === "Enter")) return;
+    e.preventDefault(); e.stopPropagation();
+    S.pressAt = performance.now(); S.waveT = 0; wake();
+  }
+  stage.addEventListener("pointerdown", pressMini, true);
+  stage.addEventListener("keydown", pressMini, true);
+  new MutationObserver(() => {
+    const on = inMini(), hint = stage.querySelector(".stage__hint");
+    if (hint) hint.textContent = on ? "One button: BOOT is your yes" : "Press and hold the device";
+    device.setAttribute("aria-label", on ? "Demo: Sigly Mini. Press the BOOT button. Nothing is sent."
+      : "Demo: press and hold for 1.5 seconds to sign. Nothing is sent.");
+    wake();
+  }).observe(stage, { attributes: true, attributeFilter: ["class"] });
+
+  // ---- the screen: drawn, not baked. Same shapes as the SVG device so both read the same ----
+  const sc = document.createElement("canvas"); sc.width = 500; sc.height = 680;
+  const ctx = sc.getContext("2d");
+  const tex = new CanvasTexture(sc); tex.colorSpace = SRGBColorSpace; tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = LinearFilter; tex.magFilter = LinearFilter;
+  const glyph = ["M145 150c-16 0-29 13-29 29v14", "M145 164c-9 0-15 7-15 15v18c0 6 3 11 8 14",
+    "M145 178c0-2 2-4 4-4s4 2 4 4v20", "M160 186c0-1 6-1 6 2v16c0 8-6 14-14 14h-6"].map((d) => new Path2D(d));
+  const check = new Path2D("M122 185l15 15 31-32");
+  let shownKey = "";
+  function drawScreen(p, signed, label) {
+    const k = p.toFixed(3) + signed + label;
+    if (k === shownKey) return; shownKey = k;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const g = ctx.createLinearGradient(0, 0, 500, 680);
+    g.addColorStop(0, "#0d1014"); g.addColorStop(0.55, "#05060a"); g.addColorStop(1, "#0a0d12");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 500, 680);
+    ctx.setTransform(2.5, 0, 0, 2.5, -45 * 2.5, -48 * 2.5);   // SVG screen coordinates
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.lineWidth = 6; ctx.strokeStyle = "rgba(163,230,53,0.16)";
+    ctx.beginPath(); ctx.arc(145, 184, 63, 0, Math.PI * 2); ctx.stroke();
+    if (p > 0.002) {
+      ctx.strokeStyle = "#a3e635"; ctx.beginPath();
+      ctx.arc(145, 184, 63, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke();
+    }
+    ctx.strokeStyle = "#a3e635"; ctx.lineWidth = signed ? 7 : 4;
+    if (signed) ctx.stroke(check);
+    else { ctx.globalAlpha = 0.9; glyph.forEach((s) => { ctx.lineWidth = 4; ctx.stroke(s); }); ctx.globalAlpha = 1; }
+    ctx.fillStyle = signed ? "#a3e635" : "#8a8f98"; ctx.font = '12px "Azeret Mono", ui-monospace, monospace';
+    ctx.textAlign = "center"; ctx.fillText(label, 145, 290);
+    tex.needsUpdate = true;
+  }
+  const screen = part.screen;
+  {   // glTF drops UVs when a material has no texture, so build them from the flat panel's own bounds
+    const g = screen.geometry, pos = g.attributes.position;
+    g.computeBoundingBox(); const b = g.boundingBox, uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = (pos.getX(i) - b.min.x) / (b.max.x - b.min.x);
+      uv[i * 2 + 1] = (pos.getZ(i) - b.min.z) / (b.max.z - b.min.z);   // top edge = min z = v 0
+    }
+    g.setAttribute("uv", new BufferAttribute(uv, 2));
+  }
+  // same gloss as the glass around it, so a reflection crosses bezel and screen as one surface
+  screen.material = new MeshPhysicalMaterial({
+    color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.15, roughness: 0.05, envMapIntensity: 0.9
+  });
+  const led = part.led, button = part.button;
+  const ledBase = new Color(0xe8b583), limeC = new Color(LIME), redC = new Color(0xff5a4d);
+  led.material = new MeshBasicMaterial({ color: ledBase.clone() });
+
+  // the LED's light bleeding into the glass: a soft additive disc, colour and size follow the LED
+  const gc = document.createElement("canvas"); gc.width = gc.height = 128;
+  const gx = gc.getContext("2d"), gg = gx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gg.addColorStop(0, "rgba(255,255,255,1)"); gg.addColorStop(0.35, "rgba(255,255,255,0.35)"); gg.addColorStop(1, "rgba(255,255,255,0)");
+  gx.fillStyle = gg; gx.fillRect(0, 0, 128, 128);
+  const bleed = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({
+    map: new CanvasTexture(gc), color: ledBase.clone(), transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false, depthTest: false }));
+  bleed.renderOrder = 5;
+  led.geometry.computeBoundingBox();   // the pipe's depth lives in its vertices, not in its origin
+  led.geometry.boundingBox.getCenter(bleed.position).add(led.position);
+  bleed.position.y = led.geometry.boundingBox.max.y + led.position.y + 0.03; led.parent.add(bleed);   // model space: +Y is the front
+  bleed.rotation.x = -Math.PI / 2;   // lies on the glass; the model group is rotated, so match its frame
+  // shockwave when a signature lands
+  const wave = new Mesh(new RingGeometry(0.98, 1, 64), new MeshBasicMaterial({
+    color: LIME, transparent: true, opacity: 0, blending: AdditiveBlending, side: DoubleSide, depthWrite: false }));
+  wave.position.set(0, 0.3, -0.4); scene.add(wave);
+
+  let visible = true, raf = 0, last = performance.now(), idleFrames = 0, shown = false;
+  // ---- state: the page's hold logic (main.js) flips classes; we read them, we don't duplicate the timer ----
+  const S = { mix: 0, pressAt: -1e9, holding: false, signed: false, t0: 0, p: 0, signedAt: -1, flash: 0, waveT: 1 };
+  function readClasses(now) {
+    const h = device.classList.contains("is-holding"), s = device.classList.contains("is-signed");
+    if (h && !S.holding) S.t0 = now;
+    if (s && !S.signed) { S.signedAt = now; S.flash = 1; S.waveT = 0; }
+    S.holding = h; S.signed = s;
+  }
+  new MutationObserver(() => { readClasses(performance.now()); wake(); }).observe(device, { attributes: true, attributeFilter: ["class"] });
+
+  // ---- pointer + scroll ----
+  const tgt = { x: 0, y: 0 }, cur = { x: 0, y: 0 };
+  addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse" || reduce.matches) return;
+    tgt.x = e.clientX / innerWidth - 0.5; tgt.y = e.clientY / innerHeight - 0.5; wake();
+  }, { passive: true });
+  let scrollP = 0;
+  function onScroll() {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    scrollP = max > 0 ? MathUtils.clamp(scrollY / max, 0, 1) : 0; wake();
+  }
+  addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
+  // ---- size ----
+  function resize() {
+    const r = device.getBoundingClientRect();
+    const w = Math.max(160, r.width * 1.5), h = Math.max(240, r.height * 1.5);   // canvas bleeds 25% around the device
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse.matches ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(device); resize();
+
+  // ---- loop, only while visible ----
+  new IntersectionObserver((e) => { visible = e[0].isIntersecting; if (visible) wake(); }).observe(stage);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stage.classList.remove("is-3d"); cancelAnimationFrame(raf); raf = 0; });
+  function wake() { idleFrames = 0; if (!raf && visible && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
+    readClasses(now);
+
+    // hold progress: fills while held, drains fast when let go early, stays full once signed
+    if (S.signed) S.p = 1;
+    else if (S.holding) S.p = Math.min(1, (now - S.t0) / HOLD_MS);
+    else S.p = Math.max(0, S.p - dt * 3.2);
+    drawScreen(S.p, S.signed, S.signed ? "signed" : S.holding ? "keep holding" : S.p > 0 ? "nothing signed" : "hold to sign");
+
+    // pose
+    cur.x += (tgt.x - cur.x) * Math.min(1, dt * 4); cur.y += (tgt.y - cur.y) * Math.min(1, dt * 4);
+    const t = now / 1000, float = reduce.matches ? 0 : Math.sin(t * 0.9) * 0.05;
+    const press = S.holding ? MathUtils.smoothstep(S.p, 0, 0.2) : 0;
+    const yaw = -0.5 + scrollP * 1.1 + cur.x * 0.5 * (S.holding ? 0.2 : 1);
+    const pitch = 0.1 - cur.y * 0.35 + Math.sin(scrollP * 6.0) * 0.05;
+    rig.rotation.y += (yaw - rig.rotation.y) * Math.min(1, dt * 5);
+    rig.rotation.x += (pitch - rig.rotation.x) * Math.min(1, dt * 5);
+    rig.position.y = float - press * 0.0;
+    rig.position.z += ((-press * 0.35) - rig.position.z) * Math.min(1, dt * 10);
+    rig.scale.setScalar(1 - press * 0.012);
+
+    // signal light: button + LED follow the hold, a flash on the signature decays by multiplication
+    S.flash *= Math.pow(0.04, dt);
+    const lit = S.signed ? 1 : S.holding ? S.p : 0;
+    if (S.p > 0 && !S.holding && !S.signed) S.abort = 1;
+    S.abort = (S.abort || 0) * Math.pow(0.03, dt);
+    const breathe = reduce.matches ? 0.7 : 0.55 + 0.45 * Math.sin(now / 1000 * 1.6);
+    const lvl = Math.max(lit, S.flash);
+    led.material.color.copy(ledBase).multiplyScalar(0.35 + 0.65 * breathe).lerp(limeC, lvl).lerp(redC, Math.min(1, S.abort));
+    bleed.material.color.copy(led.material.color);
+    bleed.material.opacity = 0.55 + 0.35 * breathe * (1 - lvl) + lvl * 0.45 + S.abort * 0.3;
+    bleed.scale.setScalar(0.85 + lvl * 0.7 + S.flash * 1.1);
+    screen.material.emissiveIntensity = 1.15 + S.flash * 0.5;
+    glow.intensity = 0;   // the LED bleed sprite does this job; a point light only left a pin-sharp highlight on the glass
+    if (S.waveT < 1) {
+      S.waveT = Math.min(1, S.waveT + dt / 0.9);
+      const e = 1 - Math.pow(1 - S.waveT, 3);
+      wave.scale.setScalar(1.15 + e * 0.95); wave.material.opacity = Math.pow(1 - S.waveT, 1.6) * 0.5;
+    } else wave.material.opacity = 0;
+
+    // swap: the Sigly turns edge-on and the Mini turns in from the same spot
+    const want = inMini() ? 1 : 0;
+    S.mix = reduce.matches ? want : S.mix + Math.sign(want - S.mix) * Math.min(Math.abs(want - S.mix), dt * 2.2);
+    const k = MathUtils.smoothstep(S.mix, 0, 1);
+    rig.visible = k < 0.5; miniRig.visible = k >= 0.5;
+    const turn = Math.sin(Math.min(k, 1 - k) * Math.PI) * 1.5;   // 0 at rest, edge-on at the middle
+    if (rig.visible) { rig.scale.multiplyScalar(1 - k * 0.3); }
+    const since = now - S.pressAt;
+    if (mini.ready) {
+      miniRig.rotation.set(pitch * 1.2, -0.42 + cur.x * 0.6 - turn, 0.06);
+      miniRig.position.y = float; miniRig.scale.setScalar(0.7 + 0.3 * MathUtils.clamp((k - 0.5) * 2, 0, 1));
+      mini.key.position.y = mini.keyHome - (since < 220 ? 0.7 * U_MM : 0);   // model space: +Y is the front
+      const blink = since < 900 && Math.floor(since / 150) % 2 === 0;
+      mini.led.material.color.setHex(blink ? 0x5b8cff : 0x1a2233);
+      mini.ring.material.color.set(LIME).multiplyScalar(since < 900 ? 1.2 : reduce.matches ? 0.7 : 0.55 + 0.25 * Math.sin(now / 500));
+    }
+    const spin = turn; rig.rotation.y += spin;
+    renderer.render(scene, camera);
+    rig.rotation.y -= spin;
+    if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => stage.classList.add("is-3d")); }
+
+    const moving = Math.abs(S.mix - (inMini() ? 1 : 0)) > 0.001 || now - S.pressAt < 1000 || S.holding || S.flash > 0.01 || S.waveT < 1 || S.p > 0 && !S.signed ||
+      Math.abs(tgt.x - cur.x) > 0.002 || Math.abs(tgt.y - cur.y) > 0.002 ||
+      Math.abs(yaw - rig.rotation.y) > 0.002 || Math.abs(pitch - rig.rotation.x) > 0.002;
+    if (moving || !reduce.matches) idleFrames = 0; else idleFrames++;
+    if (visible && !document.hidden && idleFrames < 3) raf = requestAnimationFrame(frame);
+  }
+  if (document.fonts && document.fonts.load) document.fonts.load('12px "Azeret Mono"').then(() => { shownKey = ""; wake(); });
+  wake();
+}
+
+start().catch((err) => { console.warn("Sigly 3D device not available, keeping the flat one.", err); });
