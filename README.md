@@ -179,8 +179,10 @@ it cannot show you what you sign.
 
 | Board | Approve with | Status |
 |---|---|---|
-| Cheap Yellow Display (ESP32, 2.8" touchscreen, ~$10) | Read the screen, press and hold | Working |
+| Cheap Yellow Display ESP32-2432S024R (2.4" resistive touchscreen, ~$10) | Read the screen, press and hold | Working |
 | Sigly Mini: ESP32-C3 SuperMini (no screen) | BOOT button | Working, at your own risk (you sign blindly) |
+
+Buy the resistive version, ESP32-2432S024**R**. The `C` version has a capacitive touch chip that this firmware does not read, and the `N` version has no touch.
 
 The board used for development is [this one on Temu](https://share.temu.com/XUkkYBght1B).
 

@@ -1,5 +1,6 @@
-# Sigly case concept, buildable version: two shells (front and back) around the CYD board (86 x 50 mm,
-# 2.8" XPT2046 RESISTIVE touch, so no cover glass: the screen sits in an open recessed window).
+# Sigly case concept for the website: two shells (front and back) around an 86 x 50 mm CYD outline.
+# It is a look, not a fit: the firmware targets the 2.4" ESP32-2432S024R. The touch is resistive, so
+# there is no cover glass and the screen sits in an open recessed window.
 # Run: Blender -b -P make_device.py   Units: 1 Blender unit = 20 mm. Device front is +Z, height along Y.
 import bpy, bmesh, math, os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "site", "assets", "3d", "sigly.glb")
