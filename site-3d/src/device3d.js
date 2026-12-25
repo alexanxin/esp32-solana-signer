@@ -276,8 +276,8 @@ async function start() {
     }
     const yaw = back ? -Math.PI + 0.62 + cur.x * 0.5 : -0.5 + scrollP * 1.1 + cur.x * 0.5 * (S.holding ? 0.2 : 1);
     const pitch = 0.1 - cur.y * 0.35 + Math.sin(scrollP * 6.0) * 0.05;
-    rig.rotation.y += (yaw - rig.rotation.y) * Math.min(1, dt * 5);
-    rig.rotation.x += (pitch - rig.rotation.x) * Math.min(1, dt * 5);
+    rig.rotation.y += (yaw - rig.rotation.y) * (reduce.matches ? 1 : Math.min(1, dt * 5));
+    rig.rotation.x += (pitch - rig.rotation.x) * (reduce.matches ? 1 : Math.min(1, dt * 5));
     rig.position.y = float - press * 0.0;
     rig.position.z += ((-press * 0.35) - rig.position.z) * Math.min(1, dt * 10);
     rig.scale.setScalar(1 - press * 0.012);
