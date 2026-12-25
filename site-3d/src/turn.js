@@ -34,7 +34,7 @@ function build() {
   }
   if (faq) { const [t, h] = box(faq); add(t + h / 2, TURN.front); }
   if (get) { const [t, h] = box(get); add(t + h / 2, TURN.back); rest.push([t, TURN.back]); }
-  if (sup) { const [t, h] = box(sup); add(t + h / 2, TURN.qr); rest.push([t, TURN.qr]); }
+  if (sup) { const [t] = box(sup); add(t, TURN.qr); rest.push([t, TURN.qr]); }   // front again as the section reaches the middle, then it holds still for the code
 }
 function ready() {
   const key = innerHeight + ":" + document.documentElement.scrollHeight;
