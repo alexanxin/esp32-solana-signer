@@ -371,9 +371,11 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
 
 /* hero light, rendered in Blender as separate layers; only where the device sits beside the headline */
 .rays { display: none; }
+/* The light layers are full-bleed and drift with the pointer: never let them scroll the page sideways. */
+body { overflow-x: clip; }
 @media (min-width: 1080px) {
   .scene--hero { position: relative; }
-  .rays { display: block; background: var(--ink); isolation: isolate; position: absolute; z-index: -1; pointer-events: none; top: -72px; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
+  .rays { display: block; overflow: clip; background: var(--ink); isolation: isolate; position: absolute; z-index: -1; pointer-events: none; top: -72px; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
     -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 98%); mask-image: linear-gradient(to bottom, #000 60%, transparent 98%); }
   .rays i { position: absolute; inset: 0; background: right top / cover no-repeat; mix-blend-mode: screen;
     transform: translate3d(calc(var(--mx, 0) * var(--k) * 1px), calc((var(--my, 0) * var(--k) + var(--sy, 0) * var(--s)) * 1px), 0) scale(1.04); transform-origin: right top; }
