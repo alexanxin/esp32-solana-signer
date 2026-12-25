@@ -71,13 +71,14 @@ async function start() {
   // ---- the Mini: the same case language, shown where the Sigly was once the page reaches its section ----
   const miniRig = new Group(); miniRig.visible = false; scene.add(miniRig);
   const mini = {}, wide = matchMedia("(min-width: 1080px)");
-  loader.loadAsync(new URL("./mini.glb", import.meta.url).href).then((g) => {
+  const loadMini = () => loader.loadAsync(new URL("./mini.glb", import.meta.url).href).then((g) => {
     const m2 = g.scene; m2.rotation.x = Math.PI / 2; m2.scale.setScalar(2.15); miniRig.add(m2);
     m2.traverse((o) => { if (o.name) mini[o.name] = o; });
     mini.led.material = new MeshBasicMaterial({ color: 0x1a2233 });
     mini.ring.material = new MeshBasicMaterial({ color: new Color(LIME) });
     mini.keyHome = mini.key.position.y; mini.ready = true; stage.classList.add("has-mini"); wake();
   }).catch(() => {});
+  if (wide.matches) loadMini(); else wide.addEventListener("change", loadMini, { once: true });
   const inMini = () => mini.ready && wide.matches && stage.classList.contains("is-mini");
   // In Mini mode a press is one click of BOOT, so it never reaches the page's hold-to-sign handlers.
   function pressMini(e) {
@@ -104,10 +105,33 @@ async function start() {
     "M145 178c0-2 2-4 4-4s4 2 4 4v20", "M160 186c0-1 6-1 6 2v16c0 8-6 14-14 14h-6"].map((d) => new Path2D(d));
   const check = new Path2D("M122 185l15 15 31-32");
   let shownKey = "";
+  // ---- the screen follows the page: the real firmware screen for whatever is in the middle of the window ----
+  const shots = [...document.querySelectorAll("[data-device-shot]")], images = new Map();
+  function currentShot() {
+    const c = innerHeight / 2;
+    for (const tag of ["IMG", "SECTION"]) {   // a picture near the middle beats its section's default
+      let best = null, near = innerHeight * 0.22;
+      for (const el of shots) {
+        if (el.tagName !== tag) continue;
+        const r = el.getBoundingClientRect(), d = Math.max(0, r.top - c, c - r.bottom);
+        if (r.width && d < near) { near = d; best = el; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  function shotImage(src) {
+    let img = images.get(src);
+    if (!img) { img = new Image(); img.onload = () => wake(); img.src = src; images.set(src, img); }
+    return img.complete && img.naturalWidth ? img : null;
+  }
   function drawScreen(p, signed, label) {
-    const k = p.toFixed(3) + signed + label;
+    const el = p > 0.002 || signed ? null : currentShot();   // the hold demo always wins
+    const img = el && shotImage(el.dataset.deviceSrc || el.getAttribute("src"));
+    const k = p.toFixed(3) + signed + label + (img ? img.src + el.dataset.deviceShot : "");
     if (k === shownKey) return; shownKey = k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (img) { ctx.drawImage(img, ...el.dataset.deviceShot.split(" ").map(Number), 0, 0, 500, 680); tex.needsUpdate = true; return; }
     const g = ctx.createLinearGradient(0, 0, 500, 680);
     g.addColorStop(0, "#0d1014"); g.addColorStop(0.55, "#05060a"); g.addColorStop(1, "#0a0d12");
     ctx.fillStyle = g; ctx.fillRect(0, 0, 500, 680);

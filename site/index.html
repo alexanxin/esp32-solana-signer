@@ -209,7 +209,6 @@
   <!-- 02 post-quantum -->
   <section class="scene scene--pq" data-scene id="post-quantum" aria-labelledby="pq-title">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">01 — Post-quantum</p>
       <h2 class="title" id="pq-title" data-depth="0.45">Post-quantum Solana signing with ML-DSA-44.</h2>
       <p data-depth="0.6">On 21 December 2026 Sigly signed a Solana v2 transaction with ML-DSA-44. That is FIPS 204, formerly CRYSTALS-Dilithium, the post-quantum signature in Solana's SIMD-0759 typed-signer proposal.</p>
       <p data-depth="0.65">The transfer was shown on the board's screen and approved with a press and hold, like any other send. Sigly sent it over Bluetooth, and Solana's Edgenet finalized the transaction.</p>
@@ -256,9 +255,8 @@
   </section>
 
   <!-- 03 two modes -->
-  <section class="scene scene--modes" data-scene id="modes">
+  <section class="scene scene--modes" data-scene id="modes" data-device-src="assets/screens/dashboard.png" data-device-shot="20 10 480 640">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">02 — Two modes</p>
       <h2 class="title" data-depth="0.45">One ESP32 hardware wallet, two jobs, never at once.</h2>
     </div>
     <div class="scene__col scene__col--body">
@@ -272,27 +270,26 @@
   </section>
 
   <!-- 04 the screen -->
-  <section class="scene scene--screen" data-scene id="screen">
+  <section class="scene scene--screen" data-scene id="screen" data-device-src="assets/screens/sign-flow.png" data-device-shot="40 40 480 640">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">03 — The screen</p>
       <h2 class="title" data-depth="0.45">See what you sign. Read the address in groups.</h2>
       <p data-depth="0.7">Sends show the amount, the token and the full recipient address, with the first and last characters highlighted so a swapped digit is visible. Swaps on Jupiter show what leaves, the least you get back, slippage and fees. Anything Sigly cannot fully read says so, and unknown transactions are blocked by default.</p>
     </div>
     <div class="scene__gallery" data-depth="0.5">
       <figure class="shot">
-        <img src="assets/screens/sign-flow.png" alt="Four Sigly screens: review a 0.01 SOL send with the address in groups, keep holding, signing, and the signed receipt." width="2120" height="720" loading="lazy" decoding="async" />
+        <img src="assets/screens/sign-flow.png" data-panels="4" data-device-shot="40 40 480 640" alt="Four Sigly screens: review a 0.01 SOL send with the address in groups, keep holding, signing, and the signed receipt." width="2120" height="720" loading="lazy" decoding="async" />
         <figcaption>A send, from review to receipt</figcaption>
       </figure>
       <figure class="shot shot--half">
-        <img src="assets/screens/swap.png" alt="A Jupiter swap on the Sigly sign screen, showing the least you get back and slippage, next to the receipt." width="1000" height="640" loading="lazy" decoding="async" />
+        <img src="assets/screens/swap.png" data-panels="2" data-device-shot="0 0 480 640" alt="A Jupiter swap on the Sigly sign screen, showing the least you get back and slippage, next to the receipt." width="1000" height="640" loading="lazy" decoding="async" />
         <figcaption>A Jupiter swap</figcaption>
       </figure>
       <figure class="shot">
-        <img src="assets/screens/red-flags.png" alt="Sigly blocking an unknown transaction and flagging red flags and a very high fee in red." width="1992" height="640" loading="lazy" decoding="async" />
+        <img src="assets/screens/red-flags.png" data-panels="4" data-device-shot="504 0 480 640" alt="Sigly blocking an unknown transaction and flagging red flags and a very high fee in red." width="1992" height="640" loading="lazy" decoding="async" />
         <figcaption>Unknown transaction, blocked</figcaption>
       </figure>
       <figure class="shot">
-        <img src="assets/screens/dashboard.png" alt="Sigly dashboard over Wi-Fi: net worth, all tokens, activity and market, with the wallet locked." width="2016" height="660" loading="lazy" decoding="async" />
+        <img src="assets/screens/dashboard.png" data-panels="4" data-device-shot="20 10 480 640" alt="Sigly dashboard over Wi-Fi: net worth, all tokens, activity and market, with the wallet locked." width="2016" height="660" loading="lazy" decoding="async" />
         <figcaption>Dashboard, wallet locked</figcaption>
       </figure>
     </div>
@@ -301,7 +298,6 @@
   <!-- 05 hold -->
   <section class="scene scene--hold" data-scene id="hold">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">04 — The thumb</p>
       <h2 class="title" data-depth="0.45">A tap is not enough.</h2>
       <p data-depth="0.7">Hold until the ring closes. Let go early and nothing is signed. Try it here: it runs on the same 1.5 seconds as the board.</p>
       <button class="holdbtn" type="button" data-hold-button data-depth="0.8" aria-describedby="hold-state">
@@ -315,13 +311,12 @@
   <!-- 06 pairing -->
   <section class="scene scene--split scene--pair" data-scene id="pair">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">05 — Pairing</p>
       <h2 class="title" data-depth="0.45">Your phone, and only your phone.</h2>
       <p data-depth="0.65">A phone asks to pair. Sigly and the phone each show the same six digits. Tap Pair only if they match. A stranger's phone nearby gets nowhere.</p>
       <p data-depth="0.7">Then the board is yours: a PIN of 6 to 64 characters, three wrong tries erase it, and 24 recovery words bring it back. The words are the standard kind, so they also restore in Phantom, Solflare or a Ledger.</p>
     </div>
     <figure class="scene__col scene__figure" data-depth="0.55">
-      <img src="assets/screens/pair.png" alt="Sigly asking Pair this phone? and showing a six digit code." width="240" height="320" loading="lazy" decoding="async" />
+      <img src="assets/screens/pair.png" data-device-shot="0 0 240 320" alt="Sigly asking Pair this phone? and showing a six digit code." width="240" height="320" loading="lazy" decoding="async" />
       <figcaption>Same six digits on both screens, or no pair</figcaption>
     </figure>
   </section>
@@ -329,7 +324,6 @@
   <!-- 06 mini -->
   <section class="scene scene--split" data-scene id="mini" aria-labelledby="mini-title">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">06 — Sigly Mini</p>
       <h2 class="title" id="mini-title" data-depth="0.45">No screen? Sigly Mini is the thumb-sized one.</h2>
       <p data-depth="0.65">The same Sigly on a small ESP32-C3 board. It has no screen, so you check the amount and address in your wallet app and press one button to approve. It locks with a passphrase and wipes itself after 5 wrong tries.</p>
       <p data-depth="0.7">Keep small amounts on either board: neither has memory protection yet, and no outside security review has been done.</p>
@@ -371,7 +365,6 @@
   <!-- 07 questions -->
   <section class="scene scene--faq" data-scene id="faq">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.25">07 — Questions</p>
       <h2 class="title" data-depth="0.45">Quantum-resistant hardware wallet: what that means here.</h2>
     </div>
     <div class="faq" data-depth="0.6">
@@ -401,7 +394,6 @@
   <!-- 08 get -->
   <section class="scene scene--get" data-scene id="get">
     <div class="scene__col">
-      <p class="kicker" data-depth="0.2">08 — Get one</p>
       <h2 class="title" data-depth="0.35">About the price of a sandwich.</h2>
       <p data-depth="0.5">The board is a Cheap Yellow Display: ESP32, 2.8 inch touchscreen, around ten dollars. Set it up yourself from the Releases page, so nobody else ever touches your board. If you get stuck, email me and I will help you through it. I never handle your board and never ask for your PIN or recovery words.</p>
       <div class="actions" data-depth="0.6">

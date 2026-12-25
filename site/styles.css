@@ -353,3 +353,18 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
 /* neither case exists yet: say so wherever the 3D cases are on screen */
 .stage__note { display: none; }
 .stage.is-3d .stage__note { display: block; margin: 6px 0 0; text-align: center; white-space: nowrap; font: 11px "Azeret Mono", monospace; color: #8a8f98; }
+/* narrow footer: let long words and the wallet address wrap instead of pushing the page sideways */
+.foot__grid > * { min-width: 0; }
+.foot p { overflow-wrap: anywhere; }
+/* phones: one screenshot at a time, swipe sideways */
+.swipe__dots { display: none; }
+@media (max-width: 719px) {
+  .swipe { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .swipe::-webkit-scrollbar { display: none; }
+  .swipe__inner { position: relative; width: calc(var(--panels) * 78%); }
+  .swipe__inner img { display: block; width: 100%; height: auto; }
+  .swipe__inner span { position: absolute; top: 0; width: calc(100% / var(--panels)); height: 1px; scroll-snap-align: center; }
+  .swipe__dots { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+  .swipe__dots i { width: 7px; height: 7px; border-radius: 50%; background: #3a3d45; }
+  .swipe__dots i.is-on { background: var(--lime); }
+}
