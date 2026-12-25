@@ -447,6 +447,24 @@ body { overflow-x: clip; }
 .support__addr { overflow-wrap: anywhere; }
 .support__addr code { font-size: 14px; color: var(--paper); }
 
+/* support section: the device holds still and shows the payment code, so the hint swaps for a caption */
+.stage__scan { display: none; margin: 10px 0 0; text-align: center; font: 400 11px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); }
+.stage.is-support .stage__hint { display: none; }
+.stage.is-support .stage__scan { display: block; }
+.stage.is-support .device { pointer-events: none; }
+.support__amount { margin-bottom: 4px; }
+.support__amount input[type="range"] { display: block; width: 100%; margin-top: 10px; accent-color: #a3e635; }
+.support__addr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.copybtn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 999px;
+  background: transparent; color: var(--paper); font: inherit; font-size: 14px; cursor: pointer; transition: border-color 160ms ease; }
+.copybtn:hover { border-color: var(--paper); }
+.copybtn:focus-visible { outline: 2px solid #a3e635; outline-offset: 2px; }
+.support__addr code { font-size: 13px; }
+.copybtn { padding: 7px 9px; }
+.copybtn span:not(:empty) { padding-right: 3px; font-size: 13px; }
+.support__addr { gap: 8px; }
+.support__addr code { font-size: 12.5px; letter-spacing: -0.01em; }
+.copybtn { padding: 6px 8px; flex: none; }
 /* ---------- inside the case: exploded view ---------- */
 .xv { border-top: 1px solid var(--line); position: relative; }
 .xv__pin {
