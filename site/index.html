@@ -329,6 +329,30 @@
     </div>
   </section>
 
+  <!-- 05b inside the case -->
+  <section class="xv" id="inside" data-xv aria-labelledby="xv-title">
+    <div class="xv__track" data-xv-track>
+      <div class="xv__pin">
+        <div class="xv__head">
+          <p class="kicker">Inside the case</p>
+          <h2 class="title" id="xv-title">Pull it apart. Five parts, one stack.</h2>
+          <p class="note">Case design is a concept. The case and the battery are not built yet.</p>
+        </div>
+        <div class="xv__stage" data-xv-canvas aria-hidden="true"></div>
+        <svg class="xv__lines" data-xv-lines aria-hidden="true"></svg>
+        <ol class="xv__legend" aria-label="Parts of the case, front to back">
+          <li data-xv-part="front"><span class="xv__dot" data-xv-dot aria-hidden="true">1</span><div><h3>Front shell</h3><p>The face of the case. The screen shows through it, and so does the little light.</p></div></li>
+          <li data-xv-part="board"><span class="xv__dot" data-xv-dot aria-hidden="true">2</span><div><h3>Screen and board</h3><p>The screen and the ESP32 board that holds your key. This is the part that signs.</p></div></li>
+          <li data-xv-part="battery"><span class="xv__dot" data-xv-dot aria-hidden="true">3</span><div><h3>Battery <em class="xv__tag">Planned</em></h3><p>A small rechargeable cell is planned to sit here. It is not built yet.</p></div></li>
+          <li data-xv-part="back"><span class="xv__dot" data-xv-dot aria-hidden="true">4</span><div><h3>Back shell</h3><p>The curved back. Its bump leaves room for the battery.</p></div></li>
+          <li data-xv-part="button"><span class="xv__dot" data-xv-dot aria-hidden="true">5</span><div><h3>BOOT button</h3><p>The small button on the back of the case.</p></div></li>
+        </ol>
+        <p class="xv__caption" data-xv-caption aria-hidden="true"></p>
+        <span class="xv__badge" data-xv-badge aria-hidden="true">1</span><span class="xv__badge" data-xv-badge aria-hidden="true">2</span><span class="xv__badge" data-xv-badge aria-hidden="true">3</span><span class="xv__badge" data-xv-badge aria-hidden="true">4</span><span class="xv__badge" data-xv-badge aria-hidden="true">5</span>
+      </div>
+    </div>
+  </section>
+
   <!-- 06 pairing -->
   <section class="scene scene--split scene--pair" data-scene id="pair">
     <div class="scene__col">
@@ -474,7 +498,18 @@
   (function () {
     var c = navigator.connection || {};
     if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) return;
-    function go() { import("./assets/3d/device3d.js").catch(function () {}); }
+    function go() {
+      import("./assets/3d/device3d.js").catch(function () {});
+      // The exploded view is a second, separate download: it only starts when its section is within a screen or two.
+      var xv = document.getElementById("inside");
+      if (xv && "IntersectionObserver" in window) {
+        var io = new IntersectionObserver(function (e) {
+          if (!e[0].isIntersecting) return; io.disconnect();
+          import("./assets/3d/exploded3d.js").catch(function () {});
+        }, { rootMargin: "150% 0px" });
+        io.observe(xv);
+      }
+    }
     if (document.readyState === "complete") go(); else addEventListener("load", function () { if (window.requestIdleCallback) requestIdleCallback(go); else setTimeout(go, 1); });
   })();
 </script>

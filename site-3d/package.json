@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/device3d.js --bundle --minify --format=esm --target=es2020 --outfile=../site/assets/3d/device3d.js --legal-comments=none"
+    "build": "esbuild src/device3d.js src/exploded3d.js --bundle --splitting --minify --format=esm --target=es2020 --outdir=../site/assets/3d --legal-comments=none"
   },
   "dependencies": {
     "esbuild": "0.28.2",
