@@ -446,3 +446,9 @@ body { overflow-x: clip; }
 /* support */
 .support__addr { overflow-wrap: anywhere; }
 .support__addr code { font-size: 14px; color: var(--paper); }
+
+/* support section: the device holds still and shows the payment code, so the hint swaps for a caption */
+.stage__scan { display: none; margin: 10px 0 0; text-align: center; font: 400 11px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); }
+.stage.is-support .stage__hint { display: none; }
+.stage.is-support .stage__scan { display: block; }
+.stage.is-support .device { pointer-events: none; }

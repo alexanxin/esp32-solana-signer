@@ -30,6 +30,7 @@
 
   function start(e) {
     if (holding) return;
+    if (document.querySelector("[data-stage]").classList.contains("is-support")) return;   // the code is on screen: no demo press
     if (e && e.type === "pointerdown" && e.button !== 0) return;
     clearTimeout(resetTimer);
     holding = true;
@@ -105,6 +106,14 @@
     new IntersectionObserver(function (entries) {
       stage.classList.toggle("is-away", entries[0].isIntersecting);
     }, { rootMargin: "0px 0px -15% 0px" }).observe(foot);
+  }
+
+  // While the support section is in the middle of the window the device shows the payment code and holds still.
+  var supportScene = document.getElementById("support");
+  if (stage && supportScene && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      stage.classList.toggle("is-support", entries[0].isIntersecting);
+    }, { rootMargin: "-50% 0px -49% 0px" }).observe(supportScene);
   }
 
   // The pinned device is the Sigly with a screen, so it also steps aside beside the Sigly Mini section.
