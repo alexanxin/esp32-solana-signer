@@ -539,3 +539,11 @@ body { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   .xv__dot, .xv__badge, .xv__line { transition: none; }
 }
+
+/* The pinned device (and so its QR code) exists only on wide screens. Narrower screens get the wallet link as a button. */
+.support__scan { display: none; }
+@media (min-width: 1080px) {
+  .support__scan { display: block; }
+  .support__open .btn { background: transparent; color: var(--paper); border-color: var(--line-2); }
+}
+.support__open .btn { gap: 0.3em; margin-top: 6px; }
