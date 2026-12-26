@@ -12,6 +12,8 @@
 
 **An open-source Solana hardware wallet you can own for the price of a sandwich.**
 
+Website: <https://sigly.lll.mk/>
+
 Sigly turns a cheap ESP32 touchscreen board into a hardware wallet for Solana. Your
 key lives on the board, never on your phone. When your wallet app wants to send
 something, Sigly shows you exactly what it is, and nothing is signed until you press
