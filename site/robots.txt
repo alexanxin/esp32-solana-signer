@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://alexanxin.github.io/esp32-solana-signer/sitemap.xml
+Sitemap: https://sigly.lll.mk/sitemap.xml
