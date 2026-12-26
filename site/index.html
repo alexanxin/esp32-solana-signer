@@ -119,14 +119,14 @@
       if (l.rel === "preload") { l.as = "fetch"; l.crossOrigin = "anonymous"; }
       document.head.appendChild(l);
     });
-    // On a fresh visit to the top of the page, show the first screen and the device together. Never wait past 1.5 s.
+    // On a fresh visit to the top of the page, show the first screen and the device together. Never wait past 2 s.
     if (!location.hash && !window.scrollY) {
       d.classList.add("hero-hold");
-      setTimeout(function () { d.classList.remove("hero-hold"); }, 1500);
+      setTimeout(function () { d.classList.remove("hero-hold"); }, 2000);
       // Slow connection: if the 3D library is not here yet, the device will not make it, so holding the text gains nothing.
       setTimeout(function () {
         if (!performance.getEntriesByName(new URL("assets/3d/three.js", location.href).href).length) d.classList.remove("hero-hold");
-      }, 400);
+      }, 900);
     }
   })();
 </script>
