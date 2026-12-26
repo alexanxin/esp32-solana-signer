@@ -105,7 +105,7 @@
   if (stage && foot && "IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
       stage.classList.toggle("is-away", entries[0].isIntersecting);
-    }, { rootMargin: "0px 0px -15% 0px" }).observe(foot);
+    }, { rootMargin: "0px 0px -55% 0px" }).observe(foot);   // only once the footer is well up the window, so the device stays beside the payment code
   }
 
   // While the support section is in the middle of the window the device shows the payment code and holds still.
@@ -129,7 +129,7 @@
   if (stage && insideScene && "IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
       stage.classList.toggle("is-exploded", entries[0].isIntersecting);
-    }, { rootMargin: "-30% 0px -30% 0px" }).observe(insideScene);
+    }, { rootMargin: "-62% 0px -37% 0px" }).observe(insideScene);
   }
 
   // Light parallax: deeper layers drift a few pixels as a scene passes. Wide screens only.
@@ -209,3 +209,20 @@
 })();
 
 
+
+// Pairing: the three steps light up one after the other as the section scrolls by; without scripting or with reduced motion the last step shows.
+(function () {
+  var seq = document.querySelector("[data-pairseq]"), sec = document.getElementById("pair");
+  if (!seq || !sec || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var wide = window.matchMedia("(min-width: 1080px)"), tick = 0;
+  function step() {
+    tick = 0;
+    if (!wide.matches) { seq.setAttribute("data-step", "2"); seq.setAttribute("data-static", ""); return; }
+    seq.removeAttribute("data-static");
+    var r = sec.getBoundingClientRect(), span = Math.max(1, r.height - innerHeight);
+    var p = Math.min(1, Math.max(0, -r.top / span));
+    seq.setAttribute("data-step", p < 0.3 ? "1" : p < 0.62 ? "2" : "3");
+  }
+  function queue() { if (!tick) tick = requestAnimationFrame(step); }
+  addEventListener("scroll", queue, { passive: true }); addEventListener("resize", queue); step();
+})();

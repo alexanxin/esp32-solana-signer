@@ -3,8 +3,9 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Color, CanvasTexture, SRGBColorSpace,
   ACESFilmicToneMapping, DirectionalLight, PointLight, PMREMGenerator, MeshPhysicalMaterial,
-  MeshBasicMaterial, Mesh, BufferAttribute, LinearFilter, PlaneGeometry, RingGeometry, AdditiveBlending, DoubleSide, MathUtils
+  MeshBasicMaterial, Mesh, BufferAttribute, WebGLRenderTarget, HalfFloatType, OrthographicCamera, ShaderMaterial, Vector2, LinearFilter, PlaneGeometry, RingGeometry, AdditiveBlending, DoubleSide, MathUtils
 } from "three";
+import { TURN, thetaAt, centre } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 const HOLD_MS = 1500;
@@ -87,7 +88,40 @@ async function start() {
     mini.keyHome = mini.key.position.y; mini.ready = true; stage.classList.add("has-mini"); wake();
   }).catch(() => {});
   if (wide.matches) loadMini(); else wide.addEventListener("change", loadMini, { once: true });
-  const inMini = () => mini.ready && wide.matches && stage.classList.contains("is-mini");
+  const HALF = Math.PI / 2;
+  let theta = TURN.top;   // the running turn, see turn.js
+  // Crossfade: both devices are edge-on at HALF and 3*HALF, so the swap happens there, as a short dissolve while they keep turning.
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // The dissolve: each device is drawn on its own into an offscreen picture and the two pictures are blended, so a device
+  // fades as one solid object (drawing it see-through would show its insides). Only used while the swap is under way.
+  const rtOpts = { type: HalfFloatType, samples: 4, depthBuffer: true };
+  let rtA = null, rtB = null;
+  const blendMat = new ShaderMaterial({
+    uniforms: { tA: { value: null }, tB: { value: null }, wA: { value: 1 }, wB: { value: 0 } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: "uniform sampler2D tA; uniform sampler2D tB; uniform float wA; uniform float wB; varying vec2 vUv;" +
+      "void main(){ gl_FragColor = texture2D(tA, vUv) * wA + texture2D(tB, vUv) * wB;\n" +
+      "#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }",
+    depthTest: false, depthWrite: false, transparent: false
+  });
+  const blendScene = new Scene(), blendQuad = new Mesh(new PlaneGeometry(2, 2), blendMat); blendQuad.frustumCulled = false; blendScene.add(blendQuad);
+  const blendCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const bufSize = new Vector2();
+  function renderFrame(aS, aM) {
+    if (aS > 0.999 || aM > 0.999 || aS + aM < 0.001) { renderer.render(scene, camera); return; }
+    renderer.getDrawingBufferSize(bufSize);
+    if (!rtA) { rtA = new WebGLRenderTarget(bufSize.x, bufSize.y, rtOpts); rtB = new WebGLRenderTarget(bufSize.x, bufSize.y, rtOpts); }
+    if (rtA.width !== bufSize.x || rtA.height !== bufSize.y) { rtA.setSize(bufSize.x, bufSize.y); rtB.setSize(bufSize.x, bufSize.y); }
+    const bleedWas = bleed.visible;
+    renderer.setRenderTarget(rtA); renderer.clear(); miniRig.visible = false; rig.visible = true; renderer.render(scene, camera);
+    renderer.setRenderTarget(rtB); renderer.clear(); miniRig.visible = true; rig.visible = false; bleed.visible = false; renderer.render(scene, camera);
+    renderer.setRenderTarget(null); rig.visible = true; bleed.visible = bleedWas;
+    blendMat.uniforms.tA.value = rtA.texture; blendMat.uniforms.tB.value = rtB.texture;
+    blendMat.uniforms.wA.value = aS; blendMat.uniforms.wB.value = aM;
+    renderer.clear(); renderer.render(blendScene, blendCam);
+  }
+  const alphaSigly = () => !(mini.ready && wide.matches) ? 1 : theta < Math.PI ? 1 - smooth(HALF - 0.35, HALF + 0.35, theta) : smooth(3 * HALF - 0.35, 3 * HALF + 0.35, theta);
+  const inMini = () => mini.ready && wide.matches && theta > HALF && theta < 3 * HALF;
   // In Mini mode a press is one click of BOOT, so it never reaches the page's hold-to-sign handlers.
   function pressMini(e) {
     if (!inMini()) return;
@@ -115,6 +149,7 @@ async function start() {
   let shownKey = "";
   // ---- the screen follows the page: the real firmware screen for whatever is in the middle of the window ----
   const shots = [...document.querySelectorAll("[data-device-shot]")], images = new Map();
+  const HOME_SHOT = { dataset: { deviceSrc: "assets/screens/card-7.webp", deviceShot: "0 0 480 640" }, getAttribute: () => null };
   function currentShot() {
     const c = innerHeight / 2;
     for (const tag of ["IMG", "SECTION"]) {   // a picture near the middle beats its section's default
@@ -124,7 +159,12 @@ async function start() {
         const r = el.getBoundingClientRect(), d = Math.max(0, r.top - c, c - r.bottom);
         if (r.width && d < near) { near = d; best = el; }
       }
-      if (best) return best;
+      if (best) {
+        // pairing block: Sigly asks only in step 2 (the firmware goes back to its home screen before and after)
+        const seq = best.id === "pair" && document.querySelector("[data-pairseq]");
+        if (seq && seq.dataset.step !== "2") return HOME_SHOT;
+        return best;
+      }
     }
     return null;
   }
@@ -183,7 +223,7 @@ async function start() {
   }
   // same gloss as the glass around it, so a reflection crosses bezel and screen as one surface
   screen.material = new MeshPhysicalMaterial({
-    color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.15, roughness: 0.05, envMapIntensity: 0.9
+    color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.15, roughness: 0.12, envMapIntensity: 0.1, specularIntensity: 0.22
   });
   const led = part.led, button = part.button;
   const ledBase = new Color(0xe8b583), limeC = new Color(LIME), redC = new Color(0xff5a4d);
@@ -208,7 +248,7 @@ async function start() {
 
   let visible = true, raf = 0, last = performance.now(), idleFrames = 0, shown = false;
   // ---- state: the page's hold logic (main.js) flips classes; we read them, we don't duplicate the timer ----
-  const S = { mix: 0, pressAt: -1e9, holding: false, signed: false, t0: 0, p: 0, signedAt: -1, flash: 0, waveT: 1 };
+  const S = { mix: 0, pressAt: -1e9, holding: false, signed: false, t0: 0, p: 0, signedAt: -1, flash: 0, waveT: 1, round: 0 };
   function readClasses(now) {
     const h = device.classList.contains("is-holding"), s = device.classList.contains("is-signed");
     if (h && !S.holding) S.t0 = now;
@@ -233,9 +273,9 @@ async function start() {
   // ---- beside "About the price of a sandwich" the pinned device turns round and shows the back of the case ----
   const backScene = document.querySelector("[data-device-back]");
   const showsBack = () => {
-    if (!backScene || !wide.matches || S.holding || S.signed || S.p > 0) return false;
+    if (!backScene || !wide.matches) return "";
     const r = backScene.getBoundingClientRect(), c = innerHeight / 2;
-    return r.top < c && r.bottom > c;
+    return r.top < c && r.bottom > c ? "back" : "";
   };
 
   // ---- size ----
@@ -269,14 +309,23 @@ async function start() {
     cur.x += (tgt.x - cur.x) * Math.min(1, dt * 4); cur.y += (tgt.y - cur.y) * Math.min(1, dt * 4);
     const t = now / 1000, float = reduce.matches ? 0 : Math.sin(t * 0.9) * 0.05;
     const press = S.holding ? MathUtils.smoothstep(S.p, 0, 0.2) : 0;
-    const back = showsBack();
+    // the turn: one angle that only grows with the page (turn.js). Damped so it glides, never so it swings back.
+    const want = thetaAt(centre(), reduce.matches);
+    theta = reduce.matches ? want : theta + (want - theta) * Math.min(1, dt * 5);
+    // pressing on the back turns it on round to the front, the same way (counter-clockwise)
+    const onBack = showsBack(), pressing = S.holding || S.signed || S.p > 0;
+    S.round += ((onBack && pressing ? TURN.qr - TURN.back : 0) - S.round) * (reduce.matches ? 1 : Math.min(1, dt * 5));
+    const back = onBack && !pressing;
     if (hint && !inMini()) {   // from behind there is no screen to press: say what a press does
       const text = back ? "Hold to turn it round" : HINT;
       if (hint.textContent !== text) hint.textContent = text;
     }
-    const yaw = back ? -Math.PI + 0.62 + cur.x * 0.5 : -0.5 + scrollP * 1.1 + cur.x * 0.5 * (S.holding ? 0.2 : 1);
+    const sway = cur.x * 0.3 * (S.holding ? 0.2 : 1);
+    const t2 = theta + S.round;
+    const yaw = (wide.matches ? (t2 > 3 * HALF ? t2 - 2 * Math.PI : t2) : Math.min(t2, 0.6)) + sway;
     const pitch = 0.1 - cur.y * 0.35 + Math.sin(scrollP * 6.0) * 0.05;
-    rig.rotation.y += (yaw - rig.rotation.y) * (reduce.matches ? 1 : Math.min(1, dt * 5));
+    rig.rotation.y = yaw;
+    if (location.hash === "#debug") document.documentElement.dataset.theta = theta.toFixed(4);
     rig.rotation.x += (pitch - rig.rotation.x) * (reduce.matches ? 1 : Math.min(1, dt * 5));
     rig.position.y = float - press * 0.0;
     rig.position.z += ((-press * 0.35) - rig.position.z) * Math.min(1, dt * 10);
@@ -301,17 +350,13 @@ async function start() {
       wave.scale.setScalar(1.15 + e * 0.95); wave.material.opacity = Math.pow(1 - S.waveT, 1.6) * 0.5;
     } else wave.material.opacity = 0;
 
-    // swap: the Sigly turns edge-on and the Mini turns in from the same spot
-    const want = inMini() ? 1 : 0;
-    S.mix = reduce.matches ? want : S.mix + Math.sign(want - S.mix) * Math.min(Math.abs(want - S.mix), dt * 2.2);
-    const k = MathUtils.smoothstep(S.mix, 0, 1);
-    rig.visible = k < 0.5; miniRig.visible = k >= 0.5;
-    const turn = Math.sin(Math.min(k, 1 - k) * Math.PI) * 1.5;   // 0 at rest, edge-on at the middle
-    if (rig.visible) { rig.scale.multiplyScalar(1 - k * 0.3); }
+    // swap: the Sigly is edge-on when the Mini takes over, and the Mini is edge-on when the Sigly returns (angles in turn.js)
+    const aS = alphaSigly(), aM = mini.ready && wide.matches ? 1 - aS : 0;
+    rig.visible = aS > 0.001; miniRig.visible = aM > 0.001;
     const since = now - S.pressAt;
     if (mini.ready) {
-      miniRig.rotation.set(pitch * 1.2, -0.42 + cur.x * 0.6 - turn, 0.06);
-      miniRig.position.y = float; miniRig.scale.setScalar(0.7 + 0.3 * MathUtils.clamp((k - 0.5) * 2, 0, 1));
+      miniRig.rotation.set(pitch * 1.2, theta - Math.PI + cur.x * 0.3, 0.06);
+      miniRig.position.y = float; miniRig.scale.setScalar(1);
       mini.key.position.y = mini.keyHome - (since < 220 ? 0.7 * U_MM : 0);   // model space: +Y is the front
       const blink = since < 900 && Math.floor(since / 150) % 2 === 0;
       mini.led.material.color.setHex(blink ? 0x5b8cff : 0x1a2233);
@@ -319,13 +364,11 @@ async function start() {
     }
     const away = Math.max(0, -Math.cos(rig.rotation.y));   // 0 while the screen faces us, 1 from behind
     backLight.intensity = away * 9; fill.intensity = away * 1.1; if (part.back) part.back.material.envMapIntensity = 1 + away * 1.8; rim.intensity = 1.0 + away * 1.0;
-    bleed.visible = Math.cos(rig.rotation.y) > 0.25;   // the glow ignores depth, so it must not shine through the back
-    const spin = turn; rig.rotation.y += spin;
-    renderer.render(scene, camera);
-    rig.rotation.y -= spin;
-    if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => stage.classList.add("is-3d")); }
+    bleed.visible = Math.cos(rig.rotation.y) > 0.25 && aS > 0.6;   // the glow ignores depth, so it must not shine through the back
+    renderFrame(aS, aM);
+    if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => { stage.classList.add("is-3d"); document.documentElement.classList.remove("gl-wait"); }); }
 
-    const moving = Math.abs(S.mix - (inMini() ? 1 : 0)) > 0.001 || now - S.pressAt < 1000 || S.holding || S.flash > 0.01 || S.waveT < 1 || S.p > 0 && !S.signed ||
+    const moving = Math.abs(theta - want) > 0.002 || Math.abs(S.round) > 0.002 || now - S.pressAt < 1000 || S.holding || S.flash > 0.01 || S.waveT < 1 || S.p > 0 && !S.signed ||
       Math.abs(tgt.x - cur.x) > 0.002 || Math.abs(tgt.y - cur.y) > 0.002 ||
       Math.abs(yaw - rig.rotation.y) > 0.002 || Math.abs(pitch - rig.rotation.x) > 0.002;
     if (moving || !reduce.matches) idleFrames = 0; else idleFrames++;

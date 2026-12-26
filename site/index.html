@@ -99,6 +99,20 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="styles.css" />
+<script>
+  // When the 3D device is going to load, hide the flat drawing from the first paint so it never flashes on a reload.
+  // It comes back if WebGL is missing, the connection is slow, the download fails or takes too long.
+  (function () {
+    var d = document.documentElement, c = navigator.connection || {};
+    try {
+      if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) return;
+      var t = document.createElement("canvas");
+      if (!(t.getContext("webgl2") || t.getContext("webgl"))) return;
+    } catch (e) { return; }
+    d.classList.add("gl-wait");
+    setTimeout(function () { d.classList.remove("gl-wait"); }, 6000);
+  })();
+</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -292,26 +306,26 @@
   </section>
 
   <!-- 04 the screen -->
-  <section class="scene scene--screen" data-scene id="screen" data-device-src="assets/screens/sign-flow.png" data-device-shot="40 40 480 640">
+  <section class="scene scene--screen" data-scene id="screen" data-device-src="assets/screens/card-2.webp" data-device-shot="0 0 480 640">
     <div class="scene__col">
       <h2 class="title" data-depth="0.45">See what you sign. Read the address in groups.</h2>
       <p data-depth="0.7">Sends show the amount, the token and the full recipient address, with the first and last characters highlighted so a swapped digit is visible. Swaps on Jupiter show what leaves, the least you get back, slippage and fees. Anything Sigly cannot fully read says so, and unknown transactions are blocked by default.</p>
     </div>
     <div class="scene__gallery" data-depth="0.5">
       <div class="shotrow" tabindex="0" role="group" aria-label="A send and a swap">
-        <figure class="shot"><img src="assets/screens/card-1.webp" data-device-shot="0 0 480 640" alt="Sigly reviewing a 0.01 SOL send with the recipient address in groups." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A send: check every group</figcaption></figure>
-        <figure class="shot"><img src="assets/screens/card-2.webp" data-device-shot="0 0 480 640" alt="A Jupiter swap on the sign screen with the least you get back and slippage." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A swap: the least you get</figcaption></figure>
-        <figure class="shot"><img src="assets/screens/card-3.webp" data-device-shot="0 0 480 640" alt="The signed receipt on Sigly." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Signed, with a receipt</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-1.webp" alt="Sigly reviewing a 0.01 SOL send with the recipient address in groups." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A send: check every group</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-2.webp" alt="A Jupiter swap on the sign screen with the least you get back and slippage." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A swap: the least you get</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-3.webp" alt="The signed receipt on Sigly." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Signed, with a receipt</figcaption></figure>
       </div>
       <div class="shotrow" tabindex="0" role="group" aria-label="What it stops">
-        <figure class="shot"><img src="assets/screens/card-4.webp" data-device-shot="0 0 480 640" alt="Sigly blocking a transaction it cannot read." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Unreadable: blocked</figcaption></figure>
-        <figure class="shot"><img src="assets/screens/card-5.webp" data-device-shot="0 0 480 640" alt="Sigly listing red flags in red before a three second hold." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Red flags, hold 3 s</figcaption></figure>
-        <figure class="shot"><img src="assets/screens/card-6.webp" data-device-shot="0 0 480 640" alt="A send with a very high network fee flagged in red." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A very high fee</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-4.webp" alt="Sigly blocking a transaction it cannot read." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Unreadable: blocked</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-5.webp" alt="Sigly listing red flags in red before a three second hold." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Red flags, hold 3 s</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-6.webp" alt="A send with a very high network fee flagged in red." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A very high fee</figcaption></figure>
       </div>
       <div class="shotrow" tabindex="0" role="group" aria-label="The dashboard, wallet locked">
-        <figure class="shot"><img src="assets/screens/card-7.webp" data-device-shot="0 0 480 640" alt="Sigly dashboard with net worth and tokens." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Net worth and tokens</figcaption></figure>
-        <figure class="shot"><img src="assets/screens/card-8.webp" data-device-shot="0 0 480 640" alt="Recent activity on the Sigly dashboard." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Activity</figcaption></figure>
-        <figure class="shot"><img src="assets/screens/card-9.webp" data-device-shot="0 0 480 640" alt="Market prices on the Sigly dashboard." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Market</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-7.webp" alt="Sigly dashboard with net worth and tokens." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Net worth and tokens</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-8.webp" alt="Recent activity on the Sigly dashboard." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Activity</figcaption></figure>
+        <figure class="shot"><img src="assets/screens/card-9.webp" alt="Market prices on the Sigly dashboard." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Market</figcaption></figure>
       </div>
     </div>
   </section>
@@ -354,15 +368,37 @@
   </section>
 
   <!-- 06 pairing -->
-  <section class="scene scene--split scene--pair" data-scene id="pair">
+  <section class="scene scene--split scene--pair" data-scene id="pair" data-device-src="assets/screens/pair.png" data-device-shot="0 0 240 320">
     <div class="scene__col">
       <h2 class="title" data-depth="0.45">Your phone, and only your phone.</h2>
-      <p data-depth="0.65">A phone asks to pair. Sigly and the phone each show the same six digits. Tap Pair only if they match. A stranger's phone nearby gets nowhere.</p>
-      <p data-depth="0.7">Then the board is yours: a PIN of 6 to 64 characters, three wrong tries erase it, and 24 recovery words bring it back. The words are the standard kind, so they also restore in Phantom, Solflare or a Ledger.</p>
+      <p data-depth="0.65">First the board is yours: a PIN of 6 to 64 characters, three wrong tries erase it, and 24 recovery words bring it back. The words are the standard kind, so they also restore in Phantom, Solflare or a Ledger.</p>
+      <p data-depth="0.7">Once it is unlocked, a phone asks to pair. Sigly and the phone each show the same six digits. Tap Pair only if they match. A stranger's phone nearby gets nowhere.</p>
     </div>
-    <figure class="scene__col scene__figure" data-depth="0.55">
-      <img src="assets/screens/pair.png" data-device-shot="0 0 240 320" alt="Sigly asking Pair this phone? and showing a six digit code." width="240" height="320" loading="lazy" decoding="async" />
-      <figcaption>Same six digits on both screens, or no pair</figcaption>
+    <figure class="scene__col scene__figure pairseq" data-pairseq data-step="3" aria-label="How pairing goes, in three steps">
+      
+      <div class="pairseq__phone" aria-hidden="true">
+        <i class="pairseq__notch"></i>
+        <ol class="pairseq__steps">
+          <li data-s="1"><b>1</b><span>Your phone connects<small>The wallet app finds Sigly over Bluetooth.</small></span></li>
+          <li data-s="2"><b>2</b><span>Both screens show six digits<small>Sigly and the phone show the same code.</small></span></li>
+          <li data-s="3"><b>3</b><span>Pair only if they match<small>Press Pair on Sigly and on the phone. Didn't just connect a phone? Reject.</small></span></li>
+        </ol>
+        <div class="pairseq__screen pairseq__app">
+          <small>Wallet app</small><strong>Connect hardware wallet</strong>
+          <div class="pairseq__row"><span>Sigly</span><em>Connecting</em></div>
+        </div>
+        <div class="pairseq__screen pairseq__sheet">
+          <strong>Bluetooth pairing request</strong>
+          <small>"Sigly" would like to pair. Confirm this code matches.</small>
+          <div class="pairseq__code">048 213</div>
+          <div class="pairseq__btns"><u>Cancel</u><u class="is-yes">Pair</u></div>
+        </div>
+        <div class="pairseq__screen pairseq__done">
+          <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          <strong>Paired with Sigly</strong><small>Your wallet app can now ask Sigly to sign.</small>
+        </div>
+      </div>
+      <figcaption>Illustration. Your phone's own pairing prompt looks a little different.</figcaption>
     </figure>
   </section>
 
@@ -416,11 +452,11 @@
     <div class="scene__col">
       <h2 class="title" data-depth="0.35">About the price of a sandwich.</h2>
       <p data-depth="0.5">The board is a Cheap Yellow Display, model ESP32-2432S024R: ESP32, 2.4 inch resistive touchscreen, around ten dollars. Set it up yourself from the Releases page, so nobody else ever touches your board. If you get stuck, email me and I will help you through it. I never handle your board and never ask for your PIN or recovery words.</p>
-      <p class="safety">Beta, with no outside security review yet. Sigly signs on mainnet with Ed25519, and its screen reads plain SOL transfers; anything else needs a 3-second hold. Memory protection is off by default, so a stolen board is easier to attack than a finished product. Keep only what you could afford to lose.</p>
+      <p class="safety">Beta, with no outside security review yet. Sigly signs on mainnet with Ed25519. Its screen reads SOL sends, token sends and Jupiter swaps. Anything else is blocked unless you switch on Unknown transactions in Settings, and then it needs a 3-second hold and you sign without seeing the details. Memory protection is off by default, so a stolen board is easier to attack than a finished product. Keep only what you could afford to lose.</p>
       <div class="actions" data-depth="0.6">
         <a class="btn" href="https://github.com/alexanxin/esp32-solana-signer/releases/tag/v0.6.0">Get the firmware</a>
         <a class="btn btn--ghost" href="https://github.com/alexanxin/esp32-solana-signer">Read the open-source code on GitHub</a>
-        <a class="actions__mail" href="mailto:aleksandar@lll.mk?subject=Sigly%20setup%20help">Email for setup help</a>
+        <a class="btn btn--ghost" href="mailto:aleksandar@lll.mk?subject=Sigly%20setup%20help">Email for setup help</a>
       </div>
     </div>
     <div class="scene__col scene__specs" data-depth="0.45">
@@ -450,7 +486,7 @@
       <div class="actions" data-depth="0.6">
         <a class="btn" href="#donate">Send a donation</a>
         <a class="btn btn--ghost" href="mailto:aleksandar@lll.mk?subject=Sigly%20support%20or%20funding">Email about funding or sponsoring</a>
-        <a class="actions__mail" href="https://x.com/A7exSOL" rel="noopener">Or find me on X: @A7exSOL</a>
+        <a class="btn btn--ghost" href="https://x.com/A7exSOL" rel="noopener">Find me on X: @A7exSOL</a>
       </div>
     </div>
     <div class="scene__col scene__specs" data-depth="0.45" id="donate">
@@ -462,7 +498,8 @@
         </button></p>
       <p class="support__amount"><label for="support-amount">Amount: <strong><span data-support-amount>0.05</span> SOL</strong></label>
         <input type="range" id="support-amount" min="1" max="100" step="1" value="5" aria-describedby="support-amount-note"></p>
-      <p id="support-amount-note"><a data-support-link href="solana:soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs?amount=0.05">Open this in your wallet app</a>, or scan the code on the device. The code changes with the slider.</p>
+      <p id="support-amount-note" class="support__open"><a class="btn" data-support-link href="solana:soLANabAaNW6vwSUQaEF1dL7x6wmrCq2Mx97fiYsZHs?amount=0.05">Open <span data-support-amount>0.05</span> SOL in your wallet app</a></p>
+      <p class="support__scan">Or scan the code on the device. It changes with the slider.</p>
       <p class="safety">Check this address against the one in the <a href="https://github.com/alexanxin/esp32-solana-signer#donations">README on GitHub</a> before you send. Only send on Solana mainnet.</p>
     </div>
   </section>
@@ -473,7 +510,7 @@
   <div class="foot__grid">
     <p class="foot__claim">A wallet you actually look at.</p>
     <div>
-      <p>Beta, with no outside security review yet. Sigly signs on mainnet with Ed25519, and its screen reads plain SOL transfers; anything else needs a 3-second hold. Memory protection is off by default, so a stolen board is easier to attack than a finished product. Keep only what you could afford to lose.</p>
+      <p>Beta, with no outside security review yet. Sigly signs on mainnet with Ed25519. Its screen reads SOL sends, token sends and Jupiter swaps. Anything else is blocked unless you switch on Unknown transactions in Settings, and then it needs a 3-second hold and you sign without seeing the details. Memory protection is off by default, so a stolen board is easier to attack than a finished product. Keep only what you could afford to lose.</p>
       <p>Only install firmware from this project's Releases page. Never install a Sigly firmware someone sends you.</p>
     </div>
     <div>
@@ -499,7 +536,7 @@
     var c = navigator.connection || {};
     if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) return;
     function go() {
-      import("./assets/3d/device3d.js").catch(function () {});
+      import("./assets/3d/device3d.js").catch(function () { document.documentElement.classList.remove("gl-wait"); });
       // The exploded view is a second, separate download: it only starts when its section is within a screen or two.
       var xv = document.getElementById("inside");
       if (xv && "IntersectionObserver" in window) {

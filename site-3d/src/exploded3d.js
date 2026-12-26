@@ -4,8 +4,9 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Color, CanvasTexture, SRGBColorSpace, ACESFilmicToneMapping,
   DirectionalLight, PMREMGenerator, MeshPhysicalMaterial, MeshBasicMaterial, Mesh, BufferAttribute, LinearFilter,
-  PlaneGeometry, DoubleSide, MathUtils, EdgesGeometry, LineSegments, LineDashedMaterial, Vector3, Box3
+  PlaneGeometry, DoubleSide, MathUtils, EdgesGeometry, LineSegments, LineBasicMaterial, Line, BufferGeometry, Float32BufferAttribute, LineDashedMaterial, Vector3, Box3
 } from "three";
+import { TURN } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
@@ -19,9 +20,9 @@ const PARTS = [
   { id: "board",   nodes: ["panel", "screen", "pcb", "usb", "sd", "switch"], off: 0.78 },
   { id: "battery", nodes: [],                                                off: -0.6 },
   { id: "back",    nodes: ["back"],                                          off: -1.85 },
-  { id: "button",  nodes: ["button"],                                        off: -3.0 }
+  { id: "button",  nodes: ["button"],                                        off: -6.4, pad: -26 }
 ];
-const POSE = { x: -0.92, y: -0.95 }, FILL = 0.94, FILL_CLOSED = 0.7;   // how far it tips back, how it turns, how much of the picture the stack fills
+const POSE = { x: -0.92, y: 0.45 }, FILL = 0.94, FILL_CLOSED = 0.7;   // how far it tips back, how it turns, how much of the picture the stack fills
 const ease = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => MathUtils.clamp(t, 0, 1);
 
@@ -37,7 +38,7 @@ async function start() {
   const rows = [...root.querySelectorAll("[data-xv-part]")];
   const badges = [...root.querySelectorAll("[data-xv-badge]")];
   const caption = root.querySelector("[data-xv-caption]");
-  const lines = rows.map(() => { const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); svg.appendChild(l); return l; });
+  const lines = rows.map(() => { const l = document.createElementNS("http://www.w3.org/2000/svg", "path"); svg.appendChild(l); return l; });
 
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
@@ -106,22 +107,32 @@ async function start() {
   screen.material = new MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.1, roughness: 0.05, envMapIntensity: 0.9 });
   if (node.led) node.led.material = new MeshBasicMaterial({ color: 0xe8b583 });
 
-  // the back shell and the BOOT button turn over together about the case's height axis, so the outside of the back (the pattern) can be shown
-  const spin = {};
-  {
-    model.updateMatrixWorld(true);
-    const bb = new Box3().setFromObject(node.back), mid = bb.getCenter(new Vector3());
-    const pivot = model.worldToLocal(mid);
-    for (const id of ["back", "button"]) {
-      const g = new Group(); g.position.copy(pivot); model.add(g);
-      const n = node[id]; g.add(n); n.position.sub(pivot);
-      spin[id] = g; spin[id].pivot = pivot;
-    }
+  // The BOOT button is on the outside of the back shell, so from the front the shell hides it. While it is in focus it is
+  // also drawn as a lime outline on top, which is how a drawing shows a part that sits behind another.
+  let xray = null;
+  if (node.button) {
+    xray = node.button.clone();
+    // the real cap and pin, drawn as a lime solid with a bright edge so it reads as the button, not a blob
+    xray.traverse((m) => { if (m.isMesh) {
+      const g = m.geometry;
+      m.material = new MeshBasicMaterial({ color: 0x5f7f1c, transparent: true, opacity: 0, depthTest: true, depthWrite: false }); m.renderOrder = 20;
+      const ed = new LineSegments(new EdgesGeometry(g, 25), new LineBasicMaterial({ color: 0xd4ff7a, transparent: true, opacity: 0, depthTest: true, depthWrite: false }));
+      ed.renderOrder = 21; m.add(ed);
+    } });
+    node.button.parent.add(xray);
   }
+  // a dashed guide from where the button sits on the case back to where it has been drawn, so it is clear where it belongs
+  let guide = null;
+  if (node.button) {
+    const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(6, 3));
+    guide = new Line(g, new LineDashedMaterial({ color: 0xa3e635, dashSize: 0.06, gapSize: 0.06, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+    guide.renderOrder = 19; guide.frustumCulled = false; node.button.parent.add(guide);
+  }
+  if (location.hash === "#debug") window.__xv = { node, model, PARTS };
   // each part keeps its home place; the scroll only moves it along the stack
   for (const p of PARTS) {
     p.objs = p.nodes.map((n) => node[n]).filter(Boolean);
-    if (spin[p.id]) p.objs = [spin[p.id]];
+    if (p.id === "button" && xray) p.objs.push(xray);
     if (p.id === "battery") p.objs = [cell];
     p.home = p.objs.map((o) => o.position.y);
     // where its label points: the middle of its right-hand edge, in the model's own axes
@@ -136,11 +147,20 @@ async function start() {
         lo.min(bb.min); hi.max(bb.max);
       });
     }
-    p.anchor = new Vector3(hi.x, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);
-    if (spin[p.id]) {   // these turn over: once turned, the edge that faces right is the one that faced left
-      const c = spin[p.id].pivot;
-      p.anchorFlip = new Vector3(2 * c.x - lo.x, 2 * c.y - p.anchor.y, p.anchor.z);
-    }
+    p.anchor = new Vector3(lo.x, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // the edge facing the list, which is on the left
+  }
+
+  // ---- leader line: only the part in focus gets one. It leaves the row's right end, runs a short way along the gutter,
+  // then straight across to the number on the part. Nothing else is drawn, so nothing can cross the words or each other.
+  const ends = []; let xrayA = 0;
+  function routeLines() {
+    lines.forEach((l) => l.setAttribute("class", "xv__line"));
+    if (!wide.matches) return;
+    const i = ends.findIndex((e) => e && e.on && e.shown);
+    if (i < 0) return;
+    const S = rowDots[i], E = ends[i];   // straight and dotted: every point of it is to the right of the list, so it never touches the words
+    lines[i].setAttribute("d", "M" + (S.x + 6).toFixed(1) + " " + S.y.toFixed(1) + "L" + E.x.toFixed(1) + " " + E.y.toFixed(1));
+    lines[i].setAttribute("class", "xv__line is-shown is-on");
   }
 
   // ---- size ----
@@ -152,8 +172,8 @@ async function start() {
     fit();
     pinRect = svg.getBoundingClientRect();
     rowDots = rows.map((row) => {
-      const dot = row.querySelector("[data-xv-dot]").getBoundingClientRect();
-      return { x: dot.left + dot.width / 2 - pinRect.left, y: dot.top + dot.height / 2 - pinRect.top };
+      const r = row.getBoundingClientRect();   // the line leaves from where the row ends, so it never crosses the words
+      return { x: r.right - pinRect.left + 4, y: r.top + r.height / 2 - pinRect.top };
     });
     draw(true);
   }
@@ -168,10 +188,8 @@ async function start() {
     const span = t.height - innerHeight;
     return span > 0 ? clamp01(-t.top / span) : 1;
   }
-    let flip = 0;   // 0 = inside of the back showing, 1 = turned over to show the outside
-  const tourOf = (p) => still() ? -1 : (p < 0.58 ? -1 : Math.min(PARTS.length - 1, Math.floor(clamp01((p - 0.58) / 0.4) * PARTS.length)));
-  const flipFor = (p) => { const t = tourOf(p); return t === 3 || t === 4 ? 1 : 0; };
-  function pose(p, f = flip) {
+    const tourOf = (p) => still() ? -1 : (p < 0.58 ? -1 : Math.min(PARTS.length - 1, Math.floor(clamp01((p - 0.58) / 0.4) * PARTS.length)));
+  function pose(p) {
     const open = ease(clamp01((p - 0.06) / 0.46));                 // 0.06..0.52 the parts slide apart
     const lay = ease(clamp01(p / 0.4));                            // the device tips back while that starts
     PARTS.forEach((part, i) => {
@@ -179,17 +197,21 @@ async function start() {
       part.e = e;
       part.objs.forEach((o, k) => { o.position.y = part.home[k] + part.off * e; });
     });
+    if (guide) {
+      const b = node.button, a = guide.geometry.attributes.position, y0 = PARTS[4].home[0] + PARTS[3].off * PARTS[3].e;   // where the button's hole is: it rides with the back shell
+      a.setXYZ(0, b.position.x, y0, b.position.z); a.setXYZ(1, b.position.x, b.position.y, b.position.z); a.needsUpdate = true; guide.computeLineDistances();
+    }
     turn.rotation.x = MathUtils.lerp(0.04, POSE.x, lay);
-    turn.rotation.y = MathUtils.lerp(-0.5, POSE.y, lay) + (still() ? 0 : (p - 0.5) * 0.2);
+    // counter-clockwise only: start where the page's turn is, settle into the pose, then keep turning slowly to where the page picks up
+    turn.rotation.y = still() ? POSE.y : MathUtils.lerp(TURN.expStart, POSE.y, lay) + (TURN.expEnd - POSE.y) * clamp01((p - 0.4) / 0.6);
     turn.rotation.z = 0;
-    spin.back.rotation.z = spin.button.rotation.z = Math.PI * ease(f);
     turn.updateMatrixWorld(true);
     return open;
   }
   // choose the camera so the stack fills the picture whatever its shape: once while closed (close up), once fully open (pulled back)
   const camClosed = new Vector3(), camOpen = new Vector3();
   function fitAt(p, fill, out) {
-    pose(p, 0);
+    pose(p);
     camera.position.set(0, 0, 18); camera.updateProjectionMatrix();
     const half = () => camera.position.z * Math.tan(MathUtils.degToRad(camera.fov) / 2);
     for (let n = 0; n < 4; n++) {
@@ -211,7 +233,7 @@ async function start() {
   }
   function fit() {
     // a tall picture (a phone) gets a steeper tip, so the stack runs up and down instead of across
-    if (camera.aspect < 0.95) { POSE.x = -1.12; POSE.y = 0.42; } else { POSE.x = -0.92; POSE.y = -0.95; }
+    if (camera.aspect < 0.95) { POSE.x = -1.12; POSE.y = 0.38; } else { POSE.x = -0.92; POSE.y = 0.45; }
     fitAt(0, FILL_CLOSED, camClosed); fitAt(1, FILL, camOpen);
   }
   function draw(force) {
@@ -224,22 +246,19 @@ async function start() {
     const hostBox = holder.getBoundingClientRect(), pin = svg.getBoundingClientRect();   // the pin is sticky, so read it fresh
     PARTS.forEach((part, i) => {
       v.copy(part.anchor);
-      if (part.anchorFlip) v.lerp(part.anchorFlip, ease(flip));
       v.y += part.off * part.e; model.localToWorld(v); v.project(camera);
       const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
-      const px = x + hostBox.left - pin.left, py = y + hostBox.top - pin.top;
+      const px = x + (part.pad || 0) + hostBox.left - pin.left, py = y + hostBox.top - pin.top;   // pad: nudge a number off a small part so the part stays visible
       const shown = part.e > 0.55 || still();
       const on = i === tour;
       const b = badges[i];
       b.style.transform = "translate(" + px.toFixed(1) + "px," + py.toFixed(1) + "px) translate(-50%,-50%)";
       b.classList.toggle("is-shown", shown); b.classList.toggle("is-on", on);
       rows[i].classList.toggle("is-shown", shown); rows[i].classList.toggle("is-on", on);
-      const d = rowDots[i], l = lines[i];
-      if (wide.matches && d) {
-        l.setAttribute("x1", px.toFixed(1)); l.setAttribute("y1", py.toFixed(1)); l.setAttribute("x2", d.x.toFixed(1)); l.setAttribute("y2", d.y.toFixed(1));
-        l.setAttribute("class", "xv__line" + (shown ? " is-shown" : "") + (on ? " is-on" : ""));
-      } else l.setAttribute("class", "xv__line");
+      ends[i] = { x: px - 13, y: py, shown, on };
     });
+    routeLines();
+    if (xray) { const want = still() ? 0.5 : (tour === 4 ? 0.9 : 0); xrayA += (want - xrayA) * 0.25; xray.traverse((m) => { if (m.isMesh) m.material.opacity = xrayA * 0.8; if (m.isLineSegments) m.material.opacity = xrayA; }); if (guide) guide.material.opacity = tour === 4 || still() ? 0.9 : 0; }
     if (caption) {   // on a phone the one sentence for the part in focus lives here, so the list never changes height
       const text = tour >= 0 ? rows[tour].querySelector("p").textContent : "Keep scrolling to pull it apart.";
       if (caption.textContent !== text) caption.textContent = text;
@@ -251,12 +270,9 @@ async function start() {
     const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
     target = scrollP();
     cur = still() ? target : cur + (target - cur) * Math.min(1, dt * 7);
-    const ft = flipFor(cur);
-    flip = still() ? 0 : flip + (ft - flip) * Math.min(1, dt * 4);
-    if (Math.abs(ft - flip) < 0.003) flip = ft;
     if (Math.abs(target - cur) < 0.0004) cur = target;
     draw();
-    if (live && (cur !== target || flip !== flipFor(cur))) raf = requestAnimationFrame(frame);
+    if (live && cur !== target) raf = requestAnimationFrame(frame);
   }
   function wake() { if (!raf && live) { last = performance.now(); raf = requestAnimationFrame(frame); } }
 

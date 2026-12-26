@@ -345,6 +345,7 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
 .stage.is-3d .device__gl { opacity: 1; }
 .stage.is-3d .device { transform: none !important; }
 .stage.is-3d .device__svg { opacity: 0; }
+.gl-wait .device__svg { opacity: 0; transition: none; }
 /* the Mini takes the Sigly's place in the pinned stage; the flat drawing stays for narrow screens and no-WebGL */
 @media (min-width: 1080px) {
   .stage.is-3d.has-mini.is-mini { opacity: 1; transform: translateY(-46%); pointer-events: auto; }
@@ -507,35 +508,97 @@ body { overflow-x: clip; }
 .xv.is-live .xv__badge.is-shown { opacity: 1; }
 .xv.is-live:not(.is-still) .xv__legend li { opacity: 0.32; transition: opacity 300ms ease, background 200ms ease, border-color 200ms ease; }
 .xv.is-live:not(.is-still) .xv__legend li.is-shown { opacity: 0.75; }
-.xv.is-live:not(.is-still) .xv__legend li.is-on { opacity: 1; background: linear-gradient(90deg, var(--lime-dim), transparent 70%); border-top-color: var(--lime); }
+.xv.is-live:not(.is-still) .xv__legend li.is-on { opacity: 1; background: linear-gradient(90deg, var(--lime-dim), transparent 70%); }
+/* the selected row ends in a square bracket that runs the full height of the row, so it joins the list's own lines */
+.xv.is-live:not(.is-still) .xv__legend li.is-on::after { content: ""; position: absolute; right: 0; top: -1px; bottom: -1px; width: 12px; border: 1.5px solid var(--lime); border-left: 0; border-radius: 2px; }
 .xv__legend li.is-on .xv__dot, .xv__badge.is-on { background: var(--lime); color: var(--ink); border-color: var(--lime); }
 .xv__badge.is-on { transform-origin: center; }
-.xv__line { stroke: rgba(242, 239, 232, 0.3); stroke-width: 1; opacity: 0; transition: opacity 240ms ease; }
+.xv__line { fill: none; stroke: rgba(242, 239, 232, 0.55); stroke-width: 1; stroke-linejoin: round; opacity: 0; transition: opacity 240ms ease; }
 .xv__line.is-shown { opacity: 1; }
-.xv__line.is-on { stroke: var(--lime); stroke-width: 1.4; }
+.xv__line.is-on { opacity: 1; stroke: var(--lime); stroke-width: 2px; stroke-dasharray: 0.1 6; stroke-linecap: round; }
 .xv.is-still .xv__stage { height: min(70vw, 520px); }
 
-/* phone: picture on top, the list under it. Only the part in focus shows its sentence. */
+/* in the live view the list shows names only, and one sentence for the part in focus sits under it */
+.xv.is-live:not(.is-still) .xv__legend li { padding: 7px 0 7px 4px; gap: 12px; align-items: center; }
+.xv.is-live:not(.is-still) .xv__legend p { display: none; }
+.xv.is-live:not(.is-still) .xv__legend h3 { font-size: 0.98rem; }
+.xv.is-live:not(.is-still) .xv__caption { display: block; margin: 0; min-height: 2.8em; font-size: 0.9rem; line-height: 1.4; color: var(--paper); }
+/* phone: picture on top, the list under it */
 @media (max-width: 1079px) {
   .xv.is-live:not(.is-still) .xv__pin { gap: 10px; padding-top: 78px; }
   .xv.is-live:not(.is-still) .xv__head .title { font-size: 1.55rem; margin-bottom: 6px; }
   .xv.is-live:not(.is-still) .xv__head .note { font-size: 11.5px; line-height: 1.4; }
-  .xv.is-live:not(.is-still) .xv__legend li { padding: 7px 0 7px 4px; gap: 12px; align-items: center; }
-  .xv.is-live:not(.is-still) .xv__legend p { display: none; }
-  .xv.is-live:not(.is-still) .xv__caption { display: block; margin: 0; min-height: 2.8em; font-size: 0.9rem; line-height: 1.4; color: var(--paper); }
-  .xv.is-live:not(.is-still) .xv__legend h3 { font-size: 0.98rem; }
-  .xv.is-live:not(.is-still) .xv__legend li:not(.is-on) { align-items: center; }
   .xv__line { display: none; }
 }
+/* wide: the list on the left, the picture on the right, because the Sigly turns counter-clockwise and the stack leans toward the list */
 @media (min-width: 1080px) {
-  .xv__pin { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.8fr); column-gap: 56px; align-items: center; }
-  .xv__head { grid-column: 1; grid-row: 1; align-self: start; }
-  .xv__stage { grid-column: 1; grid-row: 2; }
-  .xv__legend { grid-column: 2; grid-row: 1 / span 2; }
-  .xv:not(.is-live) .xv__legend { grid-row: 1; }
-  .xv.is-live:not(.is-still) .xv__pin { grid-template-rows: auto minmax(0, 1fr); padding-top: 92px; padding-bottom: 40px; }
+  .xv__pin { grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.35fr); column-gap: 48px; align-items: start; }
+  .xv__head { grid-column: 1; grid-row: 1; }
+  .xv__legend { grid-column: 1; grid-row: 2; align-content: start; margin-top: 8px; }
+  .xv__caption { grid-column: 1; grid-row: 3; }
+  .xv__stage { grid-column: 2; grid-row: 1 / span 3; align-self: stretch; }
+  .xv.is-live:not(.is-still) .xv__pin { grid-template-rows: auto auto 1fr; padding-top: 92px; padding-bottom: 40px; }
+  .xv.is-still .xv__stage { height: min(48vw, 560px); }
   .stage.is-exploded { opacity: 0; transform: translateY(-40%); pointer-events: none; visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .xv__dot, .xv__badge, .xv__line { transition: none; }
 }
+
+/* The pinned device (and so its QR code) exists only on wide screens. Narrower screens get the wallet link as a button. */
+.support__scan { display: none; }
+@media (min-width: 1080px) {
+  .support__scan { display: block; }
+  .support__open .btn { background: transparent; color: var(--paper); border-color: var(--line-2); }
+}
+.support__open .btn { gap: 0.3em; margin-top: 6px; }
+
+/* the wallet link is for phones: on a desktop the code on the device does the same job */
+@media (min-width: 1080px) { .support__open { display: none; } }
+
+/* ---------- pairing: one phone, the steps on top and what the phone does underneath ---------- */
+.pairseq { margin: 34px 0 0; display: flex; flex-direction: column; gap: 14px; align-items: center; max-width: 340px; width: 100%; }
+.pairseq__phone { position: relative; width: min(100%, 300px); height: 590px; border-radius: 40px; background: #0d0f12; border: 1.5px solid #3a3d44; box-shadow: 0 30px 60px rgba(0,0,0,.5), inset 0 0 0 6px #15171b; overflow: hidden; }
+.pairseq__notch { position: absolute; top: 14px; left: 50%; width: 70px; height: 16px; margin-left: -35px; border-radius: 10px; background: #000; }
+.pairseq__steps { position: absolute; left: 22px; right: 22px; top: 54px; text-align: left; list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.pairseq__steps::after { content: ""; position: absolute; left: -4px; right: -4px; bottom: -14px; height: 1px; background: var(--line-2); }
+.pairseq__steps li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; opacity: 0.45; transition: opacity 260ms ease; }
+.pairseq__steps b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 500 11px/1 var(--mono); color: var(--paper); background: var(--vault-2); border: 1px solid var(--line-2); transition: background 260ms ease, color 260ms ease, border-color 260ms ease; }
+.pairseq__steps span { font-size: 14.5px; font-weight: 600; line-height: 1.25; color: var(--paper); }
+.pairseq__steps small { display: block; margin-top: 2px; font-weight: 400; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.pairseq[data-step="1"] [data-s="1"], .pairseq[data-step="2"] [data-s="2"], .pairseq[data-step="3"] [data-s="3"] { opacity: 1; }
+.pairseq[data-step="1"] [data-s="1"] b, .pairseq[data-step="2"] [data-s="2"] b, .pairseq[data-step="3"] [data-s="3"] b { background: var(--lime); border-color: var(--lime); color: var(--ink); }
+.pairseq[data-step="3"] [data-s="1"], .pairseq[data-step="3"] [data-s="2"] { opacity: 0.7; }
+.pairseq__screen { position: absolute; left: 20px; right: 20px; opacity: 0; transform: translateY(10px); transition: opacity 320ms ease, transform 320ms var(--ease); text-align: center; color: var(--paper); }
+.pairseq__screen strong { display: block; font-size: 15px; font-weight: 600; line-height: 1.25; }
+.pairseq__screen small { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.pairseq__app { bottom: 40px; text-align: left; }
+.pairseq__app small { text-transform: uppercase; letter-spacing: .08em; font: 500 10px/1 var(--mono); margin: 0 0 8px; }
+.pairseq__row { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; padding: 15px 14px; border-radius: 14px; background: #1a1d22; font-size: 15px; font-weight: 600; }
+.pairseq__row em { font-style: normal; font: 500 11px var(--mono); color: var(--lime); animation: pairseq-blink 1.2s ease-in-out infinite; }
+@keyframes pairseq-blink { 50% { opacity: .35; } }
+.pairseq__sheet { bottom: 22px; padding: 18px 14px 14px; border-radius: 26px; background: #1d2026; }
+.pairseq__code { margin: 12px 0 14px; white-space: nowrap; font: 600 32px/1 var(--sans); letter-spacing: .04em; color: #c9f27a; }
+.pairseq__btns { display: flex; gap: 8px; }
+.pairseq__btns u { flex: 1; text-decoration: none; border-radius: 13px; padding: 11px 0; font-size: 14px; border: 1px solid #3a3d44; }
+.pairseq__btns u.is-yes { background: #c9f27a; border-color: #c9f27a; color: var(--ink); font-weight: 600; }
+.pairseq__done { bottom: 70px; color: var(--lime); }
+.pairseq__done strong { margin-top: 14px; color: var(--paper); }
+.pairseq[data-step="1"] .pairseq__app, .pairseq[data-step="2"] .pairseq__sheet, .pairseq[data-step="3"] .pairseq__done { opacity: 1; transform: none; }
+.pairseq figcaption { margin: 0; font: 400 10.5px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: center; }
+@media (min-width: 1080px) {
+  /* the heading and the phone hold still while the three steps go by */
+  .scene--pair { min-height: 190vh; align-items: start; }
+  .scene--pair .scene__col { position: sticky; top: 11vh; align-self: start; }
+  .scene--pair .scene__figure { margin-top: 0; }
+}
+@media (max-width: 1079px) {
+  /* a drawn phone inside a real phone looks odd: here the steps and the phone's request sit straight on the page */
+  .pairseq__phone { width: 100%; height: auto; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .pairseq__notch, .pairseq__steps::after { display: none; }
+  .pairseq__steps, .pairseq__screen { position: static; }
+  .pairseq__screen { display: none; margin-top: 22px; }
+  .pairseq[data-step="1"] .pairseq__app, .pairseq[data-step="2"] .pairseq__sheet, .pairseq[data-step="3"] .pairseq__done { display: block; }
+}
+@media (max-width: 1079px) { .pairseq { margin-inline: auto; } .pairseq[data-static] .pairseq__steps li { opacity: 1; } .pairseq[data-static] .pairseq__steps b { background: var(--lime); border-color: var(--lime); color: var(--ink); } }
+@media (prefers-reduced-motion: reduce) { .pairseq__screen, .pairseq__steps li { transition: none; } .pairseq__row em { animation: none; } }
