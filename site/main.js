@@ -99,13 +99,23 @@
     }, { passive: true });
   }
 
-  // The pinned device steps aside when the footer comes in.
+  // The pinned device moves up ahead of the footer, so it stays beside the payment code and never covers the footer text.
   var stage = document.querySelector("[data-stage]");
   var foot = document.querySelector(".foot");
-  if (stage && foot && "IntersectionObserver" in window) {
-    new IntersectionObserver(function (entries) {
-      stage.classList.toggle("is-away", entries[0].isIntersecting);
-    }, { rootMargin: "0px 0px -55% 0px" }).observe(foot);   // only once the footer is well up the window, so the device stays beside the payment code
+  if (stage && foot) {
+    var lifted = 0, queued = 0;
+    var lift = function () {
+      queued = 0;
+      var next = 0;
+      if (window.matchMedia("(min-width: 1080px)").matches) {
+        next = Math.max(0, Math.round(stage.getBoundingClientRect().bottom + lifted + 8 - foot.getBoundingClientRect().top));
+      }
+      if (next !== lifted) { lifted = next; stage.style.marginTop = next ? -next + "px" : ""; }
+    };
+    var queueLift = function () { if (!queued) queued = requestAnimationFrame(lift); };
+    addEventListener("scroll", queueLift, { passive: true });
+    addEventListener("resize", queueLift);
+    queueLift();
   }
 
   // While the support section is in the middle of the window the device shows the payment code and holds still.
