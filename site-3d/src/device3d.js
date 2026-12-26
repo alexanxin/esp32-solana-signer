@@ -366,7 +366,7 @@ async function start() {
     backLight.intensity = away * 9; fill.intensity = away * 1.1; if (part.back) part.back.material.envMapIntensity = 1 + away * 1.8; rim.intensity = 1.0 + away * 1.0;
     bleed.visible = Math.cos(rig.rotation.y) > 0.25 && aS > 0.6;   // the glow ignores depth, so it must not shine through the back
     renderFrame(aS, aM);
-    if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => { stage.classList.add("is-3d"); document.documentElement.classList.remove("gl-wait"); }); }
+    if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => { stage.classList.add("is-3d"); document.documentElement.classList.remove("gl-wait", "hero-hold"); }); }
 
     const moving = Math.abs(theta - want) > 0.002 || Math.abs(S.round) > 0.002 || now - S.pressAt < 1000 || S.holding || S.flash > 0.01 || S.waveT < 1 || S.p > 0 && !S.signed ||
       Math.abs(tgt.x - cur.x) > 0.002 || Math.abs(tgt.y - cur.y) > 0.002 ||
