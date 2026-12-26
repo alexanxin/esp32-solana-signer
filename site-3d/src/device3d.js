@@ -149,6 +149,7 @@ async function start() {
   let shownKey = "";
   // ---- the screen follows the page: the real firmware screen for whatever is in the middle of the window ----
   const shots = [...document.querySelectorAll("[data-device-shot]")], images = new Map();
+  const HOME_SHOT = { dataset: { deviceSrc: "assets/screens/card-7.webp", deviceShot: "0 0 480 640" }, getAttribute: () => null };
   function currentShot() {
     const c = innerHeight / 2;
     for (const tag of ["IMG", "SECTION"]) {   // a picture near the middle beats its section's default
@@ -158,7 +159,12 @@ async function start() {
         const r = el.getBoundingClientRect(), d = Math.max(0, r.top - c, c - r.bottom);
         if (r.width && d < near) { near = d; best = el; }
       }
-      if (best) return best;
+      if (best) {
+        // pairing block: Sigly asks only in step 2 (the firmware goes back to its home screen before and after)
+        const seq = best.id === "pair" && document.querySelector("[data-pairseq]");
+        if (seq && seq.dataset.step !== "2") return HOME_SHOT;
+        return best;
+      }
     }
     return null;
   }

@@ -217,7 +217,7 @@
   var wide = window.matchMedia("(min-width: 1080px)"), tick = 0;
   function step() {
     tick = 0;
-    if (!wide.matches) { seq.setAttribute("data-step", "3"); seq.setAttribute("data-static", ""); return; }
+    if (!wide.matches) { seq.setAttribute("data-step", "2"); seq.setAttribute("data-static", ""); return; }
     seq.removeAttribute("data-static");
     var r = sec.getBoundingClientRect(), span = Math.max(1, r.height - innerHeight);
     var p = Math.min(1, Math.max(0, -r.top / span));

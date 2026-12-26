@@ -592,5 +592,5 @@ body { overflow-x: clip; }
   .scene--pair .scene__col { position: sticky; top: 17vh; align-self: start; }
   .scene--pair .scene__figure { margin-top: 0; }
 }
-@media (max-width: 1079px) { .pairseq { margin-inline: auto; } .pairseq[data-static] .pairseq__steps li { opacity: 1; } }
+@media (max-width: 1079px) { .pairseq { margin-inline: auto; } .pairseq[data-static] .pairseq__steps li { opacity: 1; } .pairseq[data-static] .pairseq__steps b { background: var(--lime); border-color: var(--lime); color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .pairseq__screen, .pairseq__steps li { transition: none; } .pairseq__row em { animation: none; } }
