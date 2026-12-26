@@ -216,11 +216,11 @@ your words. Set up your own board, so you are the only one who ever touches it.
 Sigly sits between a phone wallet (key on the phone) and a Ledger (key in a special
 secure chip). No outside security review has been done. Keep small amounts on either board.
 
-- **The screen (Sigly).** It shows a plain SOL transfer on its own screen, so you can check
-  the amount and address there instead of trusting your phone. Anything it can't read
-  (swaps, token approvals, sign-in messages) is blocked by default. If you switch on
-  "Unknown transactions", you sign those after a 3 second hold, without seeing the details,
-  and a hacked phone could dress a drain up as a swap.
+- **The screen (Sigly).** It shows SOL sends, token sends and Jupiter swaps on its own screen,
+  so you can check the amount and address there instead of trusting your phone. Anything it
+  can't read (other swaps, token approvals, sign-in messages) is blocked by default. If you
+  switch on "Unknown transactions", you sign those after a 3 second hold, without seeing the
+  details, and a hacked phone could dress a drain up as a swap.
 - **No screen (Sigly Mini).** You can't check what you sign on the board; you trust your
   phone's screen. At setup the 24 recovery words pass through your computer.
 - **A lost or stolen board.** Your PIN (Sigly, 6 to 64 characters) or passphrase (Sigly Mini,
