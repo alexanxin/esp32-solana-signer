@@ -592,5 +592,13 @@ body { overflow-x: clip; }
   .scene--pair .scene__col { position: sticky; top: 11vh; align-self: start; }
   .scene--pair .scene__figure { margin-top: 0; }
 }
+@media (max-width: 1079px) {
+  /* a drawn phone inside a real phone looks odd: here the steps and the phone's request sit straight on the page */
+  .pairseq__phone { width: 100%; height: auto; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .pairseq__notch, .pairseq__steps::after { display: none; }
+  .pairseq__steps, .pairseq__screen { position: static; }
+  .pairseq__screen { display: none; margin-top: 22px; }
+  .pairseq[data-step="1"] .pairseq__app, .pairseq[data-step="2"] .pairseq__sheet, .pairseq[data-step="3"] .pairseq__done { display: block; }
+}
 @media (max-width: 1079px) { .pairseq { margin-inline: auto; } .pairseq[data-static] .pairseq__steps li { opacity: 1; } .pairseq[data-static] .pairseq__steps b { background: var(--lime); border-color: var(--lime); color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .pairseq__screen, .pairseq__steps li { transition: none; } .pairseq__row em { animation: none; } }
