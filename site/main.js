@@ -209,3 +209,20 @@
 })();
 
 
+
+// Pairing: the three steps light up one after the other as the section scrolls by; without scripting or with reduced motion the last step shows.
+(function () {
+  var seq = document.querySelector("[data-pairseq]"), sec = document.getElementById("pair");
+  if (!seq || !sec || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var wide = window.matchMedia("(min-width: 1080px)"), tick = 0;
+  function step() {
+    tick = 0;
+    if (!wide.matches) { seq.setAttribute("data-step", "3"); seq.setAttribute("data-static", ""); return; }
+    seq.removeAttribute("data-static");
+    var r = sec.getBoundingClientRect(), span = Math.max(1, r.height - innerHeight);
+    var p = Math.min(1, Math.max(0, -r.top / span));
+    seq.setAttribute("data-step", p < 0.3 ? "1" : p < 0.62 ? "2" : "3");
+  }
+  function queue() { if (!tick) tick = requestAnimationFrame(step); }
+  addEventListener("scroll", queue, { passive: true }); addEventListener("resize", queue); step();
+})();

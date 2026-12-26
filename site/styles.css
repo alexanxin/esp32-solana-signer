@@ -555,3 +555,42 @@ body { overflow-x: clip; }
 
 /* the wallet link is for phones: on a desktop the code on the device does the same job */
 @media (min-width: 1080px) { .support__open { display: none; } }
+
+/* ---------- pairing: three steps beside a phone, the picture follows the text ---------- */
+.pairseq { margin: 34px 0 0; display: flex; flex-direction: column; gap: 26px; align-items: stretch; max-width: 420px; }
+.pairseq__steps { text-align: left; list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; flex: 1 1 auto; min-width: 0; }
+.pairseq__steps li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: start; opacity: 0.45; transition: opacity 260ms ease; }
+.pairseq__steps b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font: 500 11px/1 var(--mono); color: var(--paper); background: var(--vault-2); border: 1px solid var(--line-2); transition: background 260ms ease, color 260ms ease, border-color 260ms ease; }
+.pairseq__steps span { font-size: 16px; font-weight: 600; line-height: 1.3; color: var(--paper); }
+.pairseq__steps small { display: block; margin-top: 3px; font-weight: 400; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.pairseq[data-step="1"] [data-s="1"], .pairseq[data-step="2"] [data-s="2"], .pairseq[data-step="3"] [data-s="3"] { opacity: 1; }
+.pairseq[data-step="1"] [data-s="1"] b, .pairseq[data-step="2"] [data-s="2"] b, .pairseq[data-step="3"] [data-s="3"] b { background: var(--lime); border-color: var(--lime); color: var(--ink); }
+.pairseq[data-step="3"] [data-s="1"], .pairseq[data-step="3"] [data-s="2"] { opacity: 0.7; }
+.pairseq__phone { position: relative; flex: none; align-self: center; width: 150px; height: 300px; border-radius: 30px; background: #0d0f12; border: 1.5px solid #3a3d44; box-shadow: 0 24px 50px rgba(0,0,0,.5), inset 0 0 0 5px #15171b; overflow: hidden; }
+.pairseq__notch { position: absolute; top: 12px; left: 50%; width: 52px; height: 12px; margin-left: -26px; border-radius: 8px; background: #000; }
+.pairseq__screen { position: absolute; left: 12px; right: 12px; opacity: 0; transform: translateY(10px); transition: opacity 320ms ease, transform 320ms var(--ease); text-align: center; color: var(--paper); }
+.pairseq__screen strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.25; }
+.pairseq__screen small { display: block; margin-top: 5px; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.pairseq__app { top: 70px; text-align: left; }
+.pairseq__app small { text-transform: uppercase; letter-spacing: .08em; font: 500 9.5px/1 var(--mono); margin: 0 0 8px; }
+.pairseq__row { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding: 12px 12px; border-radius: 12px; background: #1a1d22; font-size: 13px; font-weight: 600; }
+.pairseq__row em { font-style: normal; font: 500 10px var(--mono); color: var(--lime); animation: pairseq-blink 1.2s ease-in-out infinite; }
+@keyframes pairseq-blink { 50% { opacity: .35; } }
+.pairseq__sheet { bottom: 12px; padding: 14px 12px 12px; border-radius: 22px; background: #1d2026; }
+.pairseq__code { margin: 10px 0 12px; white-space: nowrap; font: 600 23px/1 var(--sans); letter-spacing: .04em; color: #c9f27a; }
+.pairseq__btns { display: flex; gap: 6px; }
+.pairseq__btns u { flex: 1; text-decoration: none; border-radius: 11px; padding: 8px 0; font-size: 12px; border: 1px solid #3a3d44; }
+.pairseq__btns u.is-yes { background: #c9f27a; border-color: #c9f27a; color: var(--ink); font-weight: 600; }
+.pairseq__done { top: 110px; color: var(--lime); }
+.pairseq__done strong { margin-top: 12px; color: var(--paper); }
+.pairseq[data-step="1"] .pairseq__app, .pairseq[data-step="2"] .pairseq__sheet, .pairseq[data-step="3"] .pairseq__done { opacity: 1; transform: none; }
+.pairseq[data-step="2"] .pairseq__app { opacity: 0.35; transform: none; }
+.pairseq figcaption { margin: -8px 0 0; font: 400 10.5px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: center; }
+@media (min-width: 1080px) {
+  /* the heading and the picture hold still while the three steps go by */
+  .scene--pair { min-height: 190vh; align-items: start; }
+  .scene--pair .scene__col { position: sticky; top: 17vh; align-self: start; }
+  .scene--pair .scene__figure { margin-top: 0; }
+}
+@media (max-width: 1079px) { .pairseq { margin-inline: auto; } .pairseq[data-static] .pairseq__steps li { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pairseq__screen, .pairseq__steps li { transition: none; } .pairseq__row em { animation: none; } }
