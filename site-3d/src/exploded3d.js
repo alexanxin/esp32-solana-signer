@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Color, CanvasTexture, SRGBColorSpace, ACESFilmicToneMapping,
   DirectionalLight, PMREMGenerator, MeshPhysicalMaterial, MeshBasicMaterial, Mesh, BufferAttribute, LinearFilter,
-  PlaneGeometry, DoubleSide, MathUtils, EdgesGeometry, LineSegments, LineDashedMaterial, Vector3, Box3
+  PlaneGeometry, DoubleSide, MathUtils, EdgesGeometry, LineSegments, Line, BufferGeometry, Float32BufferAttribute, LineDashedMaterial, Vector3, Box3
 } from "three";
 import { TURN } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -20,7 +20,7 @@ const PARTS = [
   { id: "board",   nodes: ["panel", "screen", "pcb", "usb", "sd", "switch"], off: 0.78 },
   { id: "battery", nodes: [],                                                off: -0.6 },
   { id: "back",    nodes: ["back"],                                          off: -1.85 },
-  { id: "button",  nodes: ["button"],                                        off: -4.6, pad: -26 }
+  { id: "button",  nodes: ["button"],                                        off: -6.4, pad: -26 }
 ];
 const POSE = { x: -0.92, y: 0.45 }, FILL = 0.94, FILL_CLOSED = 0.7;   // how far it tips back, how it turns, how much of the picture the stack fills
 const ease = (t) => t * t * (3 - 2 * t);
@@ -115,6 +115,14 @@ async function start() {
     xray.traverse((m) => { if (m.isMesh) { m.material = new MeshBasicMaterial({ color: 0xa3e635, wireframe: false, transparent: true, opacity: 0, depthTest: false, depthWrite: false }); m.renderOrder = 20; } });
     node.button.parent.add(xray);
   }
+  // a dashed guide from where the button sits on the case back to where it has been drawn, so it is clear where it belongs
+  let guide = null;
+  if (node.button) {
+    const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(6, 3));
+    guide = new Line(g, new LineDashedMaterial({ color: 0xa3e635, dashSize: 0.06, gapSize: 0.06, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+    guide.renderOrder = 19; guide.frustumCulled = false; node.button.parent.add(guide);
+  }
+  if (location.hash === "#debug") window.__xv = { node, model, PARTS };
   // each part keeps its home place; the scroll only moves it along the stack
   for (const p of PARTS) {
     p.objs = p.nodes.map((n) => node[n]).filter(Boolean);
@@ -144,8 +152,8 @@ async function start() {
     if (!wide.matches) return;
     const i = ends.findIndex((e) => e && e.on && e.shown);
     if (i < 0) return;
-    const S = rowDots[i], E = ends[i], cx = Math.max(...rowDots.map((d) => d.x)) + 14;
-    lines[i].setAttribute("d", "M" + S.x.toFixed(1) + " " + S.y.toFixed(1) + "H" + cx.toFixed(1) + "V" + E.y.toFixed(1) + "H" + E.x.toFixed(1));
+    const S = rowDots[i], E = ends[i];   // straight and dotted: every point of it is to the right of the list, so it never touches the words
+    lines[i].setAttribute("d", "M" + (S.x + 6).toFixed(1) + " " + S.y.toFixed(1) + "L" + E.x.toFixed(1) + " " + E.y.toFixed(1));
     lines[i].setAttribute("class", "xv__line is-shown is-on");
   }
 
@@ -183,6 +191,10 @@ async function start() {
       part.e = e;
       part.objs.forEach((o, k) => { o.position.y = part.home[k] + part.off * e; });
     });
+    if (guide) {
+      const b = node.button, a = guide.geometry.attributes.position, y0 = PARTS[4].home[0];
+      a.setXYZ(0, b.position.x, y0, b.position.z); a.setXYZ(1, b.position.x, b.position.y, b.position.z); a.needsUpdate = true; guide.computeLineDistances();
+    }
     turn.rotation.x = MathUtils.lerp(0.04, POSE.x, lay);
     // counter-clockwise only: start where the page's turn is, settle into the pose, then keep turning slowly to where the page picks up
     turn.rotation.y = still() ? POSE.y : MathUtils.lerp(TURN.expStart, POSE.y, lay) + (TURN.expEnd - POSE.y) * clamp01((p - 0.4) / 0.6);
@@ -240,7 +252,7 @@ async function start() {
       ends[i] = { x: px - 13, y: py, shown, on };
     });
     routeLines();
-    if (xray) { const want = still() ? 0.5 : (tour === 4 ? 0.95 : 0); xrayA += (want - xrayA) * 0.25; xray.traverse((m) => { if (m.isMesh) m.material.opacity = xrayA; }); }
+    if (xray) { const want = still() ? 0.5 : (tour === 4 ? 0.95 : 0); xrayA += (want - xrayA) * 0.25; xray.traverse((m) => { if (m.isMesh) m.material.opacity = xrayA; }); if (guide) guide.material.opacity = xrayA * 0.85; }
     if (caption) {   // on a phone the one sentence for the part in focus lives here, so the list never changes height
       const text = tour >= 0 ? rows[tour].querySelector("p").textContent : "Keep scrolling to pull it apart.";
       if (caption.textContent !== text) caption.textContent = text;

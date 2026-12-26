@@ -507,12 +507,14 @@ body { overflow-x: clip; }
 .xv.is-live .xv__badge.is-shown { opacity: 1; }
 .xv.is-live:not(.is-still) .xv__legend li { opacity: 0.32; transition: opacity 300ms ease, background 200ms ease, border-color 200ms ease; }
 .xv.is-live:not(.is-still) .xv__legend li.is-shown { opacity: 0.75; }
-.xv.is-live:not(.is-still) .xv__legend li.is-on { opacity: 1; background: linear-gradient(90deg, var(--lime-dim), transparent 70%); border-top-color: var(--lime); }
+.xv.is-live:not(.is-still) .xv__legend li.is-on { opacity: 1; background: linear-gradient(90deg, var(--lime-dim), transparent 70%); }
+/* the selected row ends in a square bracket that runs the full height of the row, so it joins the list's own lines */
+.xv.is-live:not(.is-still) .xv__legend li.is-on::after { content: ""; position: absolute; right: 0; top: -1px; bottom: -1px; width: 12px; border: 1.5px solid var(--lime); border-left: 0; border-radius: 2px; }
 .xv__legend li.is-on .xv__dot, .xv__badge.is-on { background: var(--lime); color: var(--ink); border-color: var(--lime); }
 .xv__badge.is-on { transform-origin: center; }
 .xv__line { fill: none; stroke: rgba(242, 239, 232, 0.55); stroke-width: 1; stroke-linejoin: round; opacity: 0; transition: opacity 240ms ease; }
 .xv__line.is-shown { opacity: 1; }
-.xv__line.is-on { opacity: 1; stroke: var(--lime); stroke-width: 1.4; }
+.xv__line.is-on { opacity: 1; stroke: var(--lime); stroke-width: 2px; stroke-dasharray: 0.1 6; stroke-linecap: round; }
 .xv.is-still .xv__stage { height: min(70vw, 520px); }
 
 /* in the live view the list shows names only, and one sentence for the part in focus sits under it */
@@ -549,3 +551,6 @@ body { overflow-x: clip; }
   .support__open .btn { background: transparent; color: var(--paper); border-color: var(--line-2); }
 }
 .support__open .btn { gap: 0.3em; margin-top: 6px; }
+
+/* the wallet link is for phones: on a desktop the code on the device does the same job */
+@media (min-width: 1080px) { .support__open { display: none; } }
