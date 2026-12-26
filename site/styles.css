@@ -584,7 +584,7 @@ body { overflow-x: clip; }
 .pairseq__done { top: 110px; color: var(--lime); }
 .pairseq__done strong { margin-top: 12px; color: var(--paper); }
 .pairseq[data-step="1"] .pairseq__app, .pairseq[data-step="2"] .pairseq__sheet, .pairseq[data-step="3"] .pairseq__done { opacity: 1; transform: none; }
-.pairseq[data-step="2"] .pairseq__app { opacity: 0.35; transform: none; }
+.pairseq[data-step="2"] .pairseq__app { opacity: 0; transform: none; }
 .pairseq figcaption { margin: -8px 0 0; font: 400 10.5px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: center; }
 @media (min-width: 1080px) {
   /* the heading and the picture hold still while the three steps go by */
