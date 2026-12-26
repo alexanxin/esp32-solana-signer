@@ -147,7 +147,7 @@
     </svg>
     <span>sigly</span>
   </a>
-  <nav class="topbar__nav" aria-label="Sections">
+  <nav class="topbar__nav" id="topnav" aria-label="Sections">
     <a href="#post-quantum">Post-quantum</a>
     <a href="#screen">The screen</a>
     <a href="#pair">Pairing</a>
@@ -155,6 +155,7 @@
     <a href="#faq">Questions</a>
   </nav>
   <a class="btn btn--ghost topbar__cta" href="#get">Get a board</a>
+  <button class="topbar__menu phone-only" type="button" aria-label="Menu" aria-expanded="false" aria-controls="topnav"><i></i><i></i></button>
 </header>
 
 <main id="main">
@@ -165,7 +166,8 @@
     <div class="scene__inner">
       <p class="eyebrow" data-depth="0.3">Solana hardware wallet · ESP32 · beta</p>
       <h1 class="display" data-depth="0.5">Post-quantum Solana signing, ahead of mainnet.</h1>
-      <p class="lede" data-depth="0.75">Sigly is a ten dollar hardware wallet that already signs with ML-DSA-44, tested on Edgenet. Mainnet doesn't accept it yet, so transactions there use Ed25519. Your key never leaves the board, and nothing is signed until your thumb stays on the screen. Beta, not audited.</p>
+      <p class="lede phone-only">A ten dollar hardware wallet that already signs with ML-DSA-44 on Edgenet. Mainnet doesn't accept it yet, so there it uses Ed25519. Nothing is signed until you hold the screen. <span class="nb">Beta, not audited.</span></p>
+      <p class="lede wide-only" data-depth="0.75">Sigly is a ten dollar hardware wallet that already signs with ML-DSA-44, tested on Edgenet. Mainnet doesn't accept it yet, so transactions there use Ed25519. Your key never leaves the board, and nothing is signed until your thumb stays on the screen. Beta, not audited.</p>
       <div class="actions actions--hero" data-depth="0.6"><a class="btn" href="#get">Set up your own Sigly</a><a class="btn btn--ghost" href="#screen">See what it shows</a></div>
       <!-- Pinned device. On wide screens it stays on the right while the page scrolls past it. -->
 <div class="stage stage--inline" data-stage>
@@ -263,7 +265,8 @@
   <section class="scene scene--pq" data-scene id="post-quantum" aria-labelledby="pq-title">
     <div class="scene__col">
       <h2 class="title" id="pq-title" data-depth="0.45">Post-quantum Solana signing with ML-DSA-44.</h2>
-      <p data-depth="0.6">On 21 December 2026 Sigly signed a Solana v2 transaction with ML-DSA-44. That is FIPS 204, formerly CRYSTALS-Dilithium, the post-quantum signature in Solana's SIMD-0759 typed-signer proposal.</p>
+      <p class="phone-only">On 21 December 2026 Sigly signed a Solana v2 transaction with ML-DSA-44 (FIPS 204), the post-quantum signature in SIMD-0759.</p>
+      <p class="wide-only" data-depth="0.6">On 21 December 2026 Sigly signed a Solana v2 transaction with ML-DSA-44. That is FIPS 204, formerly CRYSTALS-Dilithium, the post-quantum signature in Solana's SIMD-0759 typed-signer proposal.</p>
     </div>
 
     <div class="pq" data-depth="0.5">
@@ -317,12 +320,23 @@
     <div class="scene__col">
       <h2 class="title" data-depth="0.45">One ESP32 hardware wallet, two jobs, never at once.</h2>
     </div>
+    <div class="modes-phone phone-only">
+      <div class="modetabs" role="tablist" aria-label="The two modes">
+        <button type="button" role="tab" aria-selected="true" data-mode="dash"><b>Dashboard</b><span>Wi-Fi · key locked</span></button>
+        <button type="button" role="tab" aria-selected="false" data-mode="sign"><b>Signer</b><span>Bluetooth · key unlocked</span></button>
+      </div>
+      <figure class="modeshot">
+        <img data-mode-img src="assets/screens/card-7.webp" width="480" height="640" alt="Sigly dashboard with net worth and tokens." />
+        <figcaption data-mode-cap>Your portfolio on your desk. The wallet stays locked.</figcaption>
+      </figure>
+    </div>
     <div class="scene__col scene__col--body">
-      <p data-depth="0.7">The key lives on the board, never on your phone. Phantom, Solflare and Jupiter Mobile connect to Sigly over Bluetooth, the way they connect to a Ledger. On your desk it shows your portfolio instead.</p>
+      <p class="phone-only">The key lives on the board, never on your phone. Phantom, Solflare and Jupiter Mobile connect over Bluetooth, like to a Ledger.</p>
+      <p class="wide-only" data-depth="0.7">The key lives on the board, never on your phone. Phantom, Solflare and Jupiter Mobile connect to Sigly over Bluetooth, the way they connect to a Ledger. On your desk it shows your portfolio instead.</p>
       <dl class="facts" data-depth="0.85">
-        <div><dt>Signer mode</dt><dd>Bluetooth only. The only mode that unlocks the key.</dd></div>
-        <div><dt>Dashboard mode</dt><dd>Wi-Fi only. The wallet stays locked.</dd></div>
-        <div><dt>Switching</dt><dd>The board restarts, on purpose. The radio and the key never run together.</dd></div>
+        <div class="wide-only"><dt>Signer mode</dt><dd>Bluetooth only. The only mode that unlocks the key.</dd></div>
+        <div class="wide-only"><dt>Dashboard mode</dt><dd>Wi-Fi only. The wallet stays locked.</dd></div>
+        <div><dt>Switching</dt><dd>The board restarts, on purpose. Wi-Fi and the unlocked key never run together.</dd></div>
       </dl>
     </div>
   </section>
@@ -331,20 +345,23 @@
   <section class="scene scene--screen" data-scene id="screen" data-device-src="assets/screens/card-2.webp" data-device-shot="0 0 480 640">
     <div class="scene__col">
       <h2 class="title" data-depth="0.45">See what you sign. Read the address in groups.</h2>
-      <p data-depth="0.7">Sends show the amount, the token and the full recipient address, with the first and last characters highlighted so a swapped digit is visible. Swaps on Jupiter show what leaves, the least you get back, slippage and fees. Anything Sigly cannot fully read says so, and unknown transactions are blocked by default.</p>
+      <p class="phone-only">Sends show the amount and the full address in groups. Swaps show the least you get back. Anything Sigly cannot read is blocked by default.</p>
+      <p class="wide-only" data-depth="0.7">Sends show the amount, the token and the full recipient address, with the first and last characters highlighted so a swapped digit is visible. Swaps on Jupiter show what leaves, the least you get back, slippage and fees. Anything Sigly cannot fully read says so, and unknown transactions are blocked by default.</p>
     </div>
     <div class="scene__gallery" data-depth="0.5">
-      <div class="shotrow" tabindex="0" role="group" aria-label="A send and a swap">
+      <div class="shotrow shotrow--phone phone-only" tabindex="0" role="group" aria-label="What Sigly shows"><figure class="shot"><img src="assets/screens/card-1.webp" alt="Sigly reviewing a 0.01 SOL send with the recipient address in groups." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A send: check every group</figcaption></figure><figure class="shot"><img src="assets/screens/card-2.webp" alt="A Jupiter swap on the sign screen with the least you get back and slippage." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A swap: the least you get</figcaption></figure><figure class="shot"><img src="assets/screens/card-4.webp" alt="Sigly blocking a transaction it cannot read." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Unreadable: blocked</figcaption></figure><figure class="shot"><img src="assets/screens/card-5.webp" alt="Sigly listing red flags in red before a three second hold." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Red flags, hold 3 s</figcaption></figure></div>
+      <p class="swipehint phone-only" aria-hidden="true">Swipe for more</p>
+      <div class="shotrow wide-only" tabindex="0" role="group" aria-label="A send and a swap">
         <figure class="shot"><img src="assets/screens/card-1.webp" alt="Sigly reviewing a 0.01 SOL send with the recipient address in groups." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A send: check every group</figcaption></figure>
         <figure class="shot"><img src="assets/screens/card-2.webp" alt="A Jupiter swap on the sign screen with the least you get back and slippage." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A swap: the least you get</figcaption></figure>
         <figure class="shot"><img src="assets/screens/card-3.webp" alt="The signed receipt on Sigly." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Signed, with a receipt</figcaption></figure>
       </div>
-      <div class="shotrow" tabindex="0" role="group" aria-label="What it stops">
+      <div class="shotrow wide-only" tabindex="0" role="group" aria-label="What it stops">
         <figure class="shot"><img src="assets/screens/card-4.webp" alt="Sigly blocking a transaction it cannot read." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Unreadable: blocked</figcaption></figure>
         <figure class="shot"><img src="assets/screens/card-5.webp" alt="Sigly listing red flags in red before a three second hold." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Red flags, hold 3 s</figcaption></figure>
         <figure class="shot"><img src="assets/screens/card-6.webp" alt="A send with a very high network fee flagged in red." width="480" height="640" loading="lazy" decoding="async" /><figcaption>A very high fee</figcaption></figure>
       </div>
-      <div class="shotrow" tabindex="0" role="group" aria-label="The dashboard, wallet locked">
+      <div class="shotrow wide-only" tabindex="0" role="group" aria-label="The dashboard, wallet locked">
         <figure class="shot"><img src="assets/screens/card-7.webp" alt="Sigly dashboard with net worth and tokens." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Net worth and tokens</figcaption></figure>
         <figure class="shot"><img src="assets/screens/card-8.webp" alt="Recent activity on the Sigly dashboard." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Activity</figcaption></figure>
         <figure class="shot"><img src="assets/screens/card-9.webp" alt="Market prices on the Sigly dashboard." width="480" height="640" loading="lazy" decoding="async" /><figcaption>Market</figcaption></figure>
@@ -372,7 +389,8 @@
         <div class="xv__head">
           <p class="kicker">Inside the case</p>
           <h2 class="title" id="xv-title">Pull it apart. Five parts, one stack.</h2>
-          <p class="note">Case design is a concept. The case and the battery are not built yet.</p>
+          <p class="note phone-only">Case design is a concept. Battery not built yet.</p>
+          <p class="note wide-only">Case design is a concept. The case and the battery are not built yet.</p>
         </div>
         <div class="xv__stage" data-xv-canvas aria-hidden="true"></div>
         <svg class="xv__lines" data-xv-lines aria-hidden="true"></svg>
@@ -428,7 +446,8 @@
   <section class="scene scene--split" data-scene id="mini" aria-labelledby="mini-title">
     <div class="scene__col">
       <h2 class="title" id="mini-title" data-depth="0.45">No screen? Sigly Mini is the thumb-sized one.</h2>
-      <p data-depth="0.65">The same Sigly on a small ESP32-C3 board. It has no screen, so you check the amount and address in your wallet app and press one button to approve. It locks with a passphrase and wipes itself after 5 wrong tries.</p>
+      <p class="phone-only">The same Sigly on a small ESP32-C3 board. You check the amount and address in your wallet app and press one button to approve. It locks with a passphrase and wipes itself after 5 wrong tries.</p>
+      <p class="wide-only" data-depth="0.65">The same Sigly on a small ESP32-C3 board. It has no screen, so you check the amount and address in your wallet app and press one button to approve. It locks with a passphrase and wipes itself after 5 wrong tries.</p>
       <p data-depth="0.7">Keep small amounts on either board: neither has memory protection yet, and no outside security review has been done.</p>
       <div class="actions" data-depth="0.8">
         <a class="btn btn--ghost" href="mini/">Meet the Sigly Mini</a>
@@ -550,6 +569,7 @@
 
 <script src="assets/qr/qrcode.js" defer></script>
 <script src="main.js" defer></script>
+<script src="phone.js" defer></script>
 <script src="support.js" defer></script>
 <script src="rays.js" defer></script>
 <script type="module">
