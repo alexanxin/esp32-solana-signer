@@ -113,6 +113,9 @@
     setTimeout(function () { d.classList.remove("gl-wait"); }, 6000);
     var c = navigator.connection || {};
     if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) { d.classList.remove("gl-wait"); return; }
+    // Wide screens only, where the device sits beside the text. On a phone it is mostly below the first screen, and
+    // preloading or holding there only delays the text.
+    if (!matchMedia("(min-width: 1080px)").matches) return;
     // Start the 3D downloads with the page instead of after it.
     ["modulepreload assets/3d/device3d.js", "modulepreload assets/3d/three.js", "preload assets/3d/sigly.glb"].forEach(function (x) {
       var l = document.createElement("link"); l.rel = x.split(" ")[0]; l.href = x.split(" ")[1];
