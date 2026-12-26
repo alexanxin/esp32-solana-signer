@@ -345,6 +345,7 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
 .stage.is-3d .device__gl { opacity: 1; }
 .stage.is-3d .device { transform: none !important; }
 .stage.is-3d .device__svg { opacity: 0; }
+.gl-wait .device__svg { opacity: 0; transition: none; }
 /* the Mini takes the Sigly's place in the pinned stage; the flat drawing stays for narrow screens and no-WebGL */
 @media (min-width: 1080px) {
   .stage.is-3d.has-mini.is-mini { opacity: 1; transform: translateY(-46%); pointer-events: auto; }

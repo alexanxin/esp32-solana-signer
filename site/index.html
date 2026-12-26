@@ -99,6 +99,20 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="styles.css" />
+<script>
+  // When the 3D device is going to load, hide the flat drawing from the first paint so it never flashes on a reload.
+  // It comes back if WebGL is missing, the connection is slow, the download fails or takes too long.
+  (function () {
+    var d = document.documentElement, c = navigator.connection || {};
+    try {
+      if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) return;
+      var t = document.createElement("canvas");
+      if (!(t.getContext("webgl2") || t.getContext("webgl"))) return;
+    } catch (e) { return; }
+    d.classList.add("gl-wait");
+    setTimeout(function () { d.classList.remove("gl-wait"); }, 6000);
+  })();
+</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -420,7 +434,7 @@
       <div class="actions" data-depth="0.6">
         <a class="btn" href="https://github.com/alexanxin/esp32-solana-signer/releases/tag/v0.6.0">Get the firmware</a>
         <a class="btn btn--ghost" href="https://github.com/alexanxin/esp32-solana-signer">Read the open-source code on GitHub</a>
-        <a class="actions__mail" href="mailto:aleksandar@lll.mk?subject=Sigly%20setup%20help">Email for setup help</a>
+        <a class="btn btn--ghost" href="mailto:aleksandar@lll.mk?subject=Sigly%20setup%20help">Email for setup help</a>
       </div>
     </div>
     <div class="scene__col scene__specs" data-depth="0.45">
@@ -500,7 +514,7 @@
     var c = navigator.connection || {};
     if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) return;
     function go() {
-      import("./assets/3d/device3d.js").catch(function () {});
+      import("./assets/3d/device3d.js").catch(function () { document.documentElement.classList.remove("gl-wait"); });
       // The exploded view is a second, separate download: it only starts when its section is within a screen or two.
       var xv = document.getElementById("inside");
       if (xv && "IntersectionObserver" in window) {
