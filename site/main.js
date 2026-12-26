@@ -105,7 +105,7 @@
   if (stage && foot && "IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
       stage.classList.toggle("is-away", entries[0].isIntersecting);
-    }, { rootMargin: "0px 0px -15% 0px" }).observe(foot);
+    }, { rootMargin: "0px 0px -55% 0px" }).observe(foot);   // only once the footer is well up the window, so the device stays beside the payment code
   }
 
   // While the support section is in the middle of the window the device shows the payment code and holds still.

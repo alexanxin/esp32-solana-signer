@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Color, CanvasTexture, SRGBColorSpace, ACESFilmicToneMapping,
   DirectionalLight, PMREMGenerator, MeshPhysicalMaterial, MeshBasicMaterial, Mesh, BufferAttribute, LinearFilter,
-  PlaneGeometry, DoubleSide, MathUtils, EdgesGeometry, LineSegments, Line, BufferGeometry, Float32BufferAttribute, LineDashedMaterial, Vector3, Box3
+  PlaneGeometry, DoubleSide, MathUtils, EdgesGeometry, LineSegments, LineBasicMaterial, Line, BufferGeometry, Float32BufferAttribute, LineDashedMaterial, Vector3, Box3
 } from "three";
 import { TURN } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -112,7 +112,13 @@ async function start() {
   let xray = null;
   if (node.button) {
     xray = node.button.clone();
-    xray.traverse((m) => { if (m.isMesh) { m.material = new MeshBasicMaterial({ color: 0xa3e635, wireframe: false, transparent: true, opacity: 0, depthTest: false, depthWrite: false }); m.renderOrder = 20; } });
+    // the real cap and pin, drawn as a lime solid with a bright edge so it reads as the button, not a blob
+    xray.traverse((m) => { if (m.isMesh) {
+      const g = m.geometry;
+      m.material = new MeshBasicMaterial({ color: 0x5f7f1c, transparent: true, opacity: 0, depthTest: true, depthWrite: false }); m.renderOrder = 20;
+      const ed = new LineSegments(new EdgesGeometry(g, 25), new LineBasicMaterial({ color: 0xd4ff7a, transparent: true, opacity: 0, depthTest: true, depthWrite: false }));
+      ed.renderOrder = 21; m.add(ed);
+    } });
     node.button.parent.add(xray);
   }
   // a dashed guide from where the button sits on the case back to where it has been drawn, so it is clear where it belongs
@@ -192,7 +198,7 @@ async function start() {
       part.objs.forEach((o, k) => { o.position.y = part.home[k] + part.off * e; });
     });
     if (guide) {
-      const b = node.button, a = guide.geometry.attributes.position, y0 = PARTS[4].home[0];
+      const b = node.button, a = guide.geometry.attributes.position, y0 = PARTS[4].home[0] + PARTS[3].off * PARTS[3].e;   // where the button's hole is: it rides with the back shell
       a.setXYZ(0, b.position.x, y0, b.position.z); a.setXYZ(1, b.position.x, b.position.y, b.position.z); a.needsUpdate = true; guide.computeLineDistances();
     }
     turn.rotation.x = MathUtils.lerp(0.04, POSE.x, lay);
@@ -252,7 +258,7 @@ async function start() {
       ends[i] = { x: px - 13, y: py, shown, on };
     });
     routeLines();
-    if (xray) { const want = still() ? 0.5 : (tour === 4 ? 0.95 : 0); xrayA += (want - xrayA) * 0.25; xray.traverse((m) => { if (m.isMesh) m.material.opacity = xrayA; }); if (guide) guide.material.opacity = xrayA * 0.85; }
+    if (xray) { const want = still() ? 0.5 : (tour === 4 ? 0.9 : 0); xrayA += (want - xrayA) * 0.25; xray.traverse((m) => { if (m.isMesh) m.material.opacity = xrayA * 0.8; if (m.isLineSegments) m.material.opacity = xrayA; }); if (guide) guide.material.opacity = tour === 4 || still() ? 0.9 : 0; }
     if (caption) {   // on a phone the one sentence for the part in focus lives here, so the list never changes height
       const text = tour >= 0 ? rows[tour].querySelector("p").textContent : "Keep scrolling to pull it apart.";
       if (caption.textContent !== text) caption.textContent = text;
