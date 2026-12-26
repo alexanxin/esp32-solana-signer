@@ -371,17 +371,18 @@
   <section class="scene scene--split scene--pair" data-scene id="pair" data-device-src="assets/screens/pair.png" data-device-shot="0 0 240 320">
     <div class="scene__col">
       <h2 class="title" data-depth="0.45">Your phone, and only your phone.</h2>
-      <p data-depth="0.65">A phone asks to pair. Sigly and the phone each show the same six digits. Tap Pair only if they match. A stranger's phone nearby gets nowhere.</p>
-      <p data-depth="0.7">Then the board is yours: a PIN of 6 to 64 characters, three wrong tries erase it, and 24 recovery words bring it back. The words are the standard kind, so they also restore in Phantom, Solflare or a Ledger.</p>
+      <p data-depth="0.65">First the board is yours: a PIN of 6 to 64 characters, three wrong tries erase it, and 24 recovery words bring it back. The words are the standard kind, so they also restore in Phantom, Solflare or a Ledger.</p>
+      <p data-depth="0.7">Once it is unlocked, a phone asks to pair. Sigly and the phone each show the same six digits. Tap Pair only if they match. A stranger's phone nearby gets nowhere.</p>
     </div>
     <figure class="scene__col scene__figure pairseq" data-pairseq data-step="3" aria-label="How pairing goes, in three steps">
-      <ol class="pairseq__steps">
-        <li data-s="1"><b>1</b><span>Your phone connects<small>The wallet app finds Sigly over Bluetooth.</small></span></li>
-        <li data-s="2"><b>2</b><span>Both screens show six digits<small>Sigly and the phone show the same code.</small></span></li>
-        <li data-s="3"><b>3</b><span>Pair only if they match<small>Press Pair on Sigly and on the phone. Didn't just connect a phone? Reject.</small></span></li>
-      </ol>
+      
       <div class="pairseq__phone" aria-hidden="true">
         <i class="pairseq__notch"></i>
+        <ol class="pairseq__steps">
+          <li data-s="1"><b>1</b><span>Your phone connects<small>The wallet app finds Sigly over Bluetooth.</small></span></li>
+          <li data-s="2"><b>2</b><span>Both screens show six digits<small>Sigly and the phone show the same code.</small></span></li>
+          <li data-s="3"><b>3</b><span>Pair only if they match<small>Press Pair on Sigly and on the phone. Didn't just connect a phone? Reject.</small></span></li>
+        </ol>
         <div class="pairseq__screen pairseq__app">
           <small>Wallet app</small><strong>Connect hardware wallet</strong>
           <div class="pairseq__row"><span>Sigly</span><em>Connecting</em></div>
