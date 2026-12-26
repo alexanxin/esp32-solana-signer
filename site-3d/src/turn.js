@@ -5,8 +5,8 @@
 const PI = Math.PI;
 export const TURN = {
   top: -0.5,            // front of the Sigly at the top of the page
-  expStart: -0.2,       // as the exploded view takes over
-  expEnd: 0.8,          // as it hands back
+  expStart: 0.05,       // as the exploded view takes over
+  expEnd: 0.45,         // as it hands back, close to square again so the pairing screen reads
   miniRest: PI - 0.42,  // the Mini facing us, a little turned
   front: 2 * PI - 0.5,  // the Sigly's front again, after the Mini
   back: 2 * PI + (-PI + 0.62 + 2 * PI),   // the back, a little turned (same look as before)
@@ -23,13 +23,22 @@ function build() {
   const mini = $("mini"), faq = $("faq"), get = $("get"), sup = $("support");
   pts = [[0, TURN.top]]; rest = [[0, TURN.top]];
   const add = (s, a) => { if (s > pts[pts.length - 1][0] + 1) pts.push([s, a]); };
+  const sec = (id, f, a) => { const e = $(id); if (e) { const [t, h] = box(e); add(t + h * f, a); } };
+  // Where the screen matters (the top, the dashboard, "See what you sign", hold, pairing) the Sigly stays almost square to the
+  // visitor and only drifts. The big turn happens between sections, never while a screen is being read.
+  sec("post-quantum", 0.5, TURN.top + 0.12);
+  sec("modes", 0.5, TURN.top + 0.24);
+  sec("screen", 0.5, TURN.top + 0.36);
+  sec("hold", 0.5, TURN.top + 0.5);
   if (track) { const [t, h] = box(track); add(t + mid, TURN.expStart); add(t + h - mid, TURN.expEnd); }
+  sec("pair", 0.3, TURN.expEnd + 0.05);
+  sec("pair", 0.85, TURN.expEnd + 0.2);
   if (mini) {
     const [t, h] = box(mini);
-    add(t, PI / 2);                  // edge-on: the Sigly gives way to the Mini
+    add(t, PI / 2);                  // edge-on: the Sigly dissolves into the Mini here
     add(t + h * 0.45, TURN.miniRest);
     add(t + h * 0.6, TURN.miniRest + 0.25);
-    add(t + h, 1.5 * PI);            // edge-on again: the Mini gives way to the Sigly
+    add(t + h, 1.5 * PI);            // edge-on again: the Mini dissolves back into the Sigly
     rest.push([t, TURN.miniRest], [t + h, TURN.front]);
   }
   if (faq) { const [t, h] = box(faq); add(t + h / 2, TURN.front); }

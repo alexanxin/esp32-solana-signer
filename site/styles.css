@@ -510,9 +510,9 @@ body { overflow-x: clip; }
 .xv.is-live:not(.is-still) .xv__legend li.is-on { opacity: 1; background: linear-gradient(90deg, var(--lime-dim), transparent 70%); border-top-color: var(--lime); }
 .xv__legend li.is-on .xv__dot, .xv__badge.is-on { background: var(--lime); color: var(--ink); border-color: var(--lime); }
 .xv__badge.is-on { transform-origin: center; }
-.xv__line { stroke: rgba(242, 239, 232, 0.3); stroke-width: 1; opacity: 0; transition: opacity 240ms ease; }
-.xv__line.is-shown { opacity: 1; }
-.xv__line.is-on { stroke: var(--lime); stroke-width: 1.4; }
+.xv__line { fill: none; stroke: rgba(242, 239, 232, 0.55); stroke-width: 1; stroke-linejoin: round; opacity: 0; transition: opacity 240ms ease; }
+.xv__line.is-shown { opacity: 0.13; }   /* every part keeps a faint line, only the one in focus is drawn properly */
+.xv__line.is-on { opacity: 1; stroke: var(--lime); stroke-width: 1.4; }
 .xv.is-still .xv__stage { height: min(70vw, 520px); }
 
 /* in the live view the list shows names only, and one sentence for the part in focus sits under it */

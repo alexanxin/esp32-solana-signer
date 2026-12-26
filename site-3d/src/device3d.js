@@ -90,6 +90,11 @@ async function start() {
   if (wide.matches) loadMini(); else wide.addEventListener("change", loadMini, { once: true });
   const HALF = Math.PI / 2;
   let theta = TURN.top;   // the running turn, see turn.js
+  // Crossfade: both devices are edge-on at HALF and 3*HALF, so the swap happens there, as a short dissolve while they keep turning.
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const fadeList = (g) => { const l = []; g.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.blending !== AdditiveBlending && !l.includes(m)) l.push(m); }); return l; };
+  const setFade = (l, a) => { for (const m of l) { if (m.userData.o0 === undefined) { m.userData.o0 = m.opacity; m.userData.tr = m.transparent; } const t = a < 0.999 || m.userData.tr; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = m.userData.o0 * a; m.depthWrite = a > 0.999; } };
+  const alphaSigly = () => !(mini.ready && wide.matches) ? 1 : theta < Math.PI ? 1 - smooth(HALF - 0.35, HALF + 0.35, theta) : smooth(3 * HALF - 0.35, 3 * HALF + 0.35, theta);
   const inMini = () => mini.ready && wide.matches && theta > HALF && theta < 3 * HALF;
   // In Mini mode a press is one click of BOOT, so it never reaches the page's hold-to-sign handlers.
   function pressMini(e) {
@@ -314,7 +319,11 @@ async function start() {
     } else wave.material.opacity = 0;
 
     // swap: the Sigly is edge-on when the Mini takes over, and the Mini is edge-on when the Sigly returns (angles in turn.js)
-    rig.visible = !inMini(); miniRig.visible = inMini();
+    const aS = alphaSigly(), aM = mini.ready && wide.matches ? 1 - aS : 0;
+    if (!rig.userData.fl) { rig.userData.fl = fadeList(rig); }
+    if (mini.ready && !miniRig.userData.fl) miniRig.userData.fl = fadeList(miniRig);
+    setFade(rig.userData.fl, aS); if (miniRig.userData.fl) setFade(miniRig.userData.fl, aM);
+    rig.visible = aS > 0.01; miniRig.visible = aM > 0.01;
     const since = now - S.pressAt;
     if (mini.ready) {
       miniRig.rotation.set(pitch * 1.2, theta - Math.PI + cur.x * 0.3, 0.06);
@@ -326,7 +335,7 @@ async function start() {
     }
     const away = Math.max(0, -Math.cos(rig.rotation.y));   // 0 while the screen faces us, 1 from behind
     backLight.intensity = away * 9; fill.intensity = away * 1.1; if (part.back) part.back.material.envMapIntensity = 1 + away * 1.8; rim.intensity = 1.0 + away * 1.0;
-    bleed.visible = Math.cos(rig.rotation.y) > 0.25;   // the glow ignores depth, so it must not shine through the back
+    bleed.visible = Math.cos(rig.rotation.y) > 0.25 && aS > 0.6;   // the glow ignores depth, so it must not shine through the back
     renderer.render(scene, camera);
     if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => stage.classList.add("is-3d")); }
 

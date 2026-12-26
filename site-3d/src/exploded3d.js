@@ -22,7 +22,7 @@ const PARTS = [
   { id: "back",    nodes: ["back"],                                          off: -1.85 },
   { id: "button",  nodes: ["button"],                                        off: -3.0 }
 ];
-const POSE = { x: -0.92, y: 0.55 }, FILL = 0.94, FILL_CLOSED = 0.7;   // how far it tips back, how it turns, how much of the picture the stack fills
+const POSE = { x: -0.92, y: 0.45 }, FILL = 0.94, FILL_CLOSED = 0.7;   // how far it tips back, how it turns, how much of the picture the stack fills
 const ease = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => MathUtils.clamp(t, 0, 1);
 
@@ -38,7 +38,7 @@ async function start() {
   const rows = [...root.querySelectorAll("[data-xv-part]")];
   const badges = [...root.querySelectorAll("[data-xv-badge]")];
   const caption = root.querySelector("[data-xv-caption]");
-  const lines = rows.map(() => { const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); svg.appendChild(l); return l; });
+  const lines = rows.map(() => { const l = document.createElementNS("http://www.w3.org/2000/svg", "path"); svg.appendChild(l); return l; });
 
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
@@ -127,6 +127,35 @@ async function start() {
     p.anchor = new Vector3(lo.x, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // the edge facing the list, which is on the left
   }
 
+  // ---- leader lines: out of the row's right end, one short run along the gutter, then across to the badge ----
+  const ends = [];
+  const cross = (a, b) => {   // do two axis-aligned segments touch (shared ends do not count)?
+    const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+    return o(a[0], a[1], b[0]) * o(a[0], a[1], b[1]) < 0 && o(b[0], b[1], a[0]) * o(b[0], b[1], a[1]) < 0;
+  };
+  const perms = (n) => { const out = [], go = (a, rest) => { if (!rest.length) out.push(a); rest.forEach((x, k) => go([...a, x], rest.filter((_, j) => j !== k))); }; go([], [...Array(n).keys()]); return out; };
+  const ORDERS = perms(rows.length);
+  function routeLines() {
+    if (!wide.matches) { lines.forEach((l) => l.setAttribute("class", "xv__line")); return; }
+    const base = Math.max(...rowDots.map((d) => d.x)) + 8;
+    let best = null, bestScore = 1e9;
+    for (const order of ORDERS) {   // which line takes which lane in the gutter: pick the order with the fewest crossings
+      const segs = rows.map((_, i) => {
+        const S = rowDots[i], E = ends[i], cx = base + order[i] * 7;
+        return [[{ x: S.x, y: S.y }, { x: cx, y: S.y }], [{ x: cx, y: S.y }, { x: cx, y: E.y }], [{ x: cx, y: E.y }, { x: E.x, y: E.y }]];
+      });
+      let score = 0;
+      for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++)
+        for (const a of segs[i]) for (const b of segs[j]) if (cross(a, b)) score++;
+      if (score < bestScore) { bestScore = score; best = order; if (!score) break; }
+    }
+    rows.forEach((_, i) => {
+      const S = rowDots[i], E = ends[i], cx = base + best[i] * 7;
+      lines[i].setAttribute("d", "M" + S.x.toFixed(1) + " " + S.y.toFixed(1) + "H" + cx + "V" + E.y.toFixed(1) + "H" + E.x.toFixed(1));
+      lines[i].setAttribute("class", "xv__line" + (E.shown ? " is-shown" : "") + (E.on ? " is-on" : ""));
+    });
+  }
+
   // ---- size ----
   let W = 0, H = 0, pinRect = null, rowDots = [];
   function measure() {
@@ -136,8 +165,8 @@ async function start() {
     fit();
     pinRect = svg.getBoundingClientRect();
     rowDots = rows.map((row) => {
-      const dot = row.querySelector("[data-xv-dot]").getBoundingClientRect();
-      return { x: dot.left + dot.width / 2 - pinRect.left, y: dot.top + dot.height / 2 - pinRect.top };
+      const r = row.getBoundingClientRect();   // the line leaves from where the row ends, so it never crosses the words
+      return { x: r.right - pinRect.left + 4, y: r.top + r.height / 2 - pinRect.top };
     });
     draw(true);
   }
@@ -193,7 +222,7 @@ async function start() {
   }
   function fit() {
     // a tall picture (a phone) gets a steeper tip, so the stack runs up and down instead of across
-    if (camera.aspect < 0.95) { POSE.x = -1.12; POSE.y = 0.42; } else { POSE.x = -0.92; POSE.y = 0.55; }
+    if (camera.aspect < 0.95) { POSE.x = -1.12; POSE.y = 0.38; } else { POSE.x = -0.92; POSE.y = 0.45; }
     fitAt(0, FILL_CLOSED, camClosed); fitAt(1, FILL, camOpen);
   }
   function draw(force) {
@@ -215,12 +244,9 @@ async function start() {
       b.style.transform = "translate(" + px.toFixed(1) + "px," + py.toFixed(1) + "px) translate(-50%,-50%)";
       b.classList.toggle("is-shown", shown); b.classList.toggle("is-on", on);
       rows[i].classList.toggle("is-shown", shown); rows[i].classList.toggle("is-on", on);
-      const d = rowDots[i], l = lines[i];
-      if (wide.matches && d) {
-        l.setAttribute("x1", px.toFixed(1)); l.setAttribute("y1", py.toFixed(1)); l.setAttribute("x2", d.x.toFixed(1)); l.setAttribute("y2", d.y.toFixed(1));
-        l.setAttribute("class", "xv__line" + (shown ? " is-shown" : "") + (on ? " is-on" : ""));
-      } else l.setAttribute("class", "xv__line");
+      ends[i] = { x: px - 13, y: py, shown, on };
     });
+    routeLines();
     if (caption) {   // on a phone the one sentence for the part in focus lives here, so the list never changes height
       const text = tour >= 0 ? rows[tour].querySelector("p").textContent : "Keep scrolling to pull it apart.";
       if (caption.textContent !== text) caption.textContent = text;
