@@ -111,6 +111,28 @@
     } catch (e) { return; }
     d.classList.add("gl-wait");
     setTimeout(function () { d.classList.remove("gl-wait"); }, 6000);
+    var c = navigator.connection || {};
+    if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) { d.classList.remove("gl-wait"); return; }
+    // Wide screens only, where the device sits beside the text. On a phone it is mostly below the first screen, and
+    // preloading or holding there only delays the text.
+    if (!matchMedia("(min-width: 1080px)").matches) return;
+    // Start the 3D downloads with the page instead of after it.
+    ["modulepreload assets/3d/device3d.js", "modulepreload assets/3d/three.js", "preload assets/3d/sigly.glb"].forEach(function (x) {
+      var l = document.createElement("link"); l.rel = x.split(" ")[0]; l.href = x.split(" ")[1];
+      if (l.rel === "preload") { l.as = "fetch"; l.crossOrigin = "anonymous"; }
+      document.head.appendChild(l);
+    });
+    // On a fresh visit to the top of the page, show the first screen and the device together. Never wait past 2 s.
+    // Not on a reload or back/forward: everything is cached then, and hiding the page would only look like a flash.
+    var nav = performance.getEntriesByType("navigation")[0];
+    if (!location.hash && !window.scrollY && (!nav || nav.type === "navigate")) {
+      d.classList.add("hero-hold");
+      setTimeout(function () { d.classList.remove("hero-hold"); }, 2000);
+      // Slow connection: if the 3D library is not here yet, the device will not make it, so holding the text gains nothing.
+      setTimeout(function () {
+        if (!performance.getEntriesByName(new URL("assets/3d/three.js", location.href).href).length) d.classList.remove("hero-hold");
+      }, 900);
+    }
   })();
 </script>
 </head>
@@ -531,12 +553,12 @@
 <script src="support.js" defer></script>
 <script src="rays.js" defer></script>
 <script type="module">
-  // The page is complete without this. The 3D device loads once the text is up, and only on a connection that allows it.
+  // The page is complete without this. The 3D device starts loading straight away, and only on a connection that allows it.
   (function () {
     var c = navigator.connection || {};
     if (c.saveData || /(^|-)2g$/.test(c.effectiveType || "")) return;
     function go() {
-      import("./assets/3d/device3d.js").catch(function () { document.documentElement.classList.remove("gl-wait"); });
+      import("./assets/3d/device3d.js").catch(function () { document.documentElement.classList.remove("gl-wait", "hero-hold"); });
       // The exploded view is a second, separate download: it only starts when its section is within a screen or two.
       var xv = document.getElementById("inside");
       if (xv && "IntersectionObserver" in window) {
@@ -547,7 +569,7 @@
         io.observe(xv);
       }
     }
-    if (document.readyState === "complete") go(); else addEventListener("load", function () { if (window.requestIdleCallback) requestIdleCallback(go); else setTimeout(go, 1); });
+    go();
   })();
 </script>
 </body>

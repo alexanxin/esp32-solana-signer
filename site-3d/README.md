@@ -6,6 +6,7 @@ and button and LED positions are not checked on a real board.
 ```bash
 blender -b -P blender/make_case.py -- sigly-case-A.glb   # CAD export of the case, kept outside this repo; writes sigly.glb
 python3 blender/shrink_glb.py          # quantizes sigly.glb to about half the size
+python3 blender/weld_normals.py        # merges near-identical vertices on the textured back
 blender -b -P blender/make_mini.py     # writes ../site/assets/3d/mini.glb
 npm ci --ignore-scripts && npm run build
 ```
