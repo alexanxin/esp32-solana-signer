@@ -3,7 +3,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Color, CanvasTexture, SRGBColorSpace,
   ACESFilmicToneMapping, DirectionalLight, PointLight, PMREMGenerator, MeshPhysicalMaterial,
-  MeshBasicMaterial, Mesh, BufferAttribute, LinearFilter, PlaneGeometry, RingGeometry, AdditiveBlending, DoubleSide, MathUtils
+  MeshBasicMaterial, Mesh, BufferAttribute, WebGLRenderTarget, HalfFloatType, OrthographicCamera, ShaderMaterial, Vector2, LinearFilter, PlaneGeometry, RingGeometry, AdditiveBlending, DoubleSide, MathUtils
 } from "three";
 import { TURN, thetaAt, centre } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -92,8 +92,34 @@ async function start() {
   let theta = TURN.top;   // the running turn, see turn.js
   // Crossfade: both devices are edge-on at HALF and 3*HALF, so the swap happens there, as a short dissolve while they keep turning.
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const fadeList = (g) => { const l = []; g.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.blending !== AdditiveBlending && !l.includes(m)) l.push(m); }); return l; };
-  const setFade = (l, a) => { for (const m of l) { if (m.userData.o0 === undefined) { m.userData.o0 = m.opacity; m.userData.tr = m.transparent; } const t = a < 0.999 || m.userData.tr; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = m.userData.o0 * a; m.depthWrite = a > 0.999; } };
+  // The dissolve: each device is drawn on its own into an offscreen picture and the two pictures are blended, so a device
+  // fades as one solid object (drawing it see-through would show its insides). Only used while the swap is under way.
+  const rtOpts = { type: HalfFloatType, samples: 4, depthBuffer: true };
+  let rtA = null, rtB = null;
+  const blendMat = new ShaderMaterial({
+    uniforms: { tA: { value: null }, tB: { value: null }, wA: { value: 1 }, wB: { value: 0 } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: "uniform sampler2D tA; uniform sampler2D tB; uniform float wA; uniform float wB; varying vec2 vUv;" +
+      "void main(){ gl_FragColor = texture2D(tA, vUv) * wA + texture2D(tB, vUv) * wB;\n" +
+      "#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }",
+    depthTest: false, depthWrite: false, transparent: false
+  });
+  const blendScene = new Scene(), blendQuad = new Mesh(new PlaneGeometry(2, 2), blendMat); blendQuad.frustumCulled = false; blendScene.add(blendQuad);
+  const blendCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const bufSize = new Vector2();
+  function renderFrame(aS, aM) {
+    if (aS > 0.999 || aM > 0.999 || aS + aM < 0.001) { renderer.render(scene, camera); return; }
+    renderer.getDrawingBufferSize(bufSize);
+    if (!rtA) { rtA = new WebGLRenderTarget(bufSize.x, bufSize.y, rtOpts); rtB = new WebGLRenderTarget(bufSize.x, bufSize.y, rtOpts); }
+    if (rtA.width !== bufSize.x || rtA.height !== bufSize.y) { rtA.setSize(bufSize.x, bufSize.y); rtB.setSize(bufSize.x, bufSize.y); }
+    const bleedWas = bleed.visible;
+    renderer.setRenderTarget(rtA); renderer.clear(); miniRig.visible = false; rig.visible = true; renderer.render(scene, camera);
+    renderer.setRenderTarget(rtB); renderer.clear(); miniRig.visible = true; rig.visible = false; bleed.visible = false; renderer.render(scene, camera);
+    renderer.setRenderTarget(null); rig.visible = true; bleed.visible = bleedWas;
+    blendMat.uniforms.tA.value = rtA.texture; blendMat.uniforms.tB.value = rtB.texture;
+    blendMat.uniforms.wA.value = aS; blendMat.uniforms.wB.value = aM;
+    renderer.clear(); renderer.render(blendScene, blendCam);
+  }
   const alphaSigly = () => !(mini.ready && wide.matches) ? 1 : theta < Math.PI ? 1 - smooth(HALF - 0.35, HALF + 0.35, theta) : smooth(3 * HALF - 0.35, 3 * HALF + 0.35, theta);
   const inMini = () => mini.ready && wide.matches && theta > HALF && theta < 3 * HALF;
   // In Mini mode a press is one click of BOOT, so it never reaches the page's hold-to-sign handlers.
@@ -191,7 +217,7 @@ async function start() {
   }
   // same gloss as the glass around it, so a reflection crosses bezel and screen as one surface
   screen.material = new MeshPhysicalMaterial({
-    color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.15, roughness: 0.05, envMapIntensity: 0.9
+    color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.15, roughness: 0.12, envMapIntensity: 0.1, specularIntensity: 0.22
   });
   const led = part.led, button = part.button;
   const ledBase = new Color(0xe8b583), limeC = new Color(LIME), redC = new Color(0xff5a4d);
@@ -320,10 +346,7 @@ async function start() {
 
     // swap: the Sigly is edge-on when the Mini takes over, and the Mini is edge-on when the Sigly returns (angles in turn.js)
     const aS = alphaSigly(), aM = mini.ready && wide.matches ? 1 - aS : 0;
-    if (!rig.userData.fl) { rig.userData.fl = fadeList(rig); }
-    if (mini.ready && !miniRig.userData.fl) miniRig.userData.fl = fadeList(miniRig);
-    setFade(rig.userData.fl, aS); if (miniRig.userData.fl) setFade(miniRig.userData.fl, aM);
-    rig.visible = aS > 0.01; miniRig.visible = aM > 0.01;
+    rig.visible = aS > 0.001; miniRig.visible = aM > 0.001;
     const since = now - S.pressAt;
     if (mini.ready) {
       miniRig.rotation.set(pitch * 1.2, theta - Math.PI + cur.x * 0.3, 0.06);
@@ -336,7 +359,7 @@ async function start() {
     const away = Math.max(0, -Math.cos(rig.rotation.y));   // 0 while the screen faces us, 1 from behind
     backLight.intensity = away * 9; fill.intensity = away * 1.1; if (part.back) part.back.material.envMapIntensity = 1 + away * 1.8; rim.intensity = 1.0 + away * 1.0;
     bleed.visible = Math.cos(rig.rotation.y) > 0.25 && aS > 0.6;   // the glow ignores depth, so it must not shine through the back
-    renderer.render(scene, camera);
+    renderFrame(aS, aM);
     if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => stage.classList.add("is-3d")); }
 
     const moving = Math.abs(theta - want) > 0.002 || Math.abs(S.round) > 0.002 || now - S.pressAt < 1000 || S.holding || S.flash > 0.01 || S.waveT < 1 || S.p > 0 && !S.signed ||

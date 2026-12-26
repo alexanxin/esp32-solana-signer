@@ -20,7 +20,7 @@ const PARTS = [
   { id: "board",   nodes: ["panel", "screen", "pcb", "usb", "sd", "switch"], off: 0.78 },
   { id: "battery", nodes: [],                                                off: -0.6 },
   { id: "back",    nodes: ["back"],                                          off: -1.85 },
-  { id: "button",  nodes: ["button"],                                        off: -3.0 }
+  { id: "button",  nodes: ["button"],                                        off: -4.6, pad: -26 }
 ];
 const POSE = { x: -0.92, y: 0.45 }, FILL = 0.94, FILL_CLOSED = 0.7;   // how far it tips back, how it turns, how much of the picture the stack fills
 const ease = (t) => t * t * (3 - 2 * t);
@@ -107,9 +107,18 @@ async function start() {
   screen.material = new MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.1, roughness: 0.05, envMapIntensity: 0.9 });
   if (node.led) node.led.material = new MeshBasicMaterial({ color: 0xe8b583 });
 
+  // The BOOT button is on the outside of the back shell, so from the front the shell hides it. While it is in focus it is
+  // also drawn as a lime outline on top, which is how a drawing shows a part that sits behind another.
+  let xray = null;
+  if (node.button) {
+    xray = node.button.clone();
+    xray.traverse((m) => { if (m.isMesh) { m.material = new MeshBasicMaterial({ color: 0xa3e635, wireframe: false, transparent: true, opacity: 0, depthTest: false, depthWrite: false }); m.renderOrder = 20; } });
+    node.button.parent.add(xray);
+  }
   // each part keeps its home place; the scroll only moves it along the stack
   for (const p of PARTS) {
     p.objs = p.nodes.map((n) => node[n]).filter(Boolean);
+    if (p.id === "button" && xray) p.objs.push(xray);
     if (p.id === "battery") p.objs = [cell];
     p.home = p.objs.map((o) => o.position.y);
     // where its label points: the middle of its right-hand edge, in the model's own axes
@@ -127,33 +136,17 @@ async function start() {
     p.anchor = new Vector3(lo.x, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // the edge facing the list, which is on the left
   }
 
-  // ---- leader lines: out of the row's right end, one short run along the gutter, then across to the badge ----
-  const ends = [];
-  const cross = (a, b) => {   // do two axis-aligned segments touch (shared ends do not count)?
-    const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-    return o(a[0], a[1], b[0]) * o(a[0], a[1], b[1]) < 0 && o(b[0], b[1], a[0]) * o(b[0], b[1], a[1]) < 0;
-  };
-  const perms = (n) => { const out = [], go = (a, rest) => { if (!rest.length) out.push(a); rest.forEach((x, k) => go([...a, x], rest.filter((_, j) => j !== k))); }; go([], [...Array(n).keys()]); return out; };
-  const ORDERS = perms(rows.length);
+  // ---- leader line: only the part in focus gets one. It leaves the row's right end, runs a short way along the gutter,
+  // then straight across to the number on the part. Nothing else is drawn, so nothing can cross the words or each other.
+  const ends = []; let xrayA = 0;
   function routeLines() {
-    if (!wide.matches) { lines.forEach((l) => l.setAttribute("class", "xv__line")); return; }
-    const base = Math.max(...rowDots.map((d) => d.x)) + 8;
-    let best = null, bestScore = 1e9;
-    for (const order of ORDERS) {   // which line takes which lane in the gutter: pick the order with the fewest crossings
-      const segs = rows.map((_, i) => {
-        const S = rowDots[i], E = ends[i], cx = base + order[i] * 7;
-        return [[{ x: S.x, y: S.y }, { x: cx, y: S.y }], [{ x: cx, y: S.y }, { x: cx, y: E.y }], [{ x: cx, y: E.y }, { x: E.x, y: E.y }]];
-      });
-      let score = 0;
-      for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++)
-        for (const a of segs[i]) for (const b of segs[j]) if (cross(a, b)) score++;
-      if (score < bestScore) { bestScore = score; best = order; if (!score) break; }
-    }
-    rows.forEach((_, i) => {
-      const S = rowDots[i], E = ends[i], cx = base + best[i] * 7;
-      lines[i].setAttribute("d", "M" + S.x.toFixed(1) + " " + S.y.toFixed(1) + "H" + cx + "V" + E.y.toFixed(1) + "H" + E.x.toFixed(1));
-      lines[i].setAttribute("class", "xv__line" + (E.shown ? " is-shown" : "") + (E.on ? " is-on" : ""));
-    });
+    lines.forEach((l) => l.setAttribute("class", "xv__line"));
+    if (!wide.matches) return;
+    const i = ends.findIndex((e) => e && e.on && e.shown);
+    if (i < 0) return;
+    const S = rowDots[i], E = ends[i], cx = Math.max(...rowDots.map((d) => d.x)) + 14;
+    lines[i].setAttribute("d", "M" + S.x.toFixed(1) + " " + S.y.toFixed(1) + "H" + cx.toFixed(1) + "V" + E.y.toFixed(1) + "H" + E.x.toFixed(1));
+    lines[i].setAttribute("class", "xv__line is-shown is-on");
   }
 
   // ---- size ----
@@ -237,7 +230,7 @@ async function start() {
       v.copy(part.anchor);
       v.y += part.off * part.e; model.localToWorld(v); v.project(camera);
       const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
-      const px = x + hostBox.left - pin.left, py = y + hostBox.top - pin.top;
+      const px = x + (part.pad || 0) + hostBox.left - pin.left, py = y + hostBox.top - pin.top;   // pad: nudge a number off a small part so the part stays visible
       const shown = part.e > 0.55 || still();
       const on = i === tour;
       const b = badges[i];
@@ -247,6 +240,7 @@ async function start() {
       ends[i] = { x: px - 13, y: py, shown, on };
     });
     routeLines();
+    if (xray) { const want = still() ? 0.5 : (tour === 4 ? 0.95 : 0); xrayA += (want - xrayA) * 0.25; xray.traverse((m) => { if (m.isMesh) m.material.opacity = xrayA; }); }
     if (caption) {   // on a phone the one sentence for the part in focus lives here, so the list never changes height
       const text = tour >= 0 ? rows[tour].querySelector("p").textContent : "Keep scrolling to pull it apart.";
       if (caption.textContent !== text) caption.textContent = text;

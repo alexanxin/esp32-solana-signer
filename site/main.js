@@ -129,7 +129,7 @@
   if (stage && insideScene && "IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
       stage.classList.toggle("is-exploded", entries[0].isIntersecting);
-    }, { rootMargin: "-30% 0px -30% 0px" }).observe(insideScene);
+    }, { rootMargin: "-62% 0px -37% 0px" }).observe(insideScene);
   }
 
   // Light parallax: deeper layers drift a few pixels as a scene passes. Wide screens only.
