@@ -634,8 +634,8 @@ body { overflow-x: clip; }
   .scene--hero .scene__inner { display: flex; flex-direction: column; }
   .scene--hero .eyebrow { order: -2; margin: 0 0 14px; color: var(--paper); text-shadow: 0 0 6px #0a0b0d, 0 0 14px #0a0b0d, 0 1px 1px #0a0b0d; }
   .scene--hero .stage--inline { order: -1; width: 166px; margin: 0 auto 4px; position: relative; }
-  .scene--hero .stage .stage__hint, .scene--hero .stage .stage__note { width: 280px; margin: 6px 0 0 -57px; text-align: center; white-space: nowrap; letter-spacing: 0.06em; }
-  .scene--hero .stage.is-3d .stage__note { margin: 2px 0 0 -57px; }
+  .scene--hero .stage .stage__hint, .scene--hero .stage .stage__note { width: 280px; margin: 6px 0 0 calc(50% - 140px); text-align: center; white-space: nowrap; letter-spacing: 0.06em; }
+  .scene--hero .stage.is-3d .stage__note { margin: 2px 0 0 calc(50% - 140px); }
   .scene--hero .display { font-size: clamp(34px, 10vw, 42px); line-height: 1.04; margin-top: 14px; }
   .scene--hero .lede { font-size: 16px; }
   .scene--hero .actions--hero { margin-top: 20px; }
@@ -670,7 +670,7 @@ body { overflow-x: clip; }
   .xv.is-live:not(.is-still) .xv__pin { padding-top: 64px; gap: 6px; padding-bottom: 12px; }
   .xv.is-live:not(.is-still) .xv__head .kicker { display: none; }
   .xv.is-live:not(.is-still) .xv__head .title { font-size: 1.4rem; margin-bottom: 2px; }
-  .xv.is-live:not(.is-still) .xv__head .note { font-size: 11px; white-space: nowrap; }
+  .xv.is-live:not(.is-still) .xv__head .note { font-size: min(11px, calc((100vw - 40px) / 31.5)); white-space: nowrap; }
   .xv.is-live:not(.is-still) .xv__caption { min-height: 2.6em; }
   .xv__legend { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
   .xv__legend li { display: flex; align-items: center; gap: 8px; border: 0; padding: 4px 10px 4px 4px; border-radius: 999px; opacity: 1; background: none; }
