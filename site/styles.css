@@ -671,10 +671,11 @@ body { overflow-x: clip; }
   .scene--hero .stage .stage__hint:not(:empty) ~ .stage__note { visibility: hidden; }
   .scene--hero .display { font-size: clamp(30px, 8.8vw, 34px); line-height: 1.04; margin: 14px 0 0; }
   .scene--hero .lede { font-size: 14.5px; margin: 10px 0 0; }
-  .scene--hero .actions--hero { margin-top: 16px; display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; }
+  .scene--hero .actions--hero { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; }
   .scene--hero .actions--hero .btn:not(.btn--ghost) { padding-inline: 14px; font-size: 14.5px; white-space: nowrap; }
   .scene--hero .actions--hero .btn--ghost { border: 0; background: none; padding: 0 4px; min-height: 44px; font-size: 14.5px; white-space: nowrap; }
   .scene--hero .actions--hero .btn--ghost::after { content: "\00a0\2192"; color: var(--lime); margin-left: 2px; }
+  @media (max-width: 379px) { .scene--hero .actions--hero .btn:not(.btn--ghost), .scene--hero .actions--hero .btn--ghost { font-size: 13.5px; } .scene--hero .actions--hero .btn:not(.btn--ghost) { padding-inline: 12px; } .scene--hero .actions--hero .btn--ghost { padding-inline: 2px; } }
   /* the light: a smooth beam from the top right that lands on the device */
   .scene--hero .rays { display: block; position: absolute; z-index: -1; top: 0; left: 0; right: 0; width: auto; height: 760px; transform: none; overflow: clip; pointer-events: none; background: none;
     -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 98%); mask-image: linear-gradient(to bottom, #000 60%, transparent 98%); }
