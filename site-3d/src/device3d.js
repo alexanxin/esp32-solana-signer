@@ -376,7 +376,8 @@ async function start() {
     S.round += ((onBack && pressing ? TURN.qr - TURN.back : 0) - S.round) * (reduce.matches ? 1 : Math.min(1, dt * 5));
     const back = onBack && !pressing;
     if (hint && !inMini()) {   // from behind there is no screen to press: say what a press does
-      setHint(back ? "Hold to turn it round" : S.signed ? "Signed. Nothing was sent." : S.holding ? "Keep holding…" : now - S.abortAt < 2200 ? "Let go early. Nothing signed." : HINT, S.signed && !back);
+      const edge = !back && wide.matches && alphaSigly() > 0.6 && !S.holding && !S.signed && S.p === 0 && Math.abs(Math.cos(rig.rotation.y)) < 0.5;   // turned sideways: nothing to press yet
+      setHint(back ? "Hold to turn it round" : edge ? "Keep scrolling" : S.signed ? "Signed. Nothing was sent." : S.holding ? "Keep holding…" : now - S.abortAt < 2200 ? "Let go early. Nothing signed." : HINT, S.signed && !back);
     }
     const sway = cur.x * 0.3 * (S.holding ? 0.2 : 1);
     const t2 = theta + S.round;
