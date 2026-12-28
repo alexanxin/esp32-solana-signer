@@ -3,13 +3,14 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Color, CanvasTexture, SRGBColorSpace,
   ACESFilmicToneMapping, DirectionalLight, PointLight, PMREMGenerator, MeshPhysicalMaterial,
-  MeshBasicMaterial, Mesh, BufferAttribute, WebGLRenderTarget, HalfFloatType, OrthographicCamera, ShaderMaterial, Vector2, LinearFilter, PlaneGeometry, RingGeometry, AdditiveBlending, DoubleSide, MathUtils
+  MeshBasicMaterial, Mesh, BufferAttribute, WebGLRenderTarget, HalfFloatType, OrthographicCamera, ShaderMaterial, Vector2, LinearFilter, LinearMipmapLinearFilter, PlaneGeometry, RingGeometry, AdditiveBlending, DoubleSide, MathUtils
 } from "three";
 import { TURN, thetaAt, centre } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 const HOLD_MS = 1500;
-const HINT = matchMedia("(pointer: coarse)").matches ? "Touch and hold the device" : "Press and hold the device";
+// On a phone the screen says "hold to sign" and the rest is left to be found; the answers to a press still show.
+const HINT = matchMedia("(max-width: 719px)").matches ? "" : matchMedia("(pointer: coarse)").matches ? "Touch and hold the device" : "Press and hold the device";
 // Motion values come from the transitions-dev scale: text swap 150 ms / 4 px / 2 px blur, ease-in-out; success check 500 ms
 // smooth-out with an 80 ms delay; error shake 6 px then 4 px overshoot over 80/80/60/60 ms; the invitation pulse is ours.
 const SWAP_MS = 150, SWAP_Y = 4, CHECK_MS = 500, CHECK_DELAY = 80, SHAKE = [[0, 0], [80, 6], [160, -6], [220, 4], [280, 0]];
@@ -173,7 +174,7 @@ async function start() {
   // ---- the screen: drawn, not baked. Same shapes as the SVG device so both read the same ----
   const sc = document.createElement("canvas"); sc.width = 500; sc.height = 680;
   const ctx = sc.getContext("2d");
-  const tex = new CanvasTexture(sc); tex.colorSpace = SRGBColorSpace; tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = LinearFilter; tex.magFilter = LinearFilter;
+  const tex = new CanvasTexture(sc); tex.colorSpace = SRGBColorSpace; tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = LinearMipmapLinearFilter; tex.magFilter = LinearFilter; tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const glyph = ["M145 150c-16 0-29 13-29 29v14", "M145 164c-9 0-15 7-15 15v18c0 6 3 11 8 14",
     "M145 178c0-2 2-4 4-4s4 2 4 4v20", "M160 186c0-1 6-1 6 2v16c0 8-6 14-14 14h-6"].map((d) => new Path2D(d));
   const check = new Path2D("M122 185l15 15 31-32");
@@ -341,7 +342,7 @@ async function start() {
   function resize() {
     const r = device.getBoundingClientRect();
     const w = Math.max(160, r.width * 1.5), h = Math.max(240, r.height * 1.5);   // canvas bleeds 25% around the device
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse.matches ? 1.5 : 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
   }

@@ -658,15 +658,24 @@ body { overflow-x: clip; }
   [id] { scroll-margin-top: 72px; }
 
   /* hero: the lit device first, then the words, left aligned like the rest of the page */
-  .scene--hero.has-inline-stage { padding-top: 80px; position: relative; overflow: clip; }
+  .scene--hero.has-inline-stage { padding-top: 60px; position: relative; overflow: clip; }
   .scene--hero .scene__inner { display: flex; flex-direction: column; }
-  .scene--hero .eyebrow { order: -2; margin: 0 0 14px; color: var(--paper); text-shadow: 0 0 6px #0a0b0d, 0 0 14px #0a0b0d, 0 1px 1px #0a0b0d; }
-  .scene--hero .stage--inline { order: -1; width: 166px; margin: 0 auto 4px; position: relative; }
-  .scene--hero .stage .stage__hint, .scene--hero .stage .stage__note { width: 280px; margin: 6px 0 0 calc(50% - 140px); text-align: center; white-space: nowrap; letter-spacing: 0.06em; }
-  .scene--hero .stage.is-3d .stage__note { margin: 2px 0 0 calc(50% - 140px); }
-  .scene--hero .display { font-size: clamp(34px, 10vw, 42px); line-height: 1.04; margin-top: 14px; }
-  .scene--hero .lede { font-size: 16px; }
-  .scene--hero .actions--hero { margin-top: 20px; }
+  /* the eyebrow moves below the buttons; that is what lets the device grow. Its height is the limit, so the lime button stays on the first screen */
+  .scene--hero .eyebrow { order: 9; margin: 14px 0 0; font-size: 10.5px; color: var(--paper); text-shadow: 0 0 6px #0a0b0d, 0 0 14px #0a0b0d, 0 1px 1px #0a0b0d; }
+  .scene--hero .stage--inline { order: -1; width: min(300px, 76vw, calc((100svh - 388px) * .62)); margin: 0 auto 6px; position: relative; text-align: center; }
+  .scene--hero .stage .stage__scan { display: none; }
+  /* one quiet line under the device; the answers to a press (Keep holding, Signed...) take its place while they last */
+  .scene--hero .stage .stage__note, .scene--hero .stage.is-3d .stage__note { display: block; position: static; width: 300px; max-width: calc(100vw - 40px); margin: 8px 0 0 calc(50% - 150px); font-size: 10px; line-height: 1.5; letter-spacing: .03em; text-align: center; text-wrap: balance; white-space: normal; color: #8a8f98; }
+  .scene--hero .stage .stage__hint { position: absolute; left: calc(50% - 150px); width: 300px; margin: 8px 0 0; top: 100%; font-size: 10px; text-align: center; letter-spacing: .05em; white-space: nowrap; }
+  .scene--hero .stage .stage__hint:empty { display: none; }
+  .scene--hero .stage .stage__hint:not(:empty) ~ .stage__note { visibility: hidden; }
+  .scene--hero .display { font-size: clamp(30px, 8.8vw, 34px); line-height: 1.04; margin: 14px 0 0; }
+  .scene--hero .lede { font-size: 14.5px; margin: 10px 0 0; }
+  .scene--hero .actions--hero { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; }
+  .scene--hero .actions--hero .btn:not(.btn--ghost) { padding-inline: 14px; font-size: 14.5px; white-space: nowrap; }
+  .scene--hero .actions--hero .btn--ghost { border: 0; background: none; padding: 0 4px; min-height: 44px; font-size: 14.5px; white-space: nowrap; }
+  .scene--hero .actions--hero .btn--ghost::after { content: "\00a0\2192"; color: var(--lime); margin-left: 2px; }
+  @media (max-width: 379px) { .scene--hero .actions--hero .btn:not(.btn--ghost), .scene--hero .actions--hero .btn--ghost { font-size: 13.5px; } .scene--hero .actions--hero .btn:not(.btn--ghost) { padding-inline: 12px; } .scene--hero .actions--hero .btn--ghost { padding-inline: 2px; } }
   /* the light: a smooth beam from the top right that lands on the device */
   .scene--hero .rays { display: block; position: absolute; z-index: -1; top: 0; left: 0; right: 0; width: auto; height: 760px; transform: none; overflow: clip; pointer-events: none; background: none;
     -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 98%); mask-image: linear-gradient(to bottom, #000 60%, transparent 98%); }
@@ -717,13 +726,4 @@ body { overflow-x: clip; }
   /* limits as a real card, long hash hidden (the Explorer link stays) */
   .limits { border: 1px solid var(--line-2); border-left: 3px solid var(--lime); border-radius: 12px; padding: 14px 16px; background: rgba(255,255,255,.03); }
   .pq__tx .pq__hash { display: none; }
-}
-/* short phones (about 360x740): a smaller device and no hint line, so both buttons stay on the first screen */
-@media (max-width: 719px) and (max-height: 780px) {
-  .scene--hero.has-inline-stage { padding-top: 72px; }
-  .scene--hero .stage--inline { width: 112px; margin-bottom: 6px; }
-  .scene--hero .stage .stage__hint { display: none; }
-  .scene--hero .display { font-size: 34px; margin-top: 16px; }
-  .scene--hero .lede { font-size: 15px; }
-  .scene--hero .actions--hero { margin-top: 14px; }
 }
