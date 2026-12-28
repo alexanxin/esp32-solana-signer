@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "backlight.h"
+#include "qr_text.h"
 #include "rgb_led.h"
 
 namespace {
@@ -329,7 +330,11 @@ void addressBlock(lv_obj_t* scr, const char* addr, int top, int qrSize) {
   lv_qrcode_set_size(qr, qrSize);
   lv_qrcode_set_dark_color(qr, kGround);
   lv_qrcode_set_light_color(qr, kText);
-  lv_qrcode_update(qr, addr, strlen(addr));
+  // "solana:<address>": a phone camera offers to open a wallet. If the address has an odd
+  // character we fall back to the plain text, which every scanner can read.
+  char qrText[64];
+  if (!receiveQrText(addr, qrText, sizeof qrText)) snprintf(qrText, sizeof qrText, "%s", addr);
+  lv_qrcode_update(qr, qrText, strlen(qrText));
   lv_obj_center(qr);
 
   char grouped[64];
