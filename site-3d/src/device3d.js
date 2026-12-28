@@ -9,7 +9,21 @@ import { TURN, thetaAt, centre } from "./turn.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 const HOLD_MS = 1500;
-const HINT = "Press and hold the device";
+const HINT = matchMedia("(pointer: coarse)").matches ? "Touch and hold the device" : "Press and hold the device";
+// Motion values come from the transitions-dev scale: text swap 150 ms / 4 px / 2 px blur, ease-in-out; success check 500 ms
+// smooth-out with an 80 ms delay; error shake 6 px then 4 px overshoot over 80/80/60/60 ms; the invitation pulse is ours.
+const SWAP_MS = 150, SWAP_Y = 4, CHECK_MS = 500, CHECK_DELAY = 80, SHAKE = [[0, 0], [80, 6], [160, -6], [220, 4], [280, 0]];
+const PULSE_FIRST = 1800, PULSE_EVERY = 4800, PULSE_LEN = 1700, PULSES = 2, PULSE_WAIT = 10000;   // the invitation waits for the visitor to move, scroll or touch (or 10 s of stillness): no ripple while the page is still settling   // the invitation: a ripple on the screen until the first press
+const easeIO = (t) => t * t * (3 - 2 * t);
+function bezier(x1, y1, x2, y2) {   // CSS cubic-bezier(), so the canvas uses the same curve as the CSS tokens
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  return (x) => {
+    let t = x;
+    for (let i = 0; i < 6; i++) { const e = ((ax * t + bx) * t + cx) * t - x, d = (3 * ax * t + 2 * bx) * t + cx; if (Math.abs(e) < 1e-5 || !d) break; t -= e / d; }
+    return ((ay * t + by) * t + cy) * t;
+  };
+}
+const smoothOut = bezier(0.22, 1, 0.36, 1);
 const U_MM = 1 / 20;   // model units per millimetre, as in the Blender scripts
 const LIME = 0xa3e635;
 const stage = document.querySelector("[data-stage]");
@@ -17,6 +31,23 @@ const device = document.querySelector("[data-device]");
 const hint = stage && stage.querySelector(".stage__hint");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const coarse = matchMedia("(pointer: coarse)");
+// The caption under the device changes with the demo: it leaves upward with a blur, the new words come in from below.
+let hintWant = null, hintBusy = false;
+function setHint(text, signed) {
+  if (!hint) return;
+  hint.classList.toggle("is-signed", !!signed);
+  if (hintWant === null) { hintWant = text; hint.textContent = text; return; }
+  if (text === hintWant) return;
+  hintWant = text;
+  if (reduce.matches || !hint.textContent) { hint.textContent = text; return; }
+  if (hintBusy) return;   // the swap in flight picks up the latest words when it lands
+  hintBusy = true; hint.classList.add("t-text-swap", "is-exit");
+  setTimeout(() => {
+    hint.textContent = hintWant;
+    hint.classList.remove("is-exit"); hint.classList.add("is-enter-start"); void hint.offsetHeight; hint.classList.remove("is-enter-start");
+    hintBusy = false;
+  }, SWAP_MS);
+}
 
 function webglOK() {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); }
@@ -133,7 +164,7 @@ async function start() {
   stage.addEventListener("keydown", pressMini, true);
   new MutationObserver(() => {
     const on = inMini();
-    if (hint) hint.textContent = on ? "One button: BOOT is your yes" : HINT;
+    if (hint) setHint(on ? "One button: BOOT is your yes" : HINT);
     device.setAttribute("aria-label", on ? "Demo: Sigly Mini. Press the BOOT button. Nothing is sent."
       : "Demo: press and hold for 1.5 seconds to sign. Nothing is sent.");
     wake();
@@ -175,7 +206,22 @@ async function start() {
   }
   const prev = document.createElement("canvas");
   let shownFace = "", fadeFrom = 0;
-  function drawScreen(p, signed, label) {
+  const lab = { cur: "hold to sign", prev: "", t0: -1e9 };
+  function drawScreen(p, signed, want, now) {
+    // the little words on the glass swap the same way as the caption: out upward, then in from below
+    if (want !== lab.cur) { lab.prev = lab.cur; lab.cur = want; lab.t0 = reduce.matches ? -1e9 : now; }
+    const lq = (now - lab.t0) / SWAP_MS, label = lq < 1 ? lab.prev : lab.cur;
+    const labA = lq >= 2 ? 1 : lq < 1 ? 1 - easeIO(lq) : easeIO(lq - 1);
+    const labY = lq >= 2 ? 0 : lq < 1 ? -SWAP_Y * easeIO(lq) : SWAP_Y * (1 - easeIO(lq - 1));
+    // invitation: until the first press, a ripple leaves the ring every few seconds and the ring brightens with it
+    const ps = now - Math.min(S.armAt, S.shownAt + PULSE_WAIT) - PULSE_FIRST, ph = ps < 0 || ps > PULSE_EVERY * (PULSES - 1) + PULSE_LEN || S.learned || reduce.matches || signed || p > 0.002 ? -1 : (ps % PULSE_EVERY) / PULSE_LEN;
+    const pulse = ph >= 0 && ph < 1 ? ph : -1;
+    // success: the check is drawn on after an 80 ms beat, over 500 ms, on the CSS smooth-out curve; the glyph melts away under it
+    const sq = signed ? Math.min(1, Math.max(0, (now - S.signedAt - CHECK_DELAY) / CHECK_MS)) : 0, cp = reduce.matches && signed ? 1 : smoothOut(sq);
+    // let go early: one shake (6 px, 4 px overshoot, 280 ms) and the ring track blushes red, then both settle
+    const aq = (now - S.abortAt) / 280; let shake = 0;
+    if (aq >= 0 && aq < 1 && !reduce.matches) for (let i = 1; i < SHAKE.length; i++) if (aq * 280 <= SHAKE[i][0]) { const [t0, x0] = SHAKE[i - 1], [t1, x1] = SHAKE[i]; shake = x0 + (x1 - x0) * smoothOut((aq * 280 - t0) / (t1 - t0)); break; }
+    const blush = Math.max(0, 1 - (now - S.abortAt) / 700);
     const el = p > 0.002 || signed ? null : currentShot();   // the hold demo always wins
     const img = el && shotImage(el.dataset.deviceSrc || el.getAttribute("src"));
     const face = img ? img.src + el.dataset.deviceShot : "demo";
@@ -184,7 +230,7 @@ async function start() {
       shownFace = face;
     }
     const mix = fadeFrom ? Math.min(1, (performance.now() - fadeFrom) / 450) : 1;
-    const k = p.toFixed(3) + signed + label + face + mix.toFixed(3);
+    const k = p.toFixed(3) + signed + label + face + mix.toFixed(3) + pulse.toFixed(3) + cp.toFixed(3) + shake.toFixed(2) + blush.toFixed(2) + labA.toFixed(2);
     if (k === shownKey) return; shownKey = k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const finish = () => {
@@ -198,17 +244,26 @@ async function start() {
     ctx.fillStyle = g; ctx.fillRect(0, 0, 500, 680);
     ctx.setTransform(2.5, 0, 0, 2.5, -45 * 2.5, -48 * 2.5);   // SVG screen coordinates
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.lineWidth = 6; ctx.strokeStyle = "rgba(163,230,53,0.16)";
+    ctx.translate(shake, 0);
+    ctx.lineWidth = 6; ctx.strokeStyle = blush > 0.01 ? `rgba(${163 + 92 * blush | 0},${230 - 140 * blush | 0},${53 + 24 * blush | 0},${0.16 + 0.34 * blush})` : `rgba(163,230,53,${0.16 + (pulse >= 0 ? 0.3 * Math.sin(Math.PI * pulse) : 0)})`;
     ctx.beginPath(); ctx.arc(145, 184, 63, 0, Math.PI * 2); ctx.stroke();
+    if (pulse >= 0) {   // the ripple
+      const e = smoothOut(pulse);
+      ctx.lineWidth = 3; ctx.strokeStyle = `rgba(163,230,53,${0.5 * Math.pow(1 - pulse, 1.5)})`;
+      ctx.beginPath(); ctx.arc(145, 184, 66 + 24 * e, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 6;
+    }
     if (p > 0.002) {
       ctx.strokeStyle = "#a3e635"; ctx.beginPath();
       ctx.arc(145, 184, 63, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke();
     }
-    ctx.strokeStyle = "#a3e635"; ctx.lineWidth = signed ? 7 : 4;
-    if (signed) ctx.stroke(check);
-    else { ctx.globalAlpha = 0.9; glyph.forEach((s) => { ctx.lineWidth = 4; ctx.stroke(s); }); ctx.globalAlpha = 1; }
+    ctx.strokeStyle = "#a3e635";
+    if (!signed || cp < 1) { ctx.globalAlpha = 0.9 * (signed ? 1 - Math.min(1, cp * 2.5) : 1); glyph.forEach((s) => { ctx.lineWidth = 4; ctx.stroke(s); }); ctx.globalAlpha = 1; }
+    if (signed) {
+      ctx.lineWidth = 7; ctx.globalAlpha = Math.min(1, cp * 3); ctx.setLineDash([66, 66]); ctx.lineDashOffset = 66 * (1 - cp);   // 66 = the check's path length
+      ctx.stroke(check); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
     ctx.fillStyle = signed ? "#a3e635" : "#8a8f98"; ctx.font = '12px "Azeret Mono", ui-monospace, monospace';
-    ctx.textAlign = "center"; ctx.fillText(label, 145, 290);
+    ctx.textAlign = "center"; ctx.globalAlpha = labA; ctx.fillText(label, 145, 290 + labY); ctx.globalAlpha = 1;
     finish();
   }
   const screen = part.screen;
@@ -248,16 +303,20 @@ async function start() {
 
   let visible = true, raf = 0, last = performance.now(), idleFrames = 0, shown = false;
   // ---- state: the page's hold logic (main.js) flips classes; we read them, we don't duplicate the timer ----
-  const S = { mix: 0, pressAt: -1e9, holding: false, signed: false, t0: 0, p: 0, signedAt: -1, flash: 0, waveT: 1, round: 0 };
+  const S = { armAt: Infinity, learned: false, abortAt: -1e9, shownAt: 0, mix: 0, pressAt: -1e9, holding: false, signed: false, t0: 0, p: 0, signedAt: -1, flash: 0, waveT: 1, round: 0 };
   function readClasses(now) {
     const h = device.classList.contains("is-holding"), s = device.classList.contains("is-signed");
     if (h && !S.holding) S.t0 = now;
     if (s && !S.signed) { S.signedAt = now; S.flash = 1; S.waveT = 0; }
+    if (!h && S.holding && !s && S.p > 0.02) S.abortAt = now;   // let go early: the screen shakes once
     S.holding = h; S.signed = s;
+    if (device.classList.contains("has-pressed")) S.learned = true;
   }
   new MutationObserver(() => { readClasses(performance.now()); wake(); }).observe(device, { attributes: true, attributeFilter: ["class"] });
 
   // ---- pointer + scroll ----
+  ["pointermove", "pointerdown", "wheel", "touchstart", "keydown", "scroll"].forEach((t) =>
+    addEventListener(t, () => { if (S.armAt === Infinity) S.armAt = performance.now(); }, { passive: true, once: false }));
   const tgt = { x: 0, y: 0 }, cur = { x: 0, y: 0 };
   addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse" || reduce.matches) return;
@@ -289,7 +348,7 @@ async function start() {
   new ResizeObserver(resize).observe(device); resize();
 
   // ---- loop, only while visible ----
-  new IntersectionObserver((e) => { visible = e[0].isIntersecting; if (visible) wake(); }).observe(stage);
+  new IntersectionObserver((e) => { const was = visible; visible = e[0].isIntersecting; if (visible && !was && shown) S.shownAt = S.armAt = performance.now(); if (visible) wake(); }).observe(stage);   // coming back to the device: the invitation starts over (twice, then it rests)
   document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stage.classList.remove("is-3d"); cancelAnimationFrame(raf); raf = 0; });
   function wake() { idleFrames = 0; if (!raf && visible && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
@@ -303,7 +362,7 @@ async function start() {
     if (S.signed) S.p = 1;
     else if (S.holding) S.p = Math.min(1, (now - S.t0) / HOLD_MS);
     else S.p = Math.max(0, S.p - dt * 3.2);
-    drawScreen(S.p, S.signed, S.signed ? "signed" : S.holding ? "keep holding" : S.p > 0 ? "nothing signed" : "hold to sign");
+    drawScreen(S.p, S.signed, S.signed ? "signed" : S.holding ? "keep holding" : now - S.abortAt < 2200 ? "nothing signed" : "hold to sign", now);
 
     // pose
     cur.x += (tgt.x - cur.x) * Math.min(1, dt * 4); cur.y += (tgt.y - cur.y) * Math.min(1, dt * 4);
@@ -317,8 +376,8 @@ async function start() {
     S.round += ((onBack && pressing ? TURN.qr - TURN.back : 0) - S.round) * (reduce.matches ? 1 : Math.min(1, dt * 5));
     const back = onBack && !pressing;
     if (hint && !inMini()) {   // from behind there is no screen to press: say what a press does
-      const text = back ? "Hold to turn it round" : HINT;
-      if (hint.textContent !== text) hint.textContent = text;
+      const edge = !back && wide.matches && alphaSigly() > 0.6 && !S.holding && !S.signed && S.p === 0 && Math.abs(Math.cos(rig.rotation.y)) < 0.5;   // turned sideways: nothing to press yet
+      setHint(back ? "Hold to turn it round" : edge ? "Keep scrolling" : S.signed ? "Signed. Nothing was sent." : S.holding ? "Keep holding…" : now - S.abortAt < 2200 ? "Let go early. Nothing signed." : HINT, S.signed && !back);
     }
     const sway = cur.x * 0.3 * (S.holding ? 0.2 : 1);
     const t2 = theta + S.round;
@@ -366,7 +425,7 @@ async function start() {
     backLight.intensity = away * 9; fill.intensity = away * 1.1; if (part.back) part.back.material.envMapIntensity = 1 + away * 1.8; rim.intensity = 1.0 + away * 1.0;
     bleed.visible = Math.cos(rig.rotation.y) > 0.25 && aS > 0.6;   // the glow ignores depth, so it must not shine through the back
     renderFrame(aS, aM);
-    if (!shown) { shown = true; device.appendChild(canvas); requestAnimationFrame(() => { stage.classList.add("is-3d"); document.documentElement.classList.remove("gl-wait", "hero-hold"); }); }
+    if (!shown) { shown = true; S.shownAt = now; device.appendChild(canvas); requestAnimationFrame(() => { stage.classList.add("is-3d"); document.documentElement.classList.remove("gl-wait", "hero-hold"); }); }
 
     const moving = Math.abs(theta - want) > 0.002 || Math.abs(S.round) > 0.002 || now - S.pressAt < 1000 || S.holding || S.flash > 0.01 || S.waveT < 1 || S.p > 0 && !S.signed ||
       Math.abs(tgt.x - cur.x) > 0.002 || Math.abs(tgt.y - cur.y) > 0.002 ||

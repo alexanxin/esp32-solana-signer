@@ -108,14 +108,41 @@ p:last-child { margin-bottom: 0; }
 .ring__fill { transition: stroke-dashoffset 260ms var(--ease); }
 .device.is-holding .ring__fill { transition: stroke-dashoffset var(--hold) linear; stroke-dashoffset: 0; }
 .device.is-signed .ring__fill { stroke-dashoffset: 0; transition: none; }
-.device__check { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(0.8); transition: opacity 200ms ease, transform 300ms var(--ease); }
+/* Success: the check is drawn on (transitions-dev "success check": 500 ms smooth-out, 80 ms delay). Its bob, turn and blur are left
+   out: 40 px and 80 degrees are too much inside a 130 px ring. */
+.device__check { opacity: 0; stroke-dasharray: 66; stroke-dashoffset: 66; }
 .device__glyph { transition: opacity 200ms ease; }
-.device.is-signed .device__check { opacity: 1; transform: scale(1); }
+.device.is-signed .device__check { opacity: 1; animation: check-draw 500ms var(--ease) 80ms both; }
 .device.is-signed .device__glyph { opacity: 0; }
-.stage__hint {
-  margin: 10px 0 0; text-align: center;
-  font: 400 11px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+@keyframes check-draw { from { stroke-dashoffset: 66; opacity: 0; } 30% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
+/* Invitation, for the flat drawing: a ripple leaves the ring until the first press (the 3D screen does the same itself). */
+.ring__pulse { transform-box: fill-box; transform-origin: center; }
+/* only where the flat drawing is what people see (no WebGL), and twice, like the 3D screen. An endless CSS animation here cost the page 5
+   Lighthouse points (Speed Index never settles) even while hidden behind the 3D device. */
+html:not(.gl-wait) .stage:not(.is-3d) .ring__pulse { animation: ring-pulse 1700ms var(--ease) 1800ms 2; }
+.device.has-pressed .ring__pulse, .device.is-holding .ring__pulse { animation: none !important; }
+@keyframes ring-pulse { 0% { transform: scale(1.04); opacity: 0.5; } 35%, 100% { transform: scale(1.4); opacity: 0; } }
+/* Let go early: one shake, the values of transitions-dev "error state shake" (6 px, 4 px overshoot, 280 ms). */
+.holdbtn.is-shaking, .device.is-shaking .device__svg { animation: shake 280ms linear; }   /* the flat drawing nods as a whole; the 3D screen shakes itself */
+@keyframes shake {
+  0% { transform: translateX(0); animation-timing-function: var(--ease); }
+  28.57% { transform: translateX(6px); animation-timing-function: var(--ease); }
+  57.14% { transform: translateX(-6px); animation-timing-function: var(--ease); }
+  78.57% { transform: translateX(4px); animation-timing-function: var(--ease); }
+  100% { transform: translateX(0); }
 }
+/* Words swap in place (transitions-dev "text states swap": 150 ms, 4 px, 2 px blur, ease-in-out). */
+.t-text-swap { display: block; transform: translateY(0); filter: blur(0); opacity: 1;
+  transition: transform 150ms ease-in-out, filter 150ms ease-in-out, opacity 150ms ease-in-out; will-change: transform, filter, opacity; }
+.holdbtn__text.t-text-swap { display: inline-block; }
+.t-text-swap.is-exit { transform: translateY(-4px); filter: blur(2px); opacity: 0; }
+.t-text-swap.is-enter-start { transform: translateY(4px); filter: blur(2px); opacity: 0; transition: none; }
+.note.is-error { color: #ff8a7f; }
+.stage__hint {
+  margin: 12px 0 0; text-align: center;
+  font: 400 12px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); opacity: 0.82;
+}
+.stage__hint.is-signed { color: var(--lime); opacity: 1; }
 
 /* ---------- layout ---------- */
 main { position: relative; z-index: 1; }
@@ -328,6 +355,7 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ring__pulse, .holdbtn.is-shaking, .device.is-shaking .device__svg { animation: none !important; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
   .device.is-holding .ring__fill, .holdbtn.is-holding .holdbtn__fill { transition-duration: var(--hold) !important; }
   [data-depth] { transform: none !important; }
