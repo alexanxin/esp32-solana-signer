@@ -22,10 +22,32 @@
   function setAll(cls, on) {
     targets.forEach(function (el) { el.classList.toggle(cls, on); });
   }
+  // Words change the way transitions-dev "text states swap" does: the old words leave upward with a blur (150 ms), the new
+  // ones rise in from below. With reduced motion they simply change.
+  function swap(el, next) {
+    if (!el || el._want === next) return;
+    el._want = next;
+    if (reduceMotion.matches) { el.textContent = next; return; }
+    if (el._busy) return;   // the swap in flight lands on the latest words
+    el._busy = true; el.classList.add("t-text-swap", "is-exit");
+    setTimeout(function () {
+      el.textContent = el._want;
+      el.classList.remove("is-exit"); el.classList.add("is-enter-start");
+      void el.offsetHeight;   // reflow, so the next change animates
+      el.classList.remove("is-enter-start");
+      el._busy = false;
+    }, 150);
+  }
   function show(note, label, btn) {
-    if (stateEl) stateEl.textContent = note;
-    if (labelEl) labelEl.textContent = label;
-    if (buttonText) buttonText.textContent = btn;
+    swap(stateEl, note);
+    if (labelEl) labelEl.textContent = label;   // the flat drawing's label (the 3D screen swaps its own)
+    swap(buttonText, btn);
+  }
+  // Let go early: the button shakes once (transitions-dev "error state shake") and the note turns red for a moment.
+  function shake(el) {
+    if (!el || reduceMotion.matches) return;
+    el.classList.remove("is-shaking"); void el.offsetWidth; el.classList.add("is-shaking");
+    setTimeout(function () { el.classList.remove("is-shaking"); }, 300);
   }
 
   function start(e) {
@@ -34,6 +56,8 @@
     if (e && e.type === "pointerdown" && e.button !== 0) return;
     clearTimeout(resetTimer);
     holding = true;
+    if (device) device.classList.add("has-pressed");   // they found it: the invitation pulse on the screen stops for good
+    if (stateEl) stateEl.classList.remove("is-error");
     setAll("is-signed", false);
     if (stateEl) stateEl.classList.remove("is-signed");
     // restart the transition from empty
@@ -58,12 +82,14 @@
     clearTimeout(timer);
     setAll("is-holding", false);
     show("Let go early. Nothing signed.", "nothing signed", "Hold to sign");
+    if (stateEl) stateEl.classList.add("is-error");
+    shake(button); shake(device);
     resetTimer = setTimeout(reset, 2200);
   }
 
   function reset() {
     setAll("is-signed", false);
-    if (stateEl) stateEl.classList.remove("is-signed");
+    if (stateEl) { stateEl.classList.remove("is-signed"); stateEl.classList.remove("is-error"); }
     show(IDLE.note, IDLE.label, IDLE.btn);
   }
 
