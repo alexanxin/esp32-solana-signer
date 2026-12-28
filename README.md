@@ -186,7 +186,7 @@ it cannot show you what you sign.
 
 Buy the resistive version, ESP32-2432S024**R**. The `C` version has a capacitive touch chip that this firmware does not read, and the `N` version has no touch.
 
-The board used for development is [this one on Temu](https://share.temu.com/XUkkYBght1B).
+The board used for development is [this one on Temu](https://www.temu.com/goods.html?goods_id=606642737410318&sku_id=115015063470562) (ESP32-2432S024R, resistive touch; the capacitive version will not work). The ESP32-C3 board for Sigly Mini is [here](https://www.temu.com/goods.html?goods_id=601101259583765&sku_id=17598970728567). We don't sell boards or earn from these links.
 
 > **Use the Sigly Mini (the C3 board) at your own risk: you sign transactions blindly.** It has no screen, so you
 > can't see the amount or the recipient on the board. You press BOOT and have to trust what
