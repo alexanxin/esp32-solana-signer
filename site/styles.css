@@ -383,7 +383,7 @@ figcaption { margin-top: 10px; font: 400 12px/1.4 var(--mono); letter-spacing: 0
 }
 /* neither case exists yet: say so wherever the 3D cases are on screen */
 .stage__note { display: none; }
-.stage.is-3d .stage__note { display: block; margin: 6px -40px 0; text-align: center; white-space: nowrap; font: 11px "Azeret Mono", monospace; color: #8a8f98; }
+.stage.is-3d .stage__note { display: block; margin: 6px -40px 0; text-align: center; white-space: normal; text-wrap: balance; font: 11px "Azeret Mono", monospace; color: #8a8f98; }
 /* narrow footer: let long words and the wallet address wrap instead of pushing the page sideways */
 .foot__grid > * { min-width: 0; }
 .foot p { overflow-wrap: anywhere; }
@@ -727,3 +727,5 @@ body { overflow-x: clip; }
   .limits { border: 1px solid var(--line-2); border-left: 3px solid var(--lime); border-radius: 12px; padding: 14px 16px; background: rgba(255,255,255,.03); }
   .pq__tx .pq__hash { display: none; }
 }
+
+.stage__note .nb { white-space: nowrap; }
