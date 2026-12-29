@@ -78,7 +78,7 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #444850; }
   .dot.live { background: var(--accent); box-shadow: 0 0 0 4px #8be0b01f; }
   .stepno { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
-  .showpass { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .checks label.showpass, .showpass { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); margin-top: 2px; }
   .showpass input { width: 18px; height: 18px; accent-color: var(--accent); }
   input[type=password] { font: 18px var(--mono); color: var(--text); background: #0e1013; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; width: 100%; }
   input[type=password]:focus { border-color: var(--accent); }
@@ -160,7 +160,7 @@
 
   <!-- Pair 1 -->
   <section class="card" id="s-pair1" hidden>
-    <p class="stepno">Last step &middot; 1 of 2</p>
+    <p class="stepno" id="pn1">Last step &middot; 1 of 2</p>
     <h2>Hold the BOOT button for 3 seconds</h2>
     <p>It is the small button next to the USB port. Keep the board plugged in. Let go after 3 seconds.</p>
     <div class="bootpad"><div class="big">3</div><small>seconds, then let go</small></div>
@@ -169,11 +169,11 @@
 
   <!-- Pair 2 -->
   <section class="card" id="s-pair2" hidden>
-    <p class="stepno">Last step &middot; 2 of 2</p>
+    <p class="stepno" id="pn2">Last step &middot; 2 of 2</p>
     <h2>Now connect your phone</h2>
     <p>You have <strong>60 seconds</strong>. In Tally, add a Ledger over Bluetooth and choose <strong>Sigly Mini</strong>.</p>
     <div class="row"><button class="primary" id="btn-pair2">It connected</button><button class="link" id="btn-pair-retry">It did not work</button></div>
-    <p style="margin-top:14px;font-size:14px">If it did not work, we go back one step and you hold BOOT again. Nothing is lost.</p>
+    <p style="margin-top:14px;font-size:14px">If it did not work, we check whether the board locked itself again (it does after 5 minutes without use) and take you back. Nothing is lost.</p>
   </section>
 
   <!-- Done -->
@@ -196,15 +196,15 @@
       <label class="showpass"><input type="checkbox" id="show-later" /> Show what I type</label>
     </form>
     <div class="row"><button class="primary" id="btn-later-go">Continue</button><button class="link" id="btn-later-back">Back</button></div>
-    <p style="margin-top:14px;font-size:14px" id="later-note">This takes about 6 seconds. The passphrase goes over the USB cable only and is not stored. Five wrong tries erase the board; your 24 recovery words bring the wallet back.</p>
+    <p style="margin-top:14px;font-size:14px" id="later-note">This takes about 6 seconds. The passphrase goes over the USB cable only and is not stored. Five wrong tries erase the board. Your 24 recovery words can bring the wallet back in another wallet app, not on this Mini.</p>
   </section>
 
   <!-- Erased after too many wrong tries -->
   <section class="card" id="s-wipe" hidden>
     <div class="done-mark fail-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div>
     <h2>The board erased itself</h2>
-    <p>Five wrong tries erase a Sigly Mini, on purpose, so a thief cannot guess. Your wallet is not lost: your 24 recovery words bring it back.</p>
-    <div class="row"><button class="primary" id="btn-wipe-setup">Set up again with my words</button></div>
+    <p>Five wrong tries erase a Sigly Mini, on purpose, so a thief cannot guess. Your wallet is not lost: your 24 recovery words bring it back in a wallet app that takes recovery words (Phantom, Solflare, a Ledger or a big Sigly). Setting up this Mini again makes a <strong>new, different</strong> wallet; it cannot take your old words.</p>
+    <div class="row"><button class="primary" id="btn-wipe-setup">Set up this Mini as a new wallet</button></div>
   </section>
 
   <!-- Failed -->
@@ -427,6 +427,7 @@
       } else if (l.startsWith("DONE")) {
         finish();
         status("Wallet saved. Last step: connect your phone", false);
+        setPairNo(false);
         show("pair1");
         closePort();
       } else if (l.startsWith("FAILED")) {
@@ -492,11 +493,26 @@
   $("show-setup").addEventListener("change", (e) => { $("pass1").type = $("pass2").type = e.target.checked ? "text" : "password"; });
   $("show-later").addEventListener("change", (e) => { $("pass-later").type = e.target.checked ? "text" : "password"; });
   $("btn-pair1").addEventListener("click", () => { status("Waiting for your phone", false); show("pair2"); });
-  $("btn-pair-retry").addEventListener("click", () => show("pair1"));
+  $("btn-pair-retry").addEventListener("click", async () => {
+    // The board may have locked itself again (auto-lock); holding BOOT would then do nothing.
+    laterMsg(""); finished = false;
+    try {
+      await openPort();
+      const st = await askLock("STATUS", 6000, ["locked", "unlocked", "open", "nowallet", "unknown"]);
+      finished = true; await closePort();
+      if (st && st.kind === "locked") {
+        $("pass-later").value = ""; $("btn-later-go").textContent = "Continue"; lastConfirmed = false; setPairNo(true);
+        laterMsg("The board locked itself again, so it would not pair. Type your passphrase to open it, then hold BOOT again.");
+        status("Not connected", false); show("later"); return;
+      }
+    } catch (e) { try { await closePort(); } catch (_) {} }
+    status("Waiting for your phone", false); show("pair1");
+  });
   $("btn-pair2").addEventListener("click", () => { status("Done. Safe to unplug", false); show("done"); });
 
   function laterMsg(text) { const b = $("later-msg"); b.textContent = text; b.hidden = !text; }
-  function openLater() { lastConfirmed = false; laterMsg(""); $("pass-later").value = ""; $("btn-later-go").textContent = "Continue"; status("Not connected", false); show("later"); }
+  function setPairNo(later) { $("pn1").textContent = later ? "Connect a phone \u00b7 2 of 3" : "Last step \u00b7 1 of 2"; $("pn2").textContent = later ? "Connect a phone \u00b7 3 of 3" : "Last step \u00b7 2 of 2"; }
+  function openLater() { setPairNo(true); lastConfirmed = false; laterMsg(""); $("pass-later").value = ""; $("btn-later-go").textContent = "Continue"; status("Not connected", false); show("later"); }
   $("btn-later").addEventListener("click", openLater);
   $("btn-later2").addEventListener("click", openLater);
   $("btn-later-back").addEventListener("click", () => { status("Not connected", false); show("connect"); });
@@ -531,21 +547,21 @@
       const st = await askLock("STATUS", 6000, ["locked", "unlocked", "open", "nowallet", "unknown"]);
       if (!st) { laterMsg("The board did not answer. Unplug it, plug it in again without touching BOOT, and try again."); await closePort(); status("Not connected", false); return; }
       if (st.kind === "nowallet") { laterMsg("This board has no wallet yet. Set one up first."); await closePort(); return; }
-      if (st.kind === "unlocked" || st.kind === "open") { finished = true; await closePort(); status("Ready to pair", false); show("pair1"); return; }
+      if (st.kind === "unlocked" || st.kind === "open") { finished = true; await closePort(); status("Ready to pair", false); setPairNo(true); show("pair1"); return; }
       if (st.tries !== null && st.tries <= 1 && !lastConfirmed) {
         lastConfirmed = true;
-        laterMsg("Only one try is left. If the passphrase is wrong, the board erases itself (your 24 words bring the wallet back). Not sure? Stop here and unplug the board.");
+        laterMsg("Only one try is left. If the passphrase is wrong, the board erases itself (your 24 words can bring the wallet back in another wallet app, not on this Mini). Not sure? Stop here and unplug the board.");
         $("btn-later-go").textContent = "I am sure, try again";
         await closePort(); status("Not connected", false); return;
       }
       const r = await askLock("UNLOCK " + pass, 30000, ["unlocked-now", "unlocked", "wrong", "erased", "memory", "notallowed"]);
       $("pass-later").value = "";
       if (!r) { laterMsg("The board did not answer. Unplug it, plug it in again without touching BOOT, and try again."); await closePort(); return; }
-      if (r.kind === "unlocked-now" || r.kind === "unlocked") { finished = true; await closePort(); status("Ready to pair", false); show("pair1"); return; }
+      if (r.kind === "unlocked-now" || r.kind === "unlocked") { finished = true; await closePort(); status("Ready to pair", false); setPairNo(true); show("pair1"); return; }
       if (r.kind === "erased") { finished = true; await closePort(); status("Board erased", false); show("wipe"); return; }
       if (r.kind === "wrong") {
         laterMsg(r.tries <= 1
-          ? "Wrong passphrase. One try left. If the next one is wrong, the board erases itself (your 24 words bring the wallet back). Not sure? Stop here and unplug the board."
+          ? "Wrong passphrase. One try left. If the next one is wrong, the board erases itself (your 24 words can bring the wallet back in another wallet app, not on this Mini). Not sure? Stop here and unplug the board."
           : "Wrong passphrase. " + r.tries + " tries left. Check the spelling, spaces and capital letters.");
         $("btn-later-go").textContent = r.tries <= 1 ? "I am sure, try again" : "Try again";
         await closePort(); status("Not connected", false); return;
