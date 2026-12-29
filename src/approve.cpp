@@ -16,6 +16,20 @@ constexpr int kBootButton = 0;
 
 constexpr uint32_t kTimeoutMs = 30000;  // 30 seconds
 
+#ifdef BLEND_C3
+// The SuperMini's blue LED: lit when LOW. A DOUBLE flash (two quick flashes, then a long pause,
+// repeating every 1.5 s) = "a transaction waits for your BOOT press".
+// The other light patterns: one flash every 2 s = locked, slow blink = USB setup,
+// fast steady blink = press BOOT again to ERASE.
+constexpr int kBlueLed = 8;
+
+// True while the light should be lit, t = milliseconds since waiting began.
+bool doubleFlashOn(uint32_t t) {
+  uint32_t p = t % 1500;                        // position inside one 1.5 s round
+  return p < 120 || (p >= 300 && p < 420);      // flash, gap, flash, then a long dark pause
+}
+#endif
+
 }  // namespace
 
 bool bootButtonDown() {
@@ -31,6 +45,11 @@ bool waitForApproval(const uint8_t* message, size_t len) {
 
   pinMode(kBootButton, INPUT_PULLUP);  // pressed = LOW, released = HIGH
   uint32_t start = millis();           // the time right now, in milliseconds
+
+#ifdef BLEND_C3
+  pinMode(kBlueLed, OUTPUT);
+  digitalWrite(kBlueLed, HIGH);  // start dark; the loop below does the double flash
+#endif
 
   // TODO(human): wait for the button, at most kTimeoutMs.
   //
@@ -53,13 +72,22 @@ bool waitForApproval(const uint8_t* message, size_t len) {
   (void)start;
   FreshPress press;  // a button already held (for pairing) approves nothing: release first
 while (millis() - start < kTimeoutMs) {
+#ifdef BLEND_C3
+  digitalWrite(kBlueLed, doubleFlashOn(millis() - start) ? LOW : HIGH);
+#endif
   if (press.update(digitalRead(kBootButton) == LOW, millis())) {
     Serial.println("approved");
+#ifdef BLEND_C3
+    digitalWrite(kBlueLed, HIGH);  // light off again
+#endif
     return true;
   }
   delay(10);
 }
 Serial.println("timed out");
+#ifdef BLEND_C3
+digitalWrite(kBlueLed, HIGH);  // light off again
+#endif
 return false;
 
 }
