@@ -51,6 +51,22 @@
   .cmp thead th { font: 500 12px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); border-top: 0; }
   .cmp tbody th { width: 28%; font: 400 12px/1.9 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
   .cmp td { color: rgba(242, 239, 232, 0.86); }
+  .leds { list-style: none; margin: 28px 0 0; padding: 0; display: grid; }
+  .leds li { display: grid; grid-template-columns: 28px 1fr; gap: 4px 14px; padding: 16px 0; border-top: 1px solid var(--line); align-items: start; }
+  .leds li:last-child { border-bottom: 1px solid var(--line); }
+  .leds b { display: block; font-weight: 600; }
+  .leds span { color: rgba(242, 239, 232, 0.8); }
+  .led { width: 18px; height: 18px; margin-top: 4px; border-radius: 50%; background: #1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+  .led--steady { background: #4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); }
+  .led--double { animation: led-double 1.5s step-end infinite; }
+  .led--locked { animation: led-locked 2s step-end infinite; }
+  .led--slow { animation: led-slow 1s step-end infinite; }
+  .led--fast { animation: led-fast .2s step-end infinite; }
+  @keyframes led-double { 0%, 28%, 100% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } 0.01%, 8% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } 20%, 28% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } 8.01%, 19.99% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } }
+  @keyframes led-locked { 0% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } 5%, 100% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } }
+  @keyframes led-slow { 0% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } 50% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } }
+  @keyframes led-fast { 0% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } 50% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } }
+  @media (prefers-reduced-motion: reduce) { .led--double, .led--locked, .led--slow, .led--fast { animation: none; } }
   @media (min-width: 900px) {
     .mini-hero__grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 64px; }
     .status { grid-template-columns: 1fr 1fr; }
@@ -71,6 +87,7 @@
   </a>
   <nav class="topbar__nav" aria-label="Sections">
     <a href="#lock">The lock</a>
+    <a href="#light">The light</a>
     <a href="#status">What is tested</a>
     <a href="#compare">Mini or Sigly</a>
     <a href="#get">Set up</a>
@@ -135,6 +152,22 @@
         <strong>If you already own a Mini</strong>
         A Mini that still runs firmware older than v0.6.0 has no passphrase and is an open wallet. Write down and check your 24 words and note your address first, then update and set one, and check the address is the same before you add funds.
       </div>
+    </div>
+  </section>
+
+  <section class="scene" id="light" aria-labelledby="light-title">
+    <div class="scene__col">
+      <h2 class="title" id="light-title">What the blue light means.</h2>
+      <p>The Mini has no screen, so the small blue light is how it talks to you. Think of the light on a doorbell: how it blinks tells you what it wants. These are the patterns, shown as they really blink.</p>
+      <ul class="leds">
+        <li><i class="led" aria-hidden="true"></i><div><b>Off: nothing is happening.</b><span>The Mini is unlocked and waiting. This is normal.</span></div></li>
+        <li><i class="led led--locked" aria-hidden="true"></i><div><b>One short flash every 2 seconds: locked.</b><span>Unlock it in Tally, then use your wallet as usual.</span></div></li>
+        <li><i class="led led--steady" aria-hidden="true"></i><div><b>Steady on: ready to pair a phone.</b><span>You held BOOT for 3 seconds, so the Mini lets one new phone connect for 60 seconds. The light goes off when the phone connects or the time is up.</span></div></li>
+        <li><i class="led led--double" aria-hidden="true"></i><div><b>Two quick flashes, then a pause: press BOOT to sign.</b><span>A transaction is waiting. Check it in your wallet, then press BOOT within 30 seconds. If you do nothing, it is refused.</span></div></li>
+        <li><i class="led led--slow" aria-hidden="true"></i><div><b>Slow blink: USB setup is running.</b><span>Follow the steps on the setup page. When it asks, press BOOT.</span></div></li>
+        <li><i class="led led--fast" aria-hidden="true"></i><div><b>Fast blink: press BOOT again to ERASE the wallet.</b><span>You held BOOT for 10 seconds. If you did not mean to, do nothing for 10 seconds and it cancels. Your 24 recovery words bring the wallet back.</span></div></li>
+      </ul>
+      <p style="margin-top:20px">Needs firmware newer than v0.6.1. Older releases only have the locked, setup and erase patterns.</p>
     </div>
   </section>
 
