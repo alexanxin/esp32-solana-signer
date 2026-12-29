@@ -48,6 +48,8 @@
   button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   button.primary:hover { background: #a2ecc2; }
+  button.secondary { background: transparent; color: var(--accent); border-color: var(--accent); }
+  button.secondary:hover { background: rgba(139,224,176,.1); }
   button:disabled { opacity: .45; cursor: not-allowed; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
   .link { background: none; border: 0; color: var(--muted); text-decoration: underline; padding: 12px 4px; min-height: 0; font-weight: 500; }
@@ -118,10 +120,10 @@
       <label><span>Type it again</span><input type="password" id="pass2" autocomplete="new-password" minlength="8" maxlength="64" /></label>
       <label class="showpass"><input type="checkbox" id="show-setup" /> Show what I type</label>
     </form>
-    <p style="margin-top:16px">It locks your board: without it, a stolen Sigly Mini is just a brick. Five wrong tries erase the board, and your 24 words bring the wallet back.</p>
-    <div class="row"><button class="primary" id="btn-connect">Connect my Sigly</button></div>
+    <p style="margin-top:16px">It locks your board: without it, a stolen Sigly Mini is just a brick. Five wrong tries erase the board, and your 24 words can bring the wallet back in another wallet app, not on this Mini.</p>
+    <div class="row"><button class="primary" id="btn-connect">Set up my Sigly</button><button class="secondary" id="btn-later">Connect a phone</button></div>
+    <p style="margin-top:12px;font-size:14px">First time? Choose <strong>Set up my Sigly</strong>. Already set up and want to add another phone? Choose <strong>Connect a phone</strong>.</p>
     <div class="err" id="err-connect" role="alert"></div>
-    <div class="subtle">Already set up, and want to connect another phone? <button class="link" id="btn-later">Connect a phone</button></div>
   </section>
 
   <!-- 2 BOOT -->
@@ -182,7 +184,7 @@
     <h2>Your Sigly is ready</h2>
     <p>The wallet is saved on the board and the words are gone from this page. Keep your paper somewhere safe, away from the board. It is the only backup.</p>
     <p>You can unplug the board and close this tab. The Mini locks itself when it loses power, so the next time Tally asks for your passphrase to open it. That is normal.</p>
-    <div class="subtle">Want to connect another phone later? <button class="link" id="btn-later2">Connect a phone</button></div>
+    <div class="row"><button class="secondary" id="btn-later2">Connect another phone</button></div>
   </section>
 
   <!-- Later: type the passphrase to connect another phone -->
