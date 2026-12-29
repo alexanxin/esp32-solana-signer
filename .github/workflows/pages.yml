@@ -13,9 +13,7 @@ on:
       - "scripts/site_firmware.mjs"
       - "tests-web/**"
       - ".github/workflows/pages.yml"
-  release:
-    types: [published]      # a new release goes onto the install page by itself
-  workflow_dispatch:
+  workflow_dispatch:      # also started by pages-after-release.yml when a release is published
 
 permissions:
   contents: read      # reading releases needs nothing more
