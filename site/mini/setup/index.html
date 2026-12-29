@@ -77,6 +77,14 @@
   .status { margin-top: 22px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #444850; }
   .dot.live { background: var(--accent); box-shadow: 0 0 0 4px #8be0b01f; }
+  .stepno { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+  .showpass { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .showpass input { width: 18px; height: 18px; accent-color: var(--accent); }
+  input[type=password] { font: 18px var(--mono); color: var(--text); background: #0e1013; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; width: 100%; }
+  input[type=password]:focus { border-color: var(--accent); }
+  .subtle { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  .subtle .link { padding: 0; }
+  .badbox { border: 1px solid #5a2723; background: #2a1513; color: #f3c4c0; border-radius: 12px; padding: 12px 14px; font-size: 14px; margin-top: 12px; }
   [hidden] { display: none !important; }
   .nosupport { border-color: #4a2a27; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -108,10 +116,12 @@
     <form id="form-pass" autocomplete="off" class="checks" onsubmit="return false">
       <label><span>Choose a passphrase (8 to 64 characters; four random words work well)</span><input type="password" id="pass1" autocomplete="new-password" minlength="8" maxlength="64" /></label>
       <label><span>Type it again</span><input type="password" id="pass2" autocomplete="new-password" minlength="8" maxlength="64" /></label>
+      <label class="showpass"><input type="checkbox" id="show-setup" /> Show what I type</label>
     </form>
     <p style="margin-top:16px">It locks your board: without it, a stolen Sigly Mini is just a brick. Five wrong tries erase the board, and your 24 words bring the wallet back.</p>
     <div class="row"><button class="primary" id="btn-connect">Connect my Sigly</button></div>
     <div class="err" id="err-connect" role="alert"></div>
+    <div class="subtle">Already set up, and want to connect another phone? <button class="link" id="btn-later">Connect a phone</button></div>
   </section>
 
   <!-- 2 BOOT -->
@@ -148,12 +158,53 @@
     <div class="err" id="err-check" role="alert"></div>
   </section>
 
+  <!-- Pair 1 -->
+  <section class="card" id="s-pair1" hidden>
+    <p class="stepno">Last step &middot; 1 of 2</p>
+    <h2>Hold the BOOT button for 3 seconds</h2>
+    <p>It is the small button next to the USB port. Keep the board plugged in. Let go after 3 seconds.</p>
+    <div class="bootpad"><div class="big">3</div><small>seconds, then let go</small></div>
+    <div class="row"><button class="primary" id="btn-pair1">I did it</button></div>
+  </section>
+
+  <!-- Pair 2 -->
+  <section class="card" id="s-pair2" hidden>
+    <p class="stepno">Last step &middot; 2 of 2</p>
+    <h2>Now connect your phone</h2>
+    <p>You have <strong>60 seconds</strong>. In Tally, add a Ledger over Bluetooth and choose <strong>Sigly Mini</strong>.</p>
+    <div class="row"><button class="primary" id="btn-pair2">It connected</button><button class="link" id="btn-pair-retry">It did not work</button></div>
+    <p style="margin-top:14px;font-size:14px">If it did not work, we go back one step and you hold BOOT again. Nothing is lost.</p>
+  </section>
+
   <!-- Done -->
   <section class="card" id="s-done" hidden>
     <div class="done-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     <h2>Your Sigly is ready</h2>
     <p>The wallet is saved on the board and the words are gone from this page. Keep your paper somewhere safe, away from the board. It is the only backup.</p>
-    <p>You can unplug the board and close this tab.</p>
+    <p>You can unplug the board and close this tab. The Mini locks itself when it loses power, so the next time Tally asks for your passphrase to open it. That is normal.</p>
+    <div class="subtle">Want to connect another phone later? <button class="link" id="btn-later2">Connect a phone</button></div>
+  </section>
+
+  <!-- Later: type the passphrase to connect another phone -->
+  <section class="card" id="s-later" hidden>
+    <p class="stepno">Connect a phone &middot; 1 of 3</p>
+    <h2>Type your passphrase</h2>
+    <p>Plug in the Mini (without touching BOOT) and type the passphrase you chose. It opens the board for a few minutes. After that you hold BOOT and connect, like at the end of setup.</p>
+    <div class="badbox" id="later-msg" hidden role="alert"></div>
+    <form class="checks" id="form-later" autocomplete="off" onsubmit="return false">
+      <label><span>Your passphrase</span><input type="password" id="pass-later" autocomplete="off" maxlength="64" /></label>
+      <label class="showpass"><input type="checkbox" id="show-later" /> Show what I type</label>
+    </form>
+    <div class="row"><button class="primary" id="btn-later-go">Continue</button><button class="link" id="btn-later-back">Back</button></div>
+    <p style="margin-top:14px;font-size:14px" id="later-note">This takes about 6 seconds. The passphrase goes over the USB cable only and is not stored. Five wrong tries erase the board; your 24 recovery words bring the wallet back.</p>
+  </section>
+
+  <!-- Erased after too many wrong tries -->
+  <section class="card" id="s-wipe" hidden>
+    <div class="done-mark fail-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div>
+    <h2>The board erased itself</h2>
+    <p>Five wrong tries erase a Sigly Mini, on purpose, so a thief cannot guess. Your wallet is not lost: your 24 recovery words bring it back.</p>
+    <div class="row"><button class="primary" id="btn-wipe-setup">Set up again with my words</button></div>
   </section>
 
   <!-- Failed -->
@@ -171,7 +222,7 @@
 "use strict";
 (() => {
   const $ = (id) => document.getElementById(id);
-  const SECTIONS = ["nosupport", "connect", "boot", "words", "check", "done", "fail"];
+  const SECTIONS = ["nosupport", "connect", "boot", "words", "check", "pair1", "pair2", "done", "later", "wipe", "fail"];
   const STEP_OF = { connect: 0, boot: 1, words: 2, check: 3 };
 
   let port = null, writer = null, reader = null, closing = false;
@@ -187,11 +238,15 @@
     for (const s of SECTIONS) $("s-" + s).hidden = s !== name;
     const steps = $("steps").children;
     const cur = STEP_OF[name];
-    $("steps").hidden = cur === undefined && name !== "done";
+    const allOn = name === "done" || name === "pair1" || name === "pair2";
+    const later = name === "later" || name === "wipe";
+    $("steps").hidden = (cur === undefined && !allOn) || later;
     for (let i = 0; i < steps.length; i++) {
-      steps[i].className = name === "done" || (cur !== undefined && i < cur) ? "on" : i === cur ? "now" : "";
+      steps[i].className = allOn || (cur !== undefined && i < cur) ? "on" : i === cur ? "now" : "";
     }
-    const focusTarget = { connect: "btn-connect", words: "btn-written", check: "a0", fail: "btn-again" }[name];
+    $("title").textContent = later ? "Connect a phone" : "Set up your Sigly";
+    $("lede").hidden = later;
+    const focusTarget = { connect: "btn-connect", words: "btn-written", check: "a0", fail: "btn-again", pair1: "btn-pair1", pair2: "btn-pair2", later: "pass-later", wipe: "btn-wipe-setup" }[name];
     if (focusTarget) $(focusTarget).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -226,12 +281,38 @@
           const line = buf.slice(0, nl).replace(/\r$/, "");
           buf = buf.slice(nl + 1);
           if (line.startsWith("SETUP> ")) emit(line.slice(7));   // the rest is the board's normal log noise
+          else if (line.startsWith("LOCK> ")) emitLock(line.slice(6));
         }
         if (buf.length > 4096) buf = buf.slice(-512);
       }
     } catch (_) { /* port closed or unplugged */ }
     if (!closing && !finished) onUnplug();
   }
+
+  let lockWaiters = [];
+  function emitLock(line) { for (const w of [...lockWaiters]) w(line); }
+  function onLock(fn) { lockWaiters.push(fn); return () => { lockWaiters = lockWaiters.filter((f) => f !== fn); }; }
+
+  // <lockparse>
+  // What the board says over USB about its lock ("LOCK> ..." lines), as a small answer.
+  // Matches the messages in src/main.cpp. Tested without a board in tests-web/.
+  function parseLockLine(l) {
+    let m = /^state=(\S+)(?: tries_left=(\d+))?/.exec(l);
+    if (m) {
+      const tries = m[2] === undefined ? null : Number(m[2]);
+      const kinds = { locked: "locked", unlocked: "unlocked", "open-wallet-no-passphrase": "open", "no-wallet": "nowallet" };
+      return { kind: kinds[m[1]] || "unknown", tries };
+    }
+    if (l === "unlocked") return { kind: "unlocked-now" };
+    if (l === "already unlocked") return { kind: "unlocked" };
+    m = /^wrong passphrase, (\d+) tries left/.exec(l);
+    if (m) return { kind: "wrong", tries: Number(m[1]) };
+    if (l.startsWith("wrong too many times")) return { kind: "erased" };
+    if (l.startsWith("not enough memory")) return { kind: "memory" };
+    if (l.startsWith("not allowed")) return { kind: "notallowed" };
+    return { kind: "other" };
+  }
+  // </lockparse>
 
   function emit(line) { for (const w of [...lineWaiters]) w(line); }
   function onLine(fn) { lineWaiters.push(fn); return () => { lineWaiters = lineWaiters.filter((f) => f !== fn); }; }
@@ -245,6 +326,7 @@
     try { port && (await port.close()); } catch (_) {}
     port = writer = reader = null;
     lineWaiters = [];
+    lockWaiters = [];
   }
 
   function onUnplug() {
@@ -344,8 +426,8 @@
         $("btn-check").disabled = false;
       } else if (l.startsWith("DONE")) {
         finish();
-        status("Done. Safe to unplug", false);
-        show("done");
+        status("Wallet saved. Last step: connect your phone", false);
+        show("pair1");
         closePort();
       } else if (l.startsWith("FAILED")) {
         const reason = l.slice(7);
@@ -405,6 +487,73 @@
   });
 
   $("btn-again").addEventListener("click", () => { status("Not connected", false); show("connect"); });
+
+  // ---- pairing and "connect another phone later" ---------------------------
+  $("show-setup").addEventListener("change", (e) => { $("pass1").type = $("pass2").type = e.target.checked ? "text" : "password"; });
+  $("show-later").addEventListener("change", (e) => { $("pass-later").type = e.target.checked ? "text" : "password"; });
+  $("btn-pair1").addEventListener("click", () => { status("Waiting for your phone", false); show("pair2"); });
+  $("btn-pair-retry").addEventListener("click", () => show("pair1"));
+  $("btn-pair2").addEventListener("click", () => { status("Done. Safe to unplug", false); show("done"); });
+
+  function laterMsg(text) { const b = $("later-msg"); b.textContent = text; b.hidden = !text; }
+  function openLater() { lastConfirmed = false; laterMsg(""); $("pass-later").value = ""; $("btn-later-go").textContent = "Continue"; status("Not connected", false); show("later"); }
+  $("btn-later").addEventListener("click", openLater);
+  $("btn-later2").addEventListener("click", openLater);
+  $("btn-later-back").addEventListener("click", () => { status("Not connected", false); show("connect"); });
+  $("btn-wipe-setup").addEventListener("click", () => { status("Not connected", false); show("connect"); });
+
+  // Ask the board one thing and wait for the first LOCK> line the question wants.
+  function askLock(line, ms, wantKinds) {
+    return new Promise((resolve) => {
+      let done = false;
+      const off = onLock((l) => {
+        const a = parseLockLine(l);
+        if (wantKinds.includes(a.kind) && !done) { done = true; clearTimeout(t); off(); resolve(a); }
+      });
+      const t = setTimeout(() => { if (!done) { done = true; off(); resolve(null); } }, ms);
+      send("\n" + line + "\n").catch(() => {});
+    });
+  }
+
+  let laterBusy = false, lastConfirmed = false;
+  $("btn-later-go").addEventListener("click", async () => {
+    if (laterBusy) return;
+    const pass = $("pass-later").value;
+    if (pass.length < 8 || pass.length > 64) { laterMsg("A passphrase is 8 to 64 characters. Check what you typed."); return; }
+    laterBusy = true; $("btn-later-go").disabled = true; laterMsg("");
+    finished = false;
+    try {
+      try { await openPort(); } catch (e) {
+        laterMsg(e.name === "NotFoundError" ? "No board was chosen. Plug it in and try again." : "Could not open the port. Close any other program using the board and try again.");
+        await closePort(); return;
+      }
+      status("Connected, talking to the board", true);
+      const st = await askLock("STATUS", 6000, ["locked", "unlocked", "open", "nowallet", "unknown"]);
+      if (!st) { laterMsg("The board did not answer. Unplug it, plug it in again without touching BOOT, and try again."); await closePort(); status("Not connected", false); return; }
+      if (st.kind === "nowallet") { laterMsg("This board has no wallet yet. Set one up first."); await closePort(); return; }
+      if (st.kind === "unlocked" || st.kind === "open") { finished = true; await closePort(); status("Ready to pair", false); show("pair1"); return; }
+      if (st.tries !== null && st.tries <= 1 && !lastConfirmed) {
+        lastConfirmed = true;
+        laterMsg("Only one try is left. If the passphrase is wrong, the board erases itself (your 24 words bring the wallet back). Not sure? Stop here and unplug the board.");
+        $("btn-later-go").textContent = "I am sure, try again";
+        await closePort(); status("Not connected", false); return;
+      }
+      const r = await askLock("UNLOCK " + pass, 30000, ["unlocked-now", "unlocked", "wrong", "erased", "memory", "notallowed"]);
+      $("pass-later").value = "";
+      if (!r) { laterMsg("The board did not answer. Unplug it, plug it in again without touching BOOT, and try again."); await closePort(); return; }
+      if (r.kind === "unlocked-now" || r.kind === "unlocked") { finished = true; await closePort(); status("Ready to pair", false); show("pair1"); return; }
+      if (r.kind === "erased") { finished = true; await closePort(); status("Board erased", false); show("wipe"); return; }
+      if (r.kind === "wrong") {
+        laterMsg(r.tries <= 1
+          ? "Wrong passphrase. One try left. If the next one is wrong, the board erases itself (your 24 words bring the wallet back). Not sure? Stop here and unplug the board."
+          : "Wrong passphrase. " + r.tries + " tries left. Check the spelling, spaces and capital letters.");
+        $("btn-later-go").textContent = r.tries <= 1 ? "I am sure, try again" : "Try again";
+        await closePort(); status("Not connected", false); return;
+      }
+      laterMsg(r.kind === "memory" ? "The board is short of memory right now. Wait a few seconds and try again." : "That passphrase is not allowed (8 to 64 letters, digits, spaces or symbols).");
+      await closePort();
+    } finally { laterBusy = false; $("btn-later-go").disabled = false; }
+  });
   addEventListener("pagehide", () => { wipeWords(); });
 })();
 </script>
