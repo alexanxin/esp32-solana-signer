@@ -12,7 +12,9 @@ const fake = (state) => `(() => { let st=${JSON.stringify(state)}, tries=5; wind
   let ctl; const enc=new TextEncoder(); const readable=new ReadableStream({start(c){ctl=c}}); const say=t=>ctl.enqueue(enc.encode(t+"\\n"));
   const writable=new WritableStream({write(ch){for(const line of new TextDecoder().decode(ch).split("\\n").filter(Boolean)){
    window.__sent.push(line.startsWith("UNLOCK")?"UNLOCK ***":line);
-   if(line==="STATUS") say("LOCK> state="+({locked:"locked",unlocked:"unlocked",nowallet:"no-wallet"})[st]+" tries_left="+tries);
+   if(line==="STATUS") say("LOCK> state="+({locked:"locked",unlocked:"unlocked",nowallet:"no-wallet",open:"open-wallet-no-passphrase"})[st]+" tries_left="+tries);
+   else if(line.startsWith("SETUP ")){say("SETUP> OK press BOOT");setTimeout(()=>{for(let i=1;i<=24;i++)say("SETUP> "+i+" word"+i);say("SETUP> END write them down");say("SETUP> CHECK 3 9 20 : send CHECK <word> <word> <word>")},100)}
+   else if(line.startsWith("CHECK ")){st="unlocked";say("SETUP> DONE saved");window.__relock=()=>{st="locked"}}
    else if(line.startsWith("UNLOCK ")) setTimeout(()=>{ if(line.slice(7)==="right passphrase"){st="unlocked";say("LOCK> unlocked")} else {tries--; say(tries<=0?"LOCK> wrong too many times: the board is erased. Restore with your 24 words":"LOCK> wrong passphrase, "+tries+" tries left")}},30);
   }}});
   return {open:async()=>{},close:async()=>{},readable,writable};}}}); })();`;
@@ -66,5 +68,29 @@ let n = 0; const ok = (m) => console.log("ok", ++n, m);
   await p.click("#ch-unlock");
   for (let i = 0; i < 8 && !(await vis(p, "s-wipe")); i++) { await p.fill("#pass-later", "wrong passphrase!"); await p.click("#btn-later-go"); await p.waitForTimeout(500); }
   assert(await vis(p, "s-wipe")); ok("five wrong -> erased screen");
+}
+{ // erased screen title is neutral after an unlock attempt
+  const p = await page("locked");
+  await p.click("#ch-unlock");
+  for (let i = 0; i < 8 && !(await vis(p, "s-wipe")); i++) { await p.fill("#pass-later", "wrong passphrase!"); await p.click("#btn-later-go"); await p.waitForTimeout(500); }
+  assert.equal(await p.textContent("#title"), "Sigly Mini"); ok("erased screen title is neutral (unlock mode)");
+}
+{ // Unlock first, then setup, then "It did not work" after the board relocked: wording must be the pairing wording
+  const p = await page("locked");
+  await unlockWith(p, "right passphrase"); assert(await vis(p, "s-unlocked"));
+  await p.click("#btn-unlocked-home"); await p.click("#ch-setup");
+  await p.fill("#pass1", "right passphrase"); await p.fill("#pass2", "right passphrase"); await p.click("#btn-connect"); await p.waitForTimeout(600);
+  await p.click("#btn-written"); await p.waitForTimeout(200);
+  await p.fill("#a0", "word3"); await p.fill("#a1", "word9"); await p.fill("#a2", "word20"); await p.click("#btn-check"); await p.waitForTimeout(500);
+  assert(await vis(p, "s-pair1")); await p.click("#btn-pair1"); await p.evaluate(() => window.__relock());
+  await p.click("#btn-pair-retry"); await p.waitForTimeout(800);
+  assert(await vis(p, "s-later")); assert.match(await p.textContent("#later-msg"), /locked itself again/);
+  assert.equal(await p.textContent("#later-h"), "Type your passphrase"); assert.equal(await p.textContent("#btn-later-go"), "Continue");
+  assert.equal(await p.textContent("#title"), "Connect a phone"); assert(await p.locator("#pn0").isVisible()); ok("relock path uses pairing wording after an earlier Unlock");
+}
+{ // a Mini with no passphrase never locks: no "locks after 5 minutes" lines
+  const p = await page("open"); await unlockWith(p, "right passphrase");
+  assert(await vis(p, "s-unlocked")); assert.equal(await p.locator("#unl-notes").isVisible(), false);
+  assert.match(await p.textContent("#unl-h"), /no passphrase/); assert.deepEqual(await p.evaluate(() => window.__sent), ["STATUS"]); ok("open wallet -> no lock claims, passphrase never sent");
 }
 await br.close();

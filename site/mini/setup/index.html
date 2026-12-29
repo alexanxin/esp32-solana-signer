@@ -220,9 +220,9 @@
   <!-- Unlocked -->
   <section class="card" id="s-unlocked" hidden>
     <div class="done-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    <h2>Unlocked</h2>
-    <p>Go to Phantom, Tally or your wallet app, send, and press <strong>BOOT</strong> on the board to approve. A phone that was connected before does not need pairing again.</p>
-    <ul class="notes">
+    <h2 id="unl-h">Unlocked</h2>
+    <p id="unl-p">Go to Phantom, Tally or your wallet app, send, and press <strong>BOOT</strong> on the board to approve. A phone that was connected before does not need pairing again.</p>
+    <ul class="notes" id="unl-notes">
       <li>Keep the Mini plugged in or powered. If it loses power it locks again.</li>
       <li>It also locks by itself <strong>5 minutes</strong> after your last signature, unless you changed that.</li>
     </ul>
@@ -279,7 +279,7 @@
       steps[i].className = allOn || (cur !== undefined && i < cur) ? "on" : i === cur ? "now" : "";
     }
     const unl = laterMode === "unlock" && (name === "later" || name === "unlocked");
-    $("title").textContent = (name === "home" || name === "unlocked") ? "Sigly Mini" : unl ? "Unlock your Sigly" : later ? "Connect a phone" : "Set up your Sigly";
+    $("title").textContent = (name === "home" || name === "unlocked" || name === "wipe") ? "Sigly Mini" : unl ? "Unlock your Sigly" : later ? "Connect a phone" : "Set up your Sigly";
     $("lede").hidden = later;
     const focusTarget = { connect: "btn-connect", words: "btn-written", check: "a0", fail: "btn-again", pair1: "btn-pair1", pair2: "btn-pair2", later: "pass-later", wipe: "btn-wipe-setup" }[name];
     if (focusTarget) $(focusTarget).focus({ preventScroll: true });
@@ -542,7 +542,7 @@
       const st = await askLock("STATUS", 6000, ["locked", "unlocked", "open", "nowallet", "unknown"]);
       finished = true; await closePort();
       if (st && st.kind === "locked") {
-        laterMode = "pair"; $("pn0").hidden = false; $("pass-later").value = ""; $("btn-later-go").textContent = "Continue"; lastConfirmed = false; setPairNo(true);
+        setLaterMode("pair");
         laterMsg("The board locked itself again, so it would not pair. Type your passphrase to open it, then hold BOOT again.");
         status("Not connected", false); show("later"); return;
       }
@@ -553,8 +553,9 @@
 
   function laterMsg(text) { const b = $("later-msg"); b.textContent = text; b.hidden = !text; }
   function setPairNo(later) { $("pn1").textContent = later ? "Connect a phone \u00b7 2 of 3" : "Last step \u00b7 1 of 2"; $("pn2").textContent = later ? "Connect a phone \u00b7 3 of 3" : "Last step \u00b7 2 of 2"; }
-  function openLater(mode) {
-    laterMode = mode; setPairNo(true); lastConfirmed = false; laterMsg(""); $("pass-later").value = "";
+  // One place decides the heading, text and button of the passphrase screen for both modes.
+  function setLaterMode(mode) {
+    laterMode = mode; setPairNo(true); lastConfirmed = false; $("pass-later").value = "";
     const u = mode === "unlock";
     $("pn0").hidden = u;
     $("later-h").textContent = u ? "Type your passphrase to unlock" : "Type your passphrase";
@@ -562,8 +563,8 @@
       ? "Plug in the Mini without touching BOOT, then type the passphrase you chose. The page unlocks it over the USB cable."
       : "Plug in the Mini (without touching BOOT) and type the passphrase you chose. It opens the board for a few minutes. After that you hold BOOT and connect, like at the end of setup.";
     $("btn-later-go").textContent = u ? "Unlock" : "Continue";
-    status("Not connected", false); show("later");
   }
+  function openLater(mode) { setLaterMode(mode); laterMsg(""); status("Not connected", false); show("later"); }
   $("ch-unlock").addEventListener("click", () => openLater("unlock"));
   $("ch-phone").addEventListener("click", () => openLater("pair"));
   $("ch-setup").addEventListener("click", () => { status("Not connected", false); show("connect"); });
@@ -572,9 +573,15 @@
   $("btn-unlocked-phone").addEventListener("click", () => openLater("pair"));
   $("btn-unlocked-home").addEventListener("click", () => show("home"));
   // After the board is open: unlock mode is finished; pairing mode goes on to the BOOT hold.
-  function afterUnlock() {
+  function afterUnlock(open) {
     markSeen();
-    if (laterMode === "unlock") { status("Unlocked", true); show("unlocked"); }
+    // A Mini with no passphrase never locks (firmware: lockNow does nothing without a vault).
+    $("unl-h").textContent = open ? "This Mini has no passphrase" : "Unlocked";
+    $("unl-notes").hidden = !!open;
+    $("unl-p").innerHTML = open
+      ? 'It is always open and never locks, so anyone who holds it can sign. Add a passphrase with <code>setpass</code> in <a href="https://github.com/alexanxin/esp32-solana-signer/blob/main/docs/c3.md" target="_blank" rel="noopener">the Mini guide</a>. Until then, go to Phantom, Tally or your wallet app, send, and press <strong>BOOT</strong> to approve.'
+      : 'Go to Phantom, Tally or your wallet app, send, and press <strong>BOOT</strong> on the board to approve. A phone that was connected before does not need pairing again.';
+    if (laterMode === "unlock") { status(open ? "Open, no passphrase" : "Unlocked", true); show("unlocked"); }
     else { status("Ready to pair", false); setPairNo(true); show("pair1"); }
   }
   $("btn-later-back").addEventListener("click", () => { status("Not connected", false); show("home"); });
@@ -609,7 +616,7 @@
       const st = await askLock("STATUS", 6000, ["locked", "unlocked", "open", "nowallet", "unknown"]);
       if (!st) { laterMsg("The board did not answer. Unplug it, plug it in again without touching BOOT, and try again."); await closePort(); status("Not connected", false); return; }
       if (st.kind === "nowallet") { laterMsg("This board has no wallet yet. Set one up first."); await closePort(); return; }
-      if (st.kind === "unlocked" || st.kind === "open") { finished = true; await closePort(); afterUnlock(); return; }
+      if (st.kind === "unlocked" || st.kind === "open") { finished = true; await closePort(); afterUnlock(st.kind === "open"); return; }
       if (st.tries !== null && st.tries <= 1 && !lastConfirmed) {
         lastConfirmed = true;
         laterMsg("Only one try is left. If the passphrase is wrong, the board erases itself (your 24 words can bring the wallet back in another wallet app, not on this Mini). Not sure? Stop here and unplug the board.");
