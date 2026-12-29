@@ -92,9 +92,8 @@
   button.choice { display: grid; gap: 2px; text-align: left; width: 100%; padding: 14px 16px; border-radius: 14px; background: #14171b; }
   button.choice b { font-size: 17px; }
   button.choice span { font-size: 14px; font-weight: 400; color: var(--muted); }
-  button.choice.first { border-color: var(--accent); background: rgba(139,224,176,.10); }
+  button.choice.first { border-color: rgba(139,224,176,.55); background: rgba(139,224,176,.08); }
   button.choice.first b { color: var(--accent); }
-  .tag { display: inline-block; font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent); border-radius: 6px; padding: 2px 6px; margin-left: 8px; vertical-align: 2px; }
   [hidden] { display: none !important; }
   .nosupport { border-color: #4a2a27; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -123,9 +122,9 @@
   <section class="card" id="s-home" hidden>
     <h2>What do you want to do?</h2>
     <div class="choices" id="choices">
-      <button class="choice" id="ch-unlock"><b>Unlock my Sigly <span class="tag" id="tag-unlock" hidden>Most used</span></b><span>Type your passphrase so a wallet app can sign. Needed after every unplug.</span></button>
+      <button class="choice" id="ch-unlock"><b>Unlock my Sigly</b><span>Type your passphrase so a wallet app can sign. Needed after every unplug.</span></button>
       <button class="choice" id="ch-phone"><b>Connect a new phone</b><span>Pair another phone or wallet app by Bluetooth.</span></button>
-      <button class="choice" id="ch-setup"><b>Set up a new wallet <span class="tag" id="tag-setup" hidden>First time</span></b><span>Makes a new wallet and shows 24 recovery words once.</span></button>
+      <button class="choice" id="ch-setup"><b>Set up a new wallet</b><span>Makes a new wallet and shows 24 recovery words once.</span></button>
     </div>
   </section>
 
@@ -225,7 +224,7 @@
     <p>Go to Phantom, Tally or your wallet app, send, and press <strong>BOOT</strong> on the board to approve. A phone that was connected before does not need pairing again.</p>
     <ul class="notes">
       <li>Keep the Mini plugged in or powered. If it loses power it locks again.</li>
-      <li>It also locks by itself <strong>5 minutes</strong> after your last signature.</li>
+      <li>It also locks by itself <strong>5 minutes</strong> after your last signature, unless you changed that.</li>
     </ul>
     <div class="row"><button class="secondary" id="btn-unlocked-phone">Connect a new phone</button><button class="link" id="btn-unlocked-home">Back to start</button></div>
   </section>
@@ -282,7 +281,7 @@
     const unl = laterMode === "unlock" && (name === "later" || name === "unlocked");
     $("title").textContent = (name === "home" || name === "unlocked") ? "Sigly Mini" : unl ? "Unlock your Sigly" : later ? "Connect a phone" : "Set up your Sigly";
     $("lede").hidden = later;
-    const focusTarget = { home: returning() ? "ch-unlock" : "ch-setup", connect: "btn-connect", words: "btn-written", check: "a0", fail: "btn-again", pair1: "btn-pair1", pair2: "btn-pair2", later: "pass-later", wipe: "btn-wipe-setup" }[name];
+    const focusTarget = { connect: "btn-connect", words: "btn-written", check: "a0", fail: "btn-again", pair1: "btn-pair1", pair2: "btn-pair2", later: "pass-later", wipe: "btn-wipe-setup" }[name];
     if (focusTarget) $(focusTarget).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -291,7 +290,6 @@
     const order = ret ? ["ch-unlock", "ch-phone", "ch-setup"] : ["ch-setup", "ch-unlock", "ch-phone"];
     for (const id of order) box.appendChild($(id));
     for (const id of ["ch-unlock", "ch-phone", "ch-setup"]) $(id).classList.toggle("first", id === order[0]);
-    $("tag-unlock").hidden = !ret; $("tag-setup").hidden = ret;
   }
   function status(text, live) { $("status").textContent = text; $("dot").className = "dot" + (live ? " live" : ""); }
 
@@ -576,7 +574,7 @@
   // After the board is open: unlock mode is finished; pairing mode goes on to the BOOT hold.
   function afterUnlock() {
     markSeen();
-    if (laterMode === "unlock") { status("Unlocked", false); show("unlocked"); }
+    if (laterMode === "unlock") { status("Unlocked", true); show("unlocked"); }
     else { status("Ready to pair", false); setPairNo(true); show("pair1"); }
   }
   $("btn-later-back").addEventListener("click", () => { status("Not connected", false); show("home"); });
