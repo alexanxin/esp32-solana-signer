@@ -1,0 +1,22 @@
+# When a release is published, start the Pages workflow from main.
+# Why: the Pages environment only lets runs from main deploy. A run started by the release
+# itself belongs to the tag (v0.6.1 was rejected: "Tag is not allowed to deploy"), so this
+# small workflow asks for a fresh run on main instead. That run fetches the newest published
+# release and puts it next to the install page (scripts/site_firmware.mjs).
+name: Pages after release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  actions: write   # only to start the Pages workflow
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the Pages workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
