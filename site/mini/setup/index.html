@@ -84,9 +84,17 @@
   .showpass input { width: 18px; height: 18px; accent-color: var(--accent); }
   input[type=password] { font: 18px var(--mono); color: var(--text); background: #0e1013; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; width: 100%; }
   input[type=password]:focus { border-color: var(--accent); }
+  ul.notes { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 15px; display: grid; gap: 6px; }
   .subtle { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
   .subtle .link { padding: 0; }
   .badbox { border: 1px solid #5a2723; background: #2a1513; color: #f3c4c0; border-radius: 12px; padding: 12px 14px; font-size: 14px; margin-top: 12px; }
+  .choices { display: grid; gap: 10px; margin-top: 16px; }
+  button.choice { display: grid; gap: 2px; text-align: left; width: 100%; padding: 14px 16px; border-radius: 14px; background: #14171b; }
+  button.choice b { font-size: 17px; }
+  button.choice span { font-size: 14px; font-weight: 400; color: var(--muted); }
+  button.choice.first { border-color: var(--accent); background: rgba(139,224,176,.10); }
+  button.choice.first b { color: var(--accent); }
+  .tag { display: inline-block; font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent); border-radius: 6px; padding: 2px 6px; margin-left: 8px; vertical-align: 2px; }
   [hidden] { display: none !important; }
   .nosupport { border-color: #4a2a27; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -111,9 +119,19 @@
     <p>Open this page in Chrome or Edge and try again.</p>
   </section>
 
-  <!-- 1 Connect -->
+  <!-- 0 Home: what do you want to do -->
+  <section class="card" id="s-home" hidden>
+    <h2>What do you want to do?</h2>
+    <div class="choices" id="choices">
+      <button class="choice" id="ch-unlock"><b>Unlock my Sigly <span class="tag" id="tag-unlock" hidden>Most used</span></b><span>Type your passphrase so a wallet app can sign. Needed after every unplug.</span></button>
+      <button class="choice" id="ch-phone"><b>Connect a new phone</b><span>Pair another phone or wallet app by Bluetooth.</span></button>
+      <button class="choice" id="ch-setup"><b>Set up a new wallet <span class="tag" id="tag-setup" hidden>First time</span></b><span>Makes a new wallet and shows 24 recovery words once.</span></button>
+    </div>
+  </section>
+
+  <!-- 1 Connect (setup form) -->
   <section class="card" id="s-connect" hidden>
-    <h2>Connect your Sigly</h2>
+    <h2>Set up a new wallet</h2>
     <p>Plug in only the Sigly, with nobody looking at your screen, and have paper and a pen ready. The words travel over the USB cable only.</p>
     <form id="form-pass" autocomplete="off" class="checks" onsubmit="return false">
       <label><span>Choose a passphrase (8 to 64 characters; four random words work well)</span><input type="password" id="pass1" autocomplete="new-password" minlength="8" maxlength="64" /></label>
@@ -121,8 +139,7 @@
       <label class="showpass"><input type="checkbox" id="show-setup" /> Show what I type</label>
     </form>
     <p style="margin-top:16px">It locks your board: without it, a stolen Sigly Mini is just a brick. Five wrong tries erase the board, and your 24 words can bring the wallet back in another wallet app, not on this Mini.</p>
-    <div class="row"><button class="primary" id="btn-connect">Set up my Sigly</button><button class="secondary" id="btn-later">Connect a phone</button></div>
-    <p style="margin-top:12px;font-size:14px">First time? Choose <strong>Set up my Sigly</strong>. Already set up and want to add another phone? Choose <strong>Connect a phone</strong>.</p>
+    <div class="row"><button class="primary" id="btn-connect">Start setup</button><button class="link" id="btn-setup-back">Back</button></div>
     <div class="err" id="err-connect" role="alert"></div>
   </section>
 
@@ -189,9 +206,9 @@
 
   <!-- Later: type the passphrase to connect another phone -->
   <section class="card" id="s-later" hidden>
-    <p class="stepno">Connect a phone &middot; 1 of 3</p>
-    <h2>Type your passphrase</h2>
-    <p>Plug in the Mini (without touching BOOT) and type the passphrase you chose. It opens the board for a few minutes. After that you hold BOOT and connect, like at the end of setup.</p>
+    <p class="stepno" id="pn0">Connect a phone &middot; 1 of 3</p>
+    <h2 id="later-h">Type your passphrase</h2>
+    <p id="later-p">Plug in the Mini (without touching BOOT) and type the passphrase you chose. It opens the board for a few minutes. After that you hold BOOT and connect, like at the end of setup.</p>
     <div class="badbox" id="later-msg" hidden role="alert"></div>
     <form class="checks" id="form-later" autocomplete="off" onsubmit="return false">
       <label><span>Your passphrase</span><input type="password" id="pass-later" autocomplete="off" maxlength="64" /></label>
@@ -199,6 +216,18 @@
     </form>
     <div class="row"><button class="primary" id="btn-later-go">Continue</button><button class="link" id="btn-later-back">Back</button></div>
     <p style="margin-top:14px;font-size:14px" id="later-note">This takes about 6 seconds. The passphrase goes over the USB cable only and is not stored. Five wrong tries erase the board. Your 24 recovery words can bring the wallet back in another wallet app, not on this Mini.</p>
+  </section>
+
+  <!-- Unlocked -->
+  <section class="card" id="s-unlocked" hidden>
+    <div class="done-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <h2>Unlocked</h2>
+    <p>Go to Phantom, Tally or your wallet app, send, and press <strong>BOOT</strong> on the board to approve. A phone that was connected before does not need pairing again.</p>
+    <ul class="notes">
+      <li>Keep the Mini plugged in or powered. If it loses power it locks again.</li>
+      <li>It also locks by itself <strong>5 minutes</strong> after your last signature.</li>
+    </ul>
+    <div class="row"><button class="secondary" id="btn-unlocked-phone">Connect a new phone</button><button class="link" id="btn-unlocked-home">Back to start</button></div>
   </section>
 
   <!-- Erased after too many wrong tries -->
@@ -224,7 +253,7 @@
 "use strict";
 (() => {
   const $ = (id) => document.getElementById(id);
-  const SECTIONS = ["nosupport", "connect", "boot", "words", "check", "pair1", "pair2", "done", "later", "wipe", "fail"];
+  const SECTIONS = ["nosupport", "home", "connect", "boot", "words", "check", "pair1", "pair2", "done", "later", "unlocked", "wipe", "fail"];
   const STEP_OF = { connect: 0, boot: 1, words: 2, check: 3 };
 
   let port = null, writer = null, reader = null, closing = false;
@@ -236,21 +265,33 @@
   const enc = new TextEncoder();
 
   // ---- screens -------------------------------------------------------------
+  let laterMode = "pair";
+  function returning() { try { return localStorage.getItem("sigly-mini-seen") === "1"; } catch (e) { return false; } }
+  function markSeen() { try { localStorage.setItem("sigly-mini-seen", "1"); } catch (e) {} }
   function show(name) {
+    if (name === "home") arrangeHome();
     for (const s of SECTIONS) $("s-" + s).hidden = s !== name;
     const steps = $("steps").children;
     const cur = STEP_OF[name];
     const allOn = name === "done" || name === "pair1" || name === "pair2";
-    const later = name === "later" || name === "wipe";
+    const later = name === "later" || name === "wipe" || name === "unlocked" || name === "home";
     $("steps").hidden = (cur === undefined && !allOn) || later;
     for (let i = 0; i < steps.length; i++) {
       steps[i].className = allOn || (cur !== undefined && i < cur) ? "on" : i === cur ? "now" : "";
     }
-    $("title").textContent = later ? "Connect a phone" : "Set up your Sigly";
+    const unl = laterMode === "unlock" && (name === "later" || name === "unlocked");
+    $("title").textContent = (name === "home" || name === "unlocked") ? "Sigly Mini" : unl ? "Unlock your Sigly" : later ? "Connect a phone" : "Set up your Sigly";
     $("lede").hidden = later;
-    const focusTarget = { connect: "btn-connect", words: "btn-written", check: "a0", fail: "btn-again", pair1: "btn-pair1", pair2: "btn-pair2", later: "pass-later", wipe: "btn-wipe-setup" }[name];
+    const focusTarget = { home: returning() ? "ch-unlock" : "ch-setup", connect: "btn-connect", words: "btn-written", check: "a0", fail: "btn-again", pair1: "btn-pair1", pair2: "btn-pair2", later: "pass-later", wipe: "btn-wipe-setup" }[name];
     if (focusTarget) $(focusTarget).focus({ preventScroll: true });
     window.scrollTo(0, 0);
+  }
+  function arrangeHome() {
+    const ret = returning(), box = $("choices");
+    const order = ret ? ["ch-unlock", "ch-phone", "ch-setup"] : ["ch-setup", "ch-unlock", "ch-phone"];
+    for (const id of order) box.appendChild($(id));
+    for (const id of ["ch-unlock", "ch-phone", "ch-setup"]) $(id).classList.toggle("first", id === order[0]);
+    $("tag-unlock").hidden = !ret; $("tag-setup").hidden = ret;
   }
   function status(text, live) { $("status").textContent = text; $("dot").className = "dot" + (live ? " live" : ""); }
 
@@ -462,7 +503,7 @@
     status("Browser not supported", false);
     return;
   }
-  show("connect");
+  show("home");
 
   $("btn-connect").addEventListener("click", run);
 
@@ -471,7 +512,7 @@
     finish();
     await closePort();
     status("Not connected", false);
-    show("connect");
+    show("home");
   });
 
   $("btn-written").addEventListener("click", () => {
@@ -489,7 +530,7 @@
     try { await send("CHECK " + answer + "\n"); } catch (_) { onUnplug(); }
   });
 
-  $("btn-again").addEventListener("click", () => { status("Not connected", false); show("connect"); });
+  $("btn-again").addEventListener("click", () => { status("Not connected", false); show("home"); });
 
   // ---- pairing and "connect another phone later" ---------------------------
   $("show-setup").addEventListener("change", (e) => { $("pass1").type = $("pass2").type = e.target.checked ? "text" : "password"; });
@@ -503,21 +544,42 @@
       const st = await askLock("STATUS", 6000, ["locked", "unlocked", "open", "nowallet", "unknown"]);
       finished = true; await closePort();
       if (st && st.kind === "locked") {
-        $("pass-later").value = ""; $("btn-later-go").textContent = "Continue"; lastConfirmed = false; setPairNo(true);
+        laterMode = "pair"; $("pn0").hidden = false; $("pass-later").value = ""; $("btn-later-go").textContent = "Continue"; lastConfirmed = false; setPairNo(true);
         laterMsg("The board locked itself again, so it would not pair. Type your passphrase to open it, then hold BOOT again.");
         status("Not connected", false); show("later"); return;
       }
     } catch (e) { try { await closePort(); } catch (_) {} }
     status("Waiting for your phone", false); show("pair1");
   });
-  $("btn-pair2").addEventListener("click", () => { status("Done. Safe to unplug", false); show("done"); });
+  $("btn-pair2").addEventListener("click", () => { status("Done. Safe to unplug", false); markSeen(); show("done"); });
 
   function laterMsg(text) { const b = $("later-msg"); b.textContent = text; b.hidden = !text; }
   function setPairNo(later) { $("pn1").textContent = later ? "Connect a phone \u00b7 2 of 3" : "Last step \u00b7 1 of 2"; $("pn2").textContent = later ? "Connect a phone \u00b7 3 of 3" : "Last step \u00b7 2 of 2"; }
-  function openLater() { setPairNo(true); lastConfirmed = false; laterMsg(""); $("pass-later").value = ""; $("btn-later-go").textContent = "Continue"; status("Not connected", false); show("later"); }
-  $("btn-later").addEventListener("click", openLater);
-  $("btn-later2").addEventListener("click", openLater);
-  $("btn-later-back").addEventListener("click", () => { status("Not connected", false); show("connect"); });
+  function openLater(mode) {
+    laterMode = mode; setPairNo(true); lastConfirmed = false; laterMsg(""); $("pass-later").value = "";
+    const u = mode === "unlock";
+    $("pn0").hidden = u;
+    $("later-h").textContent = u ? "Type your passphrase to unlock" : "Type your passphrase";
+    $("later-p").textContent = u
+      ? "Plug in the Mini without touching BOOT, then type the passphrase you chose. The page unlocks it over the USB cable."
+      : "Plug in the Mini (without touching BOOT) and type the passphrase you chose. It opens the board for a few minutes. After that you hold BOOT and connect, like at the end of setup.";
+    $("btn-later-go").textContent = u ? "Unlock" : "Continue";
+    status("Not connected", false); show("later");
+  }
+  $("ch-unlock").addEventListener("click", () => openLater("unlock"));
+  $("ch-phone").addEventListener("click", () => openLater("pair"));
+  $("ch-setup").addEventListener("click", () => { status("Not connected", false); show("connect"); });
+  $("btn-setup-back").addEventListener("click", () => show("home"));
+  $("btn-later2").addEventListener("click", () => openLater("pair"));
+  $("btn-unlocked-phone").addEventListener("click", () => openLater("pair"));
+  $("btn-unlocked-home").addEventListener("click", () => show("home"));
+  // After the board is open: unlock mode is finished; pairing mode goes on to the BOOT hold.
+  function afterUnlock() {
+    markSeen();
+    if (laterMode === "unlock") { status("Unlocked", false); show("unlocked"); }
+    else { status("Ready to pair", false); setPairNo(true); show("pair1"); }
+  }
+  $("btn-later-back").addEventListener("click", () => { status("Not connected", false); show("home"); });
   $("btn-wipe-setup").addEventListener("click", () => { status("Not connected", false); show("connect"); });
 
   // Ask the board one thing and wait for the first LOCK> line the question wants.
@@ -549,7 +611,7 @@
       const st = await askLock("STATUS", 6000, ["locked", "unlocked", "open", "nowallet", "unknown"]);
       if (!st) { laterMsg("The board did not answer. Unplug it, plug it in again without touching BOOT, and try again."); await closePort(); status("Not connected", false); return; }
       if (st.kind === "nowallet") { laterMsg("This board has no wallet yet. Set one up first."); await closePort(); return; }
-      if (st.kind === "unlocked" || st.kind === "open") { finished = true; await closePort(); status("Ready to pair", false); setPairNo(true); show("pair1"); return; }
+      if (st.kind === "unlocked" || st.kind === "open") { finished = true; await closePort(); afterUnlock(); return; }
       if (st.tries !== null && st.tries <= 1 && !lastConfirmed) {
         lastConfirmed = true;
         laterMsg("Only one try is left. If the passphrase is wrong, the board erases itself (your 24 words can bring the wallet back in another wallet app, not on this Mini). Not sure? Stop here and unplug the board.");
@@ -559,7 +621,7 @@
       const r = await askLock("UNLOCK " + pass, 30000, ["unlocked-now", "unlocked", "wrong", "erased", "memory", "notallowed"]);
       $("pass-later").value = "";
       if (!r) { laterMsg("The board did not answer. Unplug it, plug it in again without touching BOOT, and try again."); await closePort(); return; }
-      if (r.kind === "unlocked-now" || r.kind === "unlocked") { finished = true; await closePort(); status("Ready to pair", false); setPairNo(true); show("pair1"); return; }
+      if (r.kind === "unlocked-now" || r.kind === "unlocked") { finished = true; await closePort(); afterUnlock(); return; }
       if (r.kind === "erased") { finished = true; await closePort(); status("Board erased", false); show("wipe"); return; }
       if (r.kind === "wrong") {
         laterMsg(r.tries <= 1
