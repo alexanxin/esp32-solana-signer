@@ -62,11 +62,14 @@
   .led--locked { animation: led-locked 2s step-end infinite; }
   .led--slow { animation: led-slow 1s step-end infinite; }
   .led--fast { animation: led-fast .2s step-end infinite; }
-  @keyframes led-double { 0%, 28%, 100% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } 0.01%, 8% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } 20%, 28% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } 8.01%, 19.99% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } }
+  @keyframes led-double { 0% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } 8% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } 20% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } 28% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } 100% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } }
   @keyframes led-locked { 0% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } 5%, 100% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } }
   @keyframes led-slow { 0% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } 50% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } }
   @keyframes led-fast { 0% { background:#1b2230; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } 50% { background:#4da3ff; box-shadow: 0 0 12px 2px rgba(77,163,255,.7); } }
-  @media (prefers-reduced-motion: reduce) { .led--double, .led--locked, .led--slow, .led--fast { animation: none; } }
+  .strip { display: none; gap: 2px; margin-top: 8px; }
+  .strip i { width: 9px; height: 10px; border-radius: 2px; background: #1b2230; }
+  .strip i.on { background: #4da3ff; }
+  @media (prefers-reduced-motion: reduce) { .led--double, .led--locked, .led--slow, .led--fast { animation: none; } .strip { display: flex; } }
   @media (min-width: 900px) {
     .mini-hero__grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 64px; }
     .status { grid-template-columns: 1fr 1fr; }
@@ -161,11 +164,11 @@
       <p>The Mini has no screen, so the small blue light is how it talks to you. Think of the light on a doorbell: how it blinks tells you what it wants. These are the patterns, shown as they really blink.</p>
       <ul class="leds">
         <li><i class="led" aria-hidden="true"></i><div><b>Off: nothing is happening.</b><span>The Mini is unlocked and waiting. This is normal.</span></div></li>
-        <li><i class="led led--locked" aria-hidden="true"></i><div><b>One short flash every 2 seconds: locked.</b><span>Unlock it in Tally, then use your wallet as usual.</span></div></li>
-        <li><i class="led led--steady" aria-hidden="true"></i><div><b>Steady on: ready to pair a phone.</b><span>You held BOOT for 3 seconds, so the Mini lets one new phone connect for 60 seconds. The light goes off when the phone connects or the time is up.</span></div></li>
-        <li><i class="led led--double" aria-hidden="true"></i><div><b>Two quick flashes, then a pause: press BOOT to sign.</b><span>A transaction is waiting. Check it in your wallet, then press BOOT within 30 seconds. If you do nothing, it is refused.</span></div></li>
-        <li><i class="led led--slow" aria-hidden="true"></i><div><b>Slow blink: USB setup is running.</b><span>Follow the steps on the setup page. When it asks, press BOOT.</span></div></li>
-        <li><i class="led led--fast" aria-hidden="true"></i><div><b>Fast blink: press BOOT again to ERASE the wallet.</b><span>You held BOOT for 10 seconds. If you did not mean to, do nothing for 10 seconds and it cancels. Your 24 recovery words bring the wallet back.</span></div></li>
+        <li><i class="led led--locked" aria-hidden="true"></i><div><b>One short flash every 2 seconds: locked.</b><span>Unlock it in the Tally app, or over USB on the <a href="setup/">setup page</a>, then use your wallet as usual.</span><span class="strip" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></li>
+        <li><i class="led led--steady" aria-hidden="true"></i><div><b>Steady on: ready to pair a phone.</b><span>You held BOOT for 3 seconds, so the Mini lets one new phone connect for 60 seconds. The light goes off when the phone connects or the time is up.</span><span class="strip" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span></div></li>
+        <li><i class="led led--double" aria-hidden="true"></i><div><b>Two quick flashes, then a pause: press BOOT to sign.</b><span>A transaction is waiting. Check it in your wallet, then press BOOT within 30 seconds. If you do nothing, it is refused.</span><span class="strip" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></li>
+        <li><i class="led led--slow" aria-hidden="true"></i><div><b>Slow blink: USB setup is running.</b><span>Follow the steps on the setup page. When it asks, press BOOT.</span><span class="strip" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></li>
+        <li><i class="led led--fast" aria-hidden="true"></i><div><b>Fast blink: press BOOT again to ERASE the wallet.</b><span>You held BOOT for 10 seconds. If you did not mean to, do nothing for 10 seconds and it cancels. The wallet is not lost: your 24 recovery words bring it back in another wallet app such as Phantom or Solflare, or on a big Sigly, but not on this Mini.</span><span class="strip" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span></div></li>
       </ul>
       <p style="margin-top:20px">Needs firmware newer than v0.6.1. Older releases only have the locked, setup and erase patterns.</p>
     </div>
