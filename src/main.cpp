@@ -359,6 +359,7 @@ void loop() {
   if (!gSetup->busy() && gSetupPass[0]) wipe(gSetupPass, sizeof gSetupPass);  // done, failed or timed out
   if (gSetup->busy()) digitalWrite(kBlueLed, (now / 500) % 2 ? LOW : HIGH);  // slow blink
   else if (gLocked && !gReset.isArmed(now)) digitalWrite(kBlueLed, now % 2000 < 100 ? LOW : HIGH);  // locked: short flash every 2 s
+  else if (!gLocked && gPairWindow.isOpen(now) && !gReset.isArmed(now)) digitalWrite(kBlueLed, LOW);  // pairing window open: steady on
 #endif
   memoryReport();
 
