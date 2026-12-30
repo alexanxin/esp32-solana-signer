@@ -26,7 +26,9 @@ to it over Bluetooth, just like they would to a hardware wallet.
 (FIPS 204, formerly CRYSTALS-Dilithium), the post-quantum signature in Solana's
 SIMD-0759 typed-signer proposal. On 21 December 2026 a Sigly board signed a Solana
 v2 transaction with ML-DSA-44, approved on its screen, and Solana's Edgenet finalized
-it ([transaction](https://explorer.solana.com/tx/12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990?cluster=custom&customUrl=https%3A%2F%2Fedgenet.solana.com)). Details in
+it. Edgenet was later reset and the 21 December transaction is gone, so on 30 December a Sigly signed a new one
+([transaction](https://explorer.solana.com/tx/8dba7de662d62c4ab1f935e1640ccd9f855d0998ddfdf265ae01f559dca0b60f?cluster=custom&customUrl=https%3A%2F%2Fedgenet.solana.com), edgenet, may be reset). The full signed bytes and an offline check are in
+[docs/pq-proof](docs/pq-proof). Details in
 [Post-quantum signing](#post-quantum-signing-ml-dsa-44-and-falcon-512).
 
 > **Not technical?** Setting it up yourself is the safest way, because then nobody else
@@ -167,7 +169,7 @@ Measured on the board (classic ESP32 at 240 MHz, no PSRAM):
 | Signed transaction | 3,898 bytes, 1 ML-DSA-44 signer |
 
 The first post-quantum transaction signed by Sigly is
-[finalized on Edgenet](https://explorer.solana.com/tx/12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990?cluster=custom&customUrl=https%3A%2F%2Fedgenet.solana.com).
+[finalized on Edgenet](https://explorer.solana.com/tx/8dba7de662d62c4ab1f935e1640ccd9f855d0998ddfdf265ae01f559dca0b60f?cluster=custom&customUrl=https%3A%2F%2Fedgenet.solana.com) (a test chain that may be reset; the signed bytes and an offline check are in [docs/pq-proof](docs/pq-proof)).
 How it works, the test vector and how to try it yourself:
 [docs/post-quantum.md](docs/post-quantum.md).
 
