@@ -144,7 +144,9 @@ Classic ESP32 at 240 MHz, no PSRAM. Signed over Bluetooth, each request approved
 | Firmware size | 1,891,696 B, about 24 KB more than without ML-DSA |
 | E0 42 round trip over BLE | 333 ms |
 
-First edgenet transaction signed by the CYD: `12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990` (3,898 bytes, finalized at slot 1,814,980).
+First edgenet transaction signed by the CYD (21 December 2026): `12a30c59d4daa2b7f4722290f73a4414db2a8411e7d0c1d586e580eb4c403990` (3,898 bytes, slot 1,814,980). Edgenet was reset afterwards and that chain, with this transaction, no longer exists.
+
+Re-signed on the new edgenet chain on 30 December 2026: `8dba7de662d62c4ab1f935e1640ccd9f855d0998ddfdf265ae01f559dca0b60f` (3,898 bytes, finalized at slot 3,118,704; edgenet may be reset again). Because a transaction ID only points into a ledger, the full signed bytes are kept in [docs/pq-proof](pq-proof/) and can be checked offline: `python3 pq_proof.py verify edgenet-2026-12-30.json`. That shows this key signed exactly these message bytes. It does not show that a Sigly made the signature, or that the network accepted it.
 Ed25519 (Ledger protocol) and Falcon (E0 40/41) were re-tested on the same board and still verify.
 
 ### Bluetooth: send big answers frame by frame
