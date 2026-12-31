@@ -72,6 +72,14 @@ bool setupSave(const uint8_t seed[64], void*) {
   setSeed(seed);              // signing works right away
   gLocked = false;
   openAutoLock();
+  // The public address, so the setup page can show it (before the DONE line). Old pages
+  // ignore this line.
+  char addr[45];
+  if (mainAccountAddress(addr)) {
+    char line[64];
+    snprintf(line, sizeof line, "SETUP> ADDR %s", addr);
+    Serial.println(line);
+  }
   return true;
 }
 RecoverySetup* gSetup = nullptr;

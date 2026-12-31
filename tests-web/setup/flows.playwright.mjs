@@ -14,7 +14,7 @@ const fake = (state) => `(() => { let st=${JSON.stringify(state)}, tries=5; wind
    window.__sent.push(line.startsWith("UNLOCK")?"UNLOCK ***":line);
    if(line==="STATUS") say("LOCK> state="+({locked:"locked",unlocked:"unlocked",nowallet:"no-wallet",open:"open-wallet-no-passphrase"})[st]+" tries_left="+tries);
    else if(line.startsWith("SETUP ")){say("SETUP> OK press BOOT");setTimeout(()=>{for(let i=1;i<=24;i++)say("SETUP> "+i+" word"+i);say("SETUP> END write them down");say("SETUP> CHECK 3 9 20 : send CHECK <word> <word> <word>")},100)}
-   else if(line.startsWith("CHECK ")){st="unlocked";say("SETUP> DONE saved");window.__relock=()=>{st="locked"}}
+   else if(line.startsWith("CHECK ")){st="unlocked";if(window.__addr)say("SETUP> ADDR "+window.__addr);say("SETUP> DONE saved");window.__relock=()=>{st="locked"}}
    else if(line.startsWith("UNLOCK ")) setTimeout(()=>{ if(line.slice(7)==="right passphrase"){st="unlocked";say("LOCK> unlocked")} else {tries--; say(tries<=0?"LOCK> wrong too many times: the board is erased. Restore with your 24 words":"LOCK> wrong passphrase, "+tries+" tries left")}},30);
   }}});
   return {open:async()=>{},close:async()=>{},readable,writable};}}}); })();`;
@@ -92,5 +92,28 @@ let n = 0; const ok = (m) => console.log("ok", ++n, m);
   const p = await page("open"); await unlockWith(p, "right passphrase");
   assert(await vis(p, "s-unlocked")); assert.equal(await p.locator("#unl-notes").isVisible(), false);
   assert.match(await p.textContent("#unl-h"), /no passphrase/); assert.deepEqual(await p.evaluate(() => window.__sent), ["STATUS"]); ok("open wallet -> no lock claims, passphrase never sent");
+}
+{ // the new wallet's address (newer firmware) shows with a copy button; old firmware shows no box
+  const A = "3Cy3YNTFywCmxoxt8n7UH6hg6dLo5uACowX3CFceaSnx";
+  for (const addr of [A, null]) {
+    const p = await page("nowallet");
+    if (addr) await p.evaluate((a) => { window.__addr = a; }, addr);
+    await p.click("#ch-setup");
+    await p.fill("#pass1", "right passphrase"); await p.fill("#pass2", "right passphrase"); await p.click("#btn-connect"); await p.waitForTimeout(600);
+    await p.click("#btn-written"); await p.waitForTimeout(200);
+    await p.fill("#a0", "word3"); await p.fill("#a1", "word9"); await p.fill("#a2", "word20"); await p.click("#btn-check"); await p.waitForTimeout(500);
+    await p.click("#btn-pair1"); await p.waitForTimeout(300); await p.click("#btn-pair2"); await p.waitForTimeout(300);
+    assert(await vis(p, "s-done"));
+    assert.equal(await vis(p, "addr-box"), !!addr);
+    if (addr) {
+      assert.equal(await p.textContent("#addr-text"), A);
+      await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await p.click("#btn-copy"); await p.waitForTimeout(200);
+      assert.equal(await p.evaluate(() => navigator.clipboard.readText()), A);
+      assert.match(await p.textContent("#addr-hint"), /Copied/);
+    }
+    assert.deepEqual(p.errs, []);
+    ok(addr ? "done screen shows the address and copies it" : "old firmware: no address box");
+  }
 }
 await br.close();

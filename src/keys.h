@@ -19,6 +19,10 @@ void deriveKey(const uint32_t* path, size_t pathLen, uint8_t privateKey[32]);
 
 void publicKeyFromPrivate(const uint8_t privateKey[32], uint8_t publicKey[32]);
 
+// The first account's address as text (44'/501'/0'/0', the one Phantom shows first). out holds
+// 45 bytes. False when locked. Public, so it is safe to print.
+bool mainAccountAddress(char out[45]);
+
 // Ed25519 signature over message (for Solana: the serialized transaction message).
 void signMessage(const uint8_t privateKey[32], const uint8_t* message, size_t len,
                  uint8_t signature[64]);

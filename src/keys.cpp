@@ -1,6 +1,7 @@
 #include "keys.h"
 
 #include "falcon_sign.h"
+#include "tx_decode.h"  // base58Encode
 
 #include <string.h>
 
@@ -63,6 +64,17 @@ void publicKeyFromPrivate(const uint8_t privateKey[32], uint8_t publicKey[32]) {
   uint8_t secretKey[64];
   crypto_ed25519_key_pair(secretKey, publicKey, seed);
   wipe(secretKey, sizeof secretKey);
+}
+
+bool mainAccountAddress(char out[45]) {
+  if (!gHaveSeed) return false;
+  const uint32_t path[] = {44, 501, 0, 0};
+  uint8_t priv[32], pub[32];
+  deriveKey(path, 4, priv);
+  publicKeyFromPrivate(priv, pub);
+  wipe(priv, sizeof priv);
+  base58Encode(pub, out);
+  return true;
 }
 
 void signMessage(const uint8_t privateKey[32], const uint8_t* message, size_t len,
