@@ -94,6 +94,16 @@
   button.choice span { font-size: 14px; font-weight: 400; color: var(--muted); }
   button.choice.first { border-color: rgba(139,224,176,.55); background: rgba(139,224,176,.08); }
   button.choice.first b { color: var(--accent); }
+  .addr { margin: 16px 0 6px; padding: 14px; background: #0e1013; border: 1px solid var(--line); border-radius: 12px; }
+  .addr .lab { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  .addr .val { display: flex; gap: 10px; align-items: flex-start; }
+  .addr code { flex: 1; font: 15px/1.5 var(--mono); word-break: break-all; color: var(--text); }
+  .copy { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: #14171b; color: var(--accent); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .copy:hover { border-color: rgba(139,224,176,.55); }
+  .copy svg { width: 20px; height: 20px; }
+  .addr { margin-bottom: 16px; }
+  .addr .hint { margin: 10px 0 0; font-size: 13px; color: var(--muted); min-height: 1.2em; }
+  .addr .hint.ok { color: var(--accent); }
   [hidden] { display: none !important; }
   .nosupport { border-color: #4a2a27; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -199,6 +209,12 @@
     <div class="done-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     <h2>Your Sigly is ready</h2>
     <p>The wallet is saved on the board and the words are gone from this page. Keep your paper somewhere safe, away from the board. It is the only backup.</p>
+    <div class="addr" id="addr-box" hidden>
+      <p class="lab">Your wallet address</p>
+      <div class="val"><code id="addr-text"></code>
+        <button class="copy" id="btn-copy" aria-label="Copy address" title="Copy address"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>
+      <p class="hint" id="addr-hint" role="status">Send a small test amount first. Sigly is for small amounts.</p>
+    </div>
     <p>You can unplug the board and close this tab. The Mini locks itself when it loses power, so the next time Tally asks for your passphrase to open it. That is normal.</p>
     <div class="row"><button class="secondary" id="btn-later2">Connect another phone</button></div>
   </section>
@@ -448,6 +464,7 @@
     bootTimer = setInterval(() => { left = Math.max(0, left - 1); $("boot-count").textContent = left; }, 1000);
 
     const collected = {};
+    walletAddr = "";
     onLine((l) => {
       if (finished) return;
       const m = /^(\d+) (\S+)$/.exec(l);
@@ -465,6 +482,10 @@
       } else if (l.startsWith("WRONG")) {
         $("err-check").textContent = "Not quite right. Look at your paper again.";
         $("btn-check").disabled = false;
+      } else if (l.startsWith("ADDR ")) {
+        // Newer firmware prints the public address just before DONE. Older boards never do.
+        const a = l.slice(5).trim();
+        if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)) walletAddr = a;
       } else if (l.startsWith("DONE")) {
         finish();
         status("Wallet saved. Last step: connect your phone", false);
@@ -478,6 +499,24 @@
       }
     });
   }
+
+  let walletAddr = "";
+  const HINT = "Send a small test amount first. Sigly is for small amounts.";
+  function showAddress() {
+    $("addr-box").hidden = !walletAddr;
+    $("addr-text").textContent = walletAddr;
+    $("addr-hint").textContent = HINT; $("addr-hint").className = "hint";
+  }
+  async function copyAddress() {
+    let ok = false;
+    try { await navigator.clipboard.writeText(walletAddr); ok = true; } catch (e) {
+      const r = document.createRange(); r.selectNodeContents($("addr-text"));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
+    $("addr-hint").textContent = ok ? "Copied. Paste it in your wallet app or exchange to send." : "Press and hold the address, then choose Copy.";
+    $("addr-hint").className = "hint" + (ok ? " ok" : "");
+  }
+  $("btn-copy").addEventListener("click", copyAddress);
 
   function renderWords() {
     const ol = $("words");
@@ -549,7 +588,7 @@
     } catch (e) { try { await closePort(); } catch (_) {} }
     status("Waiting for your phone", false); show("pair1");
   });
-  $("btn-pair2").addEventListener("click", () => { status("Done. Safe to unplug", false); markSeen(); show("done"); });
+  $("btn-pair2").addEventListener("click", () => { status("Done. Safe to unplug", false); markSeen(); showAddress(); show("done"); });
 
   function laterMsg(text) { const b = $("later-msg"); b.textContent = text; b.hidden = !text; }
   function setPairNo(later) { $("pn1").textContent = later ? "Connect a phone \u00b7 2 of 3" : "Last step \u00b7 1 of 2"; $("pn2").textContent = later ? "Connect a phone \u00b7 3 of 3" : "Last step \u00b7 2 of 2"; }

@@ -166,6 +166,14 @@ static void test_words_to_phantom_address() {
   char addr[45];
   base58Encode(pub, addr);
   TEST_ASSERT_EQUAL_STRING("3bDiE8194MYWrhhFQyZcwnx9DB5ZV8LYhQfFuz4e58hY", addr);
+
+  // mainAccountAddress() gives the same text, and refuses while locked (no seed)
+  char same[45];
+  TEST_ASSERT_FALSE(mainAccountAddress(same));
+  setSeed(seed);
+  TEST_ASSERT_TRUE(mainAccountAddress(same));
+  clearSeed();
+  TEST_ASSERT_EQUAL_STRING(addr, same);
 }
 
 int main(int, char**) {
